@@ -50,6 +50,7 @@ const categoriesTable = TableSpec(
     'offset_days': 'INTEGER NOT NULL',
     // Ohne NOT NULL, damit `ALTER TABLE` bei alten Datenbanken geht; leer heißt „immer“.
     'list_from': 'TEXT',
+    'remind_min': 'INTEGER',
     'position': 'INTEGER NOT NULL',
     'updated_at': 'TEXT NOT NULL',
     'deleted': 'INTEGER NOT NULL',
@@ -61,6 +62,7 @@ const categoriesTable = TableSpec(
     'color': ['color'],
     'offset': ['offset_days'],
     'list_from': ['list_from'],
+    'remind': ['remind_min'],
     'position': ['position'],
     'deleted': ['deleted'],
   },
@@ -231,9 +233,9 @@ class LocalDb extends GeneratedDatabase {
   /// 2: `tasks.notes` · 3: `categories.list_from` · 4: Tabelle `done_archive` ·
   /// 5: `field_times` (Zeitstempel je Feld-Gruppe) · 6: leere `list_from`/`notes` auffüllen ·
   /// 7: `week_blocks.task_id` · 8: `remind_min` (Aufgaben und Blöcke) ·
-  /// 9: Tabelle `board_columns`.
+  /// 9: Tabelle `board_columns` · 10: `categories.remind_min`.
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   /// Merkzettel der erledigten Aufgaben, die nur noch online liegen (siehe [ArchivedDone]).
   /// Nur am Gerät – diese Tabelle wird nie abgeglichen.
@@ -275,6 +277,11 @@ class LocalDb extends GeneratedDatabase {
         await _addColumn('week_blocks', 'remind_min', 'INTEGER');
         await customStatement('UPDATE "tasks" SET "remind_min" = 0 WHERE "remind_min" IS NULL');
         await customStatement('UPDATE "week_blocks" SET "remind_min" = $remindNone WHERE "remind_min" IS NULL');
+      }
+      // Voreinstellung der Kategorie: wie bisher zur Uhrzeit (siehe Version 8).
+      if (from < 10) {
+        await _addColumn('categories', 'remind_min', 'INTEGER');
+        await customStatement('UPDATE "categories" SET "remind_min" = 0 WHERE "remind_min" IS NULL');
       }
     },
   );

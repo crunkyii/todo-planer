@@ -160,6 +160,10 @@ alter table public.tasks       add  constraint tasks_remind_min_check       chec
 alter table public.week_blocks add column if not exists remind_min smallint not null default -1;
 alter table public.week_blocks drop constraint if exists week_blocks_remind_min_check;
 alter table public.week_blocks add  constraint week_blocks_remind_min_check check (remind_min between -1 and 10080);
+-- Voreinstellung der Kategorie für neue Aufgaben (wie bei Aufgaben):
+alter table public.categories  add column if not exists remind_min smallint not null default 0;
+alter table public.categories  drop constraint if exists categories_remind_min_check;
+alter table public.categories  add  constraint categories_remind_min_check  check (remind_min between -1 and 10080);
 
 -- Die Aufgabe, aus der ein Block entstanden ist (ohne Fremdschlüssel: sie kann gelöscht sein).
 alter table public.week_blocks add column if not exists task_id uuid;
@@ -284,7 +288,7 @@ declare
   -- Feld-Gruppen je Tabelle (dieselben wie in der App: lib/data/local_db.dart).
   -- Tabellen, die hier fehlen, gewinnen oder verlieren als ganze Zeile.
   field_groups constant jsonb := '{
-    "categories":  {"name": ["name"], "color": ["color"], "offset": ["offset_days"], "list_from": ["list_from"], "position": ["position"], "deleted": ["deleted"]},
+    "categories":  {"name": ["name"], "color": ["color"], "offset": ["offset_days"], "list_from": ["list_from"], "remind": ["remind_min"], "position": ["position"], "deleted": ["deleted"]},
     "tasks":       {"title": ["title"], "notes": ["notes"], "category": ["category_id"], "due": ["due_date", "due_time"], "remind": ["remind_min"], "done": ["done", "done_at"], "deleted": ["deleted"]},
     "subtasks":    {"title": ["title"], "done": ["done"], "position": ["position"], "deleted": ["deleted"]},
     "habits":      {"name": ["name"], "color": ["color"], "position": ["position"], "deleted": ["deleted"]},

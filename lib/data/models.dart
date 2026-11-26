@@ -123,6 +123,7 @@ class TaskCategory {
     required this.position,
     required this.updatedAt,
     this.listFrom = ListFrom.always,
+    this.remind = 0,
     this.deleted = false,
   });
 
@@ -135,6 +136,10 @@ class TaskCategory {
 
   /// z. B. Geburtstage erst ab „Diese Woche“ zeigen, damit die Liste nicht so voll ist.
   ListFrom listFrom;
+
+  /// Voreinstellung für neue Aufgaben: Benachrichtigung so viele Minuten vorher oder
+  /// [remindNone]. Standard 0 (zur Uhrzeit) – so wie neue Aufgaben bisher.
+  int remind;
   int position;
   DateTime updatedAt;
   bool deleted;
@@ -145,6 +150,7 @@ class TaskCategory {
     'color': color,
     'offset_days': offset,
     'list_from': listFrom.name,
+    'remind_min': remind,
     'position': position,
     'updated_at': _ts(updatedAt),
     'deleted': deleted,
@@ -157,6 +163,7 @@ class TaskCategory {
     offset: (j['offset_days'] as num).toInt(),
     // Fehlt (älterer Server/alte Zeile) oder unbekannt: immer zeigen.
     listFrom: ListFrom.values.asNameMap()[j['list_from']] ?? ListFrom.always,
+    remind: _remind(j['remind_min'], 0),
     position: (j['position'] as num).toInt(),
     updatedAt: _t(j['updated_at']),
     deleted: _b(j['deleted']),

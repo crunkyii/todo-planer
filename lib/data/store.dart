@@ -362,13 +362,18 @@ class Store extends ChangeNotifier {
   bool resend(TableSpec t, String column) {
     final (Iterable<Object> models, Object? standard) = switch ((t.name, column)) {
       ('tasks', 'remind_min') => (_tasks.values.where((x) => x.remind != 0), 0),
+      ('categories', 'remind_min') => (_cats.values.where((c) => c.remind != 0), 0),
       ('week_blocks', 'remind_min') => (_blocks.values.where((b) => b.remind != remindNone), remindNone),
       ('week_blocks', 'task_id') => (_blocks.values.where((b) => b.taskId != null), null),
       _ => (const <Object>[], null),
     };
     final list = models.toList();
     for (final m in list) {
-      final id = m is Task ? m.id : (m as WeekBlock).id;
+      final id = switch (m) {
+        Task x => x.id,
+        TaskCategory c => c.id,
+        _ => (m as WeekBlock).id,
+      };
       final key = _savedKey(t, id);
       // Mit dem Standardwert als vorigem Stand bekommt genau diese Spalte einen neuen Zeitstempel.
       if (_saved[key] case final before?) _saved[key] = {...before, column: standard};
@@ -691,6 +696,7 @@ class Store extends ChangeNotifier {
     required String color,
     required int offset,
     ListFrom listFrom = ListFrom.always,
+    int remind = 0,
   }) {
     final pos = _cats.values.fold<int>(-1, (m, c) => c.position > m ? c.position : m) + 1;
     _put(
@@ -700,6 +706,7 @@ class Store extends ChangeNotifier {
         color: color,
         offset: offset,
         listFrom: listFrom,
+        remind: remind,
         position: pos,
         updatedAt: nowUtc(),
       ),
@@ -707,20 +714,23 @@ class Store extends ChangeNotifier {
     _changed();
   }
 
-  /// [listFrom] null = unverändert.
+  /// [listFrom] und [remind] null = unverändert. [remind] gilt nur für neue Aufgaben –
+  /// die schon da sind, behalten ihre Benachrichtigung.
   void updateCategory(
     TaskCategory c, {
     required String name,
     required String color,
     required int offset,
     ListFrom? listFrom,
+    int? remind,
   }) {
     _put(
       c
         ..name = name
         ..color = color
         ..offset = offset
-        ..listFrom = listFrom ?? c.listFrom,
+        ..listFrom = listFrom ?? c.listFrom
+        ..remind = remind ?? c.remind,
     );
     _changed();
   }
