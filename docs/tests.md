@@ -20,7 +20,8 @@ flutter test
 | `test/behaviour_test.dart`, `test/widget_test.dart` | Die ganze App wird bedient: Formulare, Menüs, Tastatur, Schriftgrößen, Barrierefreiheit |
 | `test/screens_test.dart` | Bildvergleich jedes Tabs (Goldens in `test/goldens/`) |
 | `test/export_test.dart`, `test/home_widgets_test.dart`, `test/widget_config_test.dart` | Export, Daten für die Startbildschirm-Widgets und deren Einstellungen |
-| `test/flick_test.dart` | Anbindung an Flick: `todoplaner://`-Links, Ordnerliste der heutigen Aufgaben, kopierte Shortcuts (passt zu `tool/flick/todo-planer.toml`), Tab-Wechsel und Formular in der App |
+| `test/flick_test.dart` | Anbindung an Flick: `todoplaner://`-Links, Ordnerliste der heutigen Aufgaben, kopierte Shortcuts (passt zu `tool/flick/todo-planer.toml`), Tab-Wechsel und Formular in der App; Flick als Plugin (ohne Plugin unsichtbar und kein Export, Entfernen löscht die Dateien, Übernahme für Bestandsnutzer) |
+| `test/marketplace_test.dart` | Marktplatz: mitgelieferter Katalog, abgelehnte Einträge (kaputt, unbekannte Farben/Rechte, zu wenig Kontrast, neuere App, anderes System), Theme auf die Tokens abgebildet und Rückfall aufs Standard-Theme, Installieren/Ein-Aus/Entfernen gespeichert, Seite mit Suche, Rechte-Dialog und Theme-Vorschau |
 | `test/updater_test.dart` | Auto-Update für Windows und Android: Versionsvergleich, `latest.json` mit und ohne `android`, Signaturprüfung (veränderte Datei, fremder Schlüssel, alte Datei unter neuer Nummer); Android: fehlende Erlaubnis, Abbruch im Installer, offline, Test-Kopie ohne Updates. Android selbst wird dabei durch ein Double ersetzt – der echte Installer lässt sich nur am Handy ausprobieren. |
 
 Hat sich das Aussehen absichtlich geändert, die Vergleichsbilder neu erzeugen:

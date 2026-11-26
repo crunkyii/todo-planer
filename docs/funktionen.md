@@ -37,7 +37,7 @@ Vier Widgets: „Heute“, „Demnächst“, Zähler und Gewohnheiten zum Abhake
 
 ## Steuern über Flick (Windows)
 
-[Flick](https://github.com/Whiskey-Bravo/flick) ist ein Tastatur-Launcher für Windows (Alt+Leertaste, MIT-Lizenz). Die App lässt sich darüber öffnen und steuern:
+[Flick](https://github.com/Whiskey-Bravo/flick) ist ein Tastatur-Launcher für Windows (Alt+Leertaste, MIT-Lizenz). Die App lässt sich darüber öffnen und steuern. Die Anbindung ist ein **Plugin** aus dem Marktplatz (*Optionen → Erweiterungen → Flick*): Ohne installiertes und eingeschaltetes Plugin zeigt die App nichts von Flick und schreibt keine Liste; beim Entfernen löscht sie die Liste und die Symbole wieder. Wer Flick schon vorher benutzt hat, bekommt das Plugin beim Update automatisch. Die Links `todoplaner://…` gehen immer, auch ohne Plugin.
 
 | In Flick eintippen | Was passiert |
 |---|---|
@@ -48,7 +48,7 @@ Vier Widgets: „Heute“, „Demnächst“, Zähler und Gewohnheiten zum Abhake
 **Einrichten (einmal):**
 
 1. Die App mit dem Installer ab dieser Version installieren – er trägt die Links `todoplaner://…` in Windows ein.
-2. In der App: *Optionen → Flick → Heutige Aufgaben für Flick* einschalten.
+2. In der App: *Optionen → Erweiterungen → Flick → Installieren* (zeigt vorher, was das Plugin darf), dann *Optionen → Flick → Heutige Aufgaben für Flick* einschalten.
 3. *Optionen → Flick → Flick-Shortcuts kopieren* antippen. Die App kopiert die Shortcuts, legt ihre drei Symbole in `%LOCALAPPDATA%\ToDo Planer\Flick\Icons` ab und öffnet die Seite **„Flick einrichten“** mit den Schritten, dem Schalter für die Liste und einer Vorschau, was man in Flick eintippen kann (mit den Symbolen). Dort gibt es auch „Nochmal kopieren“.
 4. In Flick `flick config` eintippen (öffnet die `config.toml`), den kopierten Text ans Ende einfügen und speichern. Flick übernimmt das sofort. Waren die Shortcuts schon einmal drin, vorher den alten Block löschen. (Man kann die Shortcuts auch in Flick unter *Settings → Shortcuts* von Hand anlegen.)
 
@@ -67,9 +67,13 @@ Die Vorlage mit Erklärungen liegt auch unter [`tool/flick/todo-planer.toml`](..
 
 Alle Daten als PDF, Text oder CSV (für Excel).
 
+## Erweiterungen (Marktplatz)
+
+Unter *Optionen → Erweiterungen* gibt es Themes und Plugins zum Installieren, mit Suche. Ein Theme zeigt vor dem Übernehmen eine Vorschau in hell und dunkel und ersetzt eingeschaltet das gewählte Theme; ein Plugin zeigt beim Installieren in Klartext, was es darf, und lässt sich jederzeit aus- und einschalten oder entfernen. Der Katalog steckt in der App, Einträge sind reine Beschreibungen ohne fremden Code – Format und Prüfung in [marktplatz.md](marktplatz.md).
+
 ## Aussehen und Sprache
 
-10 Themes, hell/dunkel/System. Sprachen: Deutsch, Englisch, Spanisch, Französisch und Italienisch – unter Optionen → **Sprache** (oder beim ersten Start) als Karten mit Flagge; „Wie das Gerät“ nimmt die Sprache des Handys bzw. PCs. Beim ersten Start gilt die Sprache des Geräts (sonst Englisch), unter Windows die im Installer gewählte. Auswahlen in den Optionen und Formularen sind Zeilen mit dem gewählten Wert, die beim Antippen ein Menü öffnen. Alle Bedienelemente haben Beschriftungen für Screenreader.
+10 Themes (weitere im Marktplatz), hell/dunkel/System. Sprachen: Deutsch, Englisch, Spanisch, Französisch und Italienisch – unter Optionen → **Sprache** (oder beim ersten Start) als Karten mit Flagge; „Wie das Gerät“ nimmt die Sprache des Handys bzw. PCs. Beim ersten Start gilt die Sprache des Geräts (sonst Englisch), unter Windows die im Installer gewählte. Auswahlen in den Optionen und Formularen sind Zeilen mit dem gewählten Wert, die beim Antippen ein Menü öffnen. Alle Bedienelemente haben Beschriftungen für Screenreader.
 
 
 ---
