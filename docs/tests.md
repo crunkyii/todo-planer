@@ -13,6 +13,7 @@ flutter test
 | Datei | Was sie prüft |
 |---|---|
 | `test/logic_test.dart`, `test/yearly_holidays_test.dart` | Reine Logik: Datum, Sortierung, Abschnitte, Serien, Feiertage, jährliche Aufgaben |
+| `test/recurrence_test.dart` | Wiederholungen: nächster Termin (Monatsende, Schaltjahr), Abhaken, Umstieg von Version 10, Auswahl und Stichwort-Vorschlag im Formular |
 | `test/remind_test.dart` | Benachrichtigungen: Planung mit Vorlauf, Blöcke, Speichern, Umstieg von Version 7, Formulare |
 | `test/store_test.dart`, `test/sync_test.dart` | Store, Warteschlange und Abgleich (gegen das Supabase-Double): feldweises Zusammenführen, ältere erledigte Aufgaben nur online |
 | `test/cloud_test.dart` | Start von Supabase mit dem echten Paket: ein Link mit `access_token`, der die App öffnet, meldet nicht an |
