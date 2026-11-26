@@ -77,7 +77,7 @@ class _BlockSheetState extends State<BlockSheet> {
     final date = _date;
     if (date == null) return const [];
     final store = context.app.store;
-    return store.tasks.where((t) {
+    final tasks = store.tasks.where((t) {
       if (t.done) return false;
       final from = doDate(t, store.catOf(t.categoryId).offset);
       return !date.isBefore(from) && !date.isAfter(sod(t.dueDate));
@@ -85,6 +85,7 @@ class _BlockSheetState extends State<BlockSheet> {
       final c = sod(a.dueDate).compareTo(sod(b.dueDate));
       return c != 0 ? c : (a.dueTime ?? 24 * 60).compareTo(b.dueTime ?? 24 * 60);
     });
+    return store.plannedLast(tasks, date);
   }
 
   /// Über „+“ dazu gewählte Aufgaben (IDs): Sie stehen nur in diesem Blatt als weitere Chips,

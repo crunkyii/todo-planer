@@ -963,6 +963,20 @@ class Store extends ChangeNotifier {
   /// Blöcke am Tag [date]: die wöchentlichen dieses Wochentags und die einmaligen dieser Woche.
   List<WeekBlock> blocksOn(DateTime date) => blocksFor(wdIndex(date), monday(date));
 
+  /// Aufgaben (IDs), für die am Tag [date] schon ein Block eingeplant ist.
+  Set<String> plannedOn(DateTime date) => {for (final b in blocksOn(date)) ?b.taskId};
+
+  /// Sortiert [tasks] stabil so um, dass die an [date] schon eingeplanten hinten stehen –
+  /// in der Auswahl sind sie dann nicht mehr im Weg.
+  List<Task> plannedLast(List<Task> tasks, DateTime date) {
+    final planned = plannedOn(date);
+    if (planned.isEmpty) return tasks;
+    return [
+      ...tasks.where((t) => !planned.contains(t.id)),
+      ...tasks.where((t) => planned.contains(t.id)),
+    ];
+  }
+
   /// Blöcke eines Wochentags (0 = Montag) in der Woche ab dem Montag [weekStart].
   List<WeekBlock> blocksFor(int day, DateTime weekStart) {
     final w = isoDate(weekStart);

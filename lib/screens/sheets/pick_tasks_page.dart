@@ -49,10 +49,12 @@ class _PickTasksPageState extends State<PickTasksPage> {
 
   List<Task> get _tasks {
     final from = sod(widget.from);
-    return context.app.store.tasks
+    final store = context.app.store;
+    final tasks = store.tasks
         .where((t) => !t.done && !widget.exclude.contains(t.id) && !sod(t.dueDate).isBefore(from))
         .toList()
       ..sort((a, b) => a.due.compareTo(b.due));
+    return store.plannedLast(tasks, from);
   }
 
   void _toggle(String id) => setState(() {

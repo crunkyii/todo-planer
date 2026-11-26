@@ -856,6 +856,21 @@ void main() {
       expect(app.store.blocksOn(DateTime(2026, 11, 15)).map((b) => b.name), ['Nur Montag'], reason: 'der Sonntag');
       expect(app.store.blocksOn(DateTime(2026, 11, 22)), isEmpty, reason: 'nächster Sonntag: andere Woche');
       expect(app.store.blocksOn(DateTime(2026, 11, 23)), isEmpty);
+
+      // Eine Aufgabe mit Block an diesem Tag rückt in der Auswahl nach hinten, an anderen Tagen nicht.
+      app.store.addBlocks(
+        name: 'Lernen',
+        color: '#AABBCC',
+        days: [0],
+        start: 700,
+        end: 760,
+        repeat: false,
+        weekStart: DateTime(2026, 11, 16),
+        taskId: 'x21',
+      );
+      final list = [due(21), due(22), due(23)];
+      expect(app.store.plannedLast(list, DateTime(2026, 11, 16)).map((t) => t.id), ['x22', 'x23', 'x21']);
+      expect(app.store.plannedLast(list, DateTime(2026, 11, 17)).map((t) => t.id), ['x21', 'x22', 'x23']);
       await tester.pumpAndSettle();
       await finishApp(tester, app);
     });
