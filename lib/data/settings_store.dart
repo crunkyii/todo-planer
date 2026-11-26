@@ -305,8 +305,19 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setOwner(String? o) async {
+  /// Die lokalen Daten gehören ab jetzt dem Konto [o] („host|userId“).
+  ///
+  /// Die Einstellungen gelten danach als älter als jede Zeile des Kontos: Was vor dem Anmelden
+  /// (z. B. die Sprache auf dem Willkommen-Bildschirm) oder unter einem anderen Konto geändert
+  /// wurde, darf die Einstellungen des Kontos nicht überschreiben. Hat das Konto noch keine,
+  /// werden die lokalen hochgeladen – außer sie stammen von einem anderen Konto.
+  Future<void> adoptOwner(String o) async {
+    if (owner == o) return;
+    if (owner != null) dirty = false;
     owner = o;
+    pullCursor = {};
+    updatedAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    await _saveSettings();
     await _saveSync();
   }
 

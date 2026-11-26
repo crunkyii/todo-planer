@@ -211,6 +211,66 @@ void main() {
     expect(b.settings.raster, 30);
   });
 
+  group('Einstellungen beim Anmelden (DAT26-1, AUTH-6)', () {
+    const owner = 'localhost|user-1';
+
+    Future<void> accountHasSettings() async {
+      final a = await device();
+      a.settings.update((s) {
+        s.theme = 'ozean';
+        s.raster = 30;
+        s.remind = false;
+      });
+      await a.sync.sync();
+    }
+
+    test('Sprache vor dem Anmelden gewählt: die Einstellungen des Kontos bleiben', () async {
+      await accountHasSettings();
+      final b = await device();
+      b.settings.update((s) => s.lang = 'en'); // Sprach-Knopf auf dem Willkommen-Bildschirm
+      await b.settings.adoptOwner(owner);
+      await b.sync.sync();
+
+      final row = server.rows('settings').single;
+      expect(row['theme'], 'ozean');
+      expect(row['raster'], 30);
+      expect(row['remind'], false);
+      expect(b.settings.theme, 'ozean');
+      expect(b.settings.raster, 30);
+      expect(b.settings.remind, isFalse);
+      expect(b.settings.dirty, isFalse);
+    });
+
+    test('Kontowechsel: Einstellungen des alten Kontos gehen nicht ins neue', () async {
+      await accountHasSettings();
+      final b = await device();
+      await b.settings.adoptOwner('localhost|alt');
+      b.settings.update((s) => s.raster = 5); // noch nicht hochgeladen (offline abgemeldet)
+      await b.settings.adoptOwner(owner);
+      expect(b.settings.dirty, isFalse);
+      await b.sync.sync();
+
+      expect(server.rows('settings').single['raster'], 30);
+      expect(b.settings.raster, 30);
+      expect(b.settings.theme, 'ozean');
+    });
+
+    test('Konto ohne Einstellungen: die am Gerät gewählten werden hochgeladen', () async {
+      final b = await device();
+      b.settings.update((s) {
+        s.lang = 'en';
+        s.theme = 'ozean';
+      });
+      await b.settings.adoptOwner(owner);
+      await b.sync.sync();
+
+      final row = server.rows('settings').single;
+      expect(row['lang'], 'en');
+      expect(row['theme'], 'ozean');
+      expect(b.settings.dirty, isFalse);
+    });
+  });
+
   test('Server mit älterem schema.sql lehnt die neue Sprache ab: der Rest geht trotzdem durch', () async {
     // Wie der CHECK in schema.sql vor 1.7.0: nur Deutsch und Englisch.
     server.reject = (table, row) => table == 'settings' && !const {null, 'de', 'en'}.contains(row['lang']);

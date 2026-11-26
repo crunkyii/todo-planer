@@ -147,8 +147,7 @@ class AppServices extends ChangeNotifier {
       } else {
         await store.markAllDirty();
       }
-      await settings.resetCursors();
-      await settings.setOwner(owner);
+      await settings.adoptOwner(owner);
     }
     // Nicht darauf warten, damit der Start bei langsamem Netz nicht hängt. Standard-
     // Kategorien erst nach dem ersten erfolgreichen Abruf (siehe [_afterPull]) – sonst
