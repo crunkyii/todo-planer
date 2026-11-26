@@ -80,6 +80,8 @@ const tasksTable = TableSpec(
     'due_date': 'TEXT NOT NULL',
     'due_time': 'TEXT',
     'remind_min': 'INTEGER',
+    // Leer = nie selbst gewählt (dann zählt der Titel, siehe `repeatOf`).
+    'recurrence': 'TEXT',
     'done': 'INTEGER NOT NULL',
     'done_at': 'TEXT',
     'created_at': 'TEXT NOT NULL',
@@ -94,6 +96,7 @@ const tasksTable = TableSpec(
     'category': ['category_id'],
     'due': ['due_date', 'due_time'],
     'remind': ['remind_min'],
+    'recurrence': ['recurrence'],
     'done': ['done', 'done_at'],
     'deleted': ['deleted'],
   },
@@ -233,9 +236,9 @@ class LocalDb extends GeneratedDatabase {
   /// 2: `tasks.notes` · 3: `categories.list_from` · 4: Tabelle `done_archive` ·
   /// 5: `field_times` (Zeitstempel je Feld-Gruppe) · 6: leere `list_from`/`notes` auffüllen ·
   /// 7: `week_blocks.task_id` · 8: `remind_min` (Aufgaben und Blöcke) ·
-  /// 9: Tabelle `board_columns` · 10: `categories.remind_min`.
+  /// 9: Tabelle `board_columns` · 10: `categories.remind_min` · 11: `tasks.recurrence`.
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   /// Merkzettel der erledigten Aufgaben, die nur noch online liegen (siehe [ArchivedDone]).
   /// Nur am Gerät – diese Tabelle wird nie abgeglichen.
@@ -283,6 +286,8 @@ class LocalDb extends GeneratedDatabase {
         await _addColumn('categories', 'remind_min', 'INTEGER');
         await customStatement('UPDATE "categories" SET "remind_min" = 0 WHERE "remind_min" IS NULL');
       }
+      // Bleibt leer: Alte Aufgaben wiederholen sich weiter nach dem Titel („Geburtstag“).
+      if (from < 11) await _addColumn('tasks', 'recurrence', 'TEXT');
     },
   );
 

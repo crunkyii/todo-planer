@@ -42,6 +42,43 @@ DateTime nextYearly(DateTime due, DateTime from) {
 DateTime nextYear(DateTime d) =>
     d.month == 2 && d.day == 29 ? DateTime(d.year + 1, 2, 28) : DateTime(d.year + 1, d.month, d.day);
 
+/// Wie sich [t] wiederholt: wie selbst gewählt – oder, nie gewählt, nach dem Titel
+/// („Geburtstag“ → jährlich, sonst gar nicht).
+Recurrence repeatOf(Task t) => t.recurrence ?? (isYearly(t.title) ? Recurrence.yearly : Recurrence.none);
+
+/// Der nächste Termin einer Aufgabe mit Fälligkeit [due], der nicht vor [from] liegt – wie
+/// [nextYearly] für jede Wiederholung. Ohne Wiederholung bleibt es [due].
+DateTime nextOccurrence(Recurrence r, DateTime due, DateTime from) {
+  final start = sod(due), first = sod(from);
+  switch (r) {
+    case Recurrence.none:
+      return start;
+    case Recurrence.yearly:
+      return nextYearly(start, from);
+    case Recurrence.daily:
+      // Lange liegen geblieben: gleich der heutige Termin.
+      final d = addDays(start, 1);
+      return d.isBefore(first) ? first : d;
+    case Recurrence.weekly || Recurrence.monthly:
+      // Immer vom ersten Termin aus gezählt: gleicher Wochentag bzw. gleicher Tag im Monat.
+      DateTime step(int n) => r == Recurrence.weekly ? addDays(start, 7 * n) : addMonths(start, n);
+      var n = 1;
+      while (step(n).isBefore(first)) {
+        n++;
+      }
+      return step(n);
+  }
+}
+
+/// [n] Monate nach [d], immer vom selben Tag aus gezählt: Gibt es den Tag im Zielmonat nicht
+/// (31. → April), wird es dessen letzter Tag.
+DateTime addMonths(DateTime d, int n) {
+  final m = d.month - 1 + n;
+  final year = d.year + m ~/ 12, month = m % 12 + 1;
+  final last = DateTime(year, month + 1, 0).day;
+  return DateTime(year, month, d.day < last ? d.day : last);
+}
+
 /// Abschnitte der Aufgabenliste in fester Reihenfolge.
 enum Section { overdue, today, tomorrow, week, later, done }
 

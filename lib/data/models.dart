@@ -219,6 +219,11 @@ const remindMax = 7 * 24 * 60;
 
 int _remind(Object? v, int orElse) => v is num ? v.toInt().clamp(remindNone, remindMax) : orElse;
 
+/// Wie oft sich eine Aufgabe wiederholt: Beim Abhaken entsteht dieselbe Aufgabe zum nächsten
+/// Termin (siehe `Store.toggleTask`). Die Namen stehen so in der Datenbank (`tasks.recurrence`)
+/// – nicht umbenennen.
+enum Recurrence { none, daily, weekly, monthly, yearly }
+
 class Task {
   Task({
     required this.id,
@@ -228,6 +233,7 @@ class Task {
     required this.dueDate,
     required this.dueTime,
     this.remind = 0,
+    this.recurrence,
     required this.done,
     required this.doneAt,
     required this.createdAt,
@@ -250,6 +256,10 @@ class Task {
 
   /// Minuten vor [due], zu denen die Benachrichtigung kommt, oder [remindNone] (nur mit Uhrzeit).
   int remind;
+
+  /// Selbst gewählte Wiederholung. `null` = nie gewählt: Dann entscheidet der Titel
+  /// („Geburtstag“ → jährlich, siehe `repeatOf`) – so wie bei Aufgaben von früher.
+  Recurrence? recurrence;
   bool done;
   DateTime? doneAt;
   final DateTime createdAt;
@@ -282,6 +292,7 @@ class Task {
     'due_date': isoDate(dueDate),
     'due_time': dueTime == null ? null : hmString(dueTime!),
     'remind_min': remind,
+    'recurrence': recurrence?.name,
     'done': done,
     'done_at': doneAt == null ? null : _ts(doneAt!),
     'created_at': _ts(createdAt),
@@ -297,6 +308,8 @@ class Task {
     dueDate: parseIsoDate(j['due_date'] as String),
     dueTime: j['due_time'] == null ? null : parseHm(j['due_time'] as String),
     remind: _remind(j['remind_min'], 0),
+    // Fehlt (älterer Server/alte Zeile) oder unbekannt: nach dem Titel wie bisher.
+    recurrence: Recurrence.values.asNameMap()[j['recurrence']],
     done: _b(j['done']),
     doneAt: _tn(j['done_at']),
     createdAt: _t(j['created_at']),

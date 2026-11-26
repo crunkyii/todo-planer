@@ -168,6 +168,11 @@ alter table public.categories  add  constraint categories_remind_min_check  chec
 -- Die Aufgabe, aus der ein Block entstanden ist (ohne Fremdschlüssel: sie kann gelöscht sein).
 alter table public.week_blocks add column if not exists task_id uuid;
 
+-- Wiederholung einer Aufgabe; leer = nie gewählt (dann zählt der Titel, z. B. „Geburtstag“ → jährlich).
+alter table public.tasks       add column if not exists recurrence text;
+alter table public.tasks       drop constraint if exists tasks_recurrence_check;
+alter table public.tasks       add  constraint tasks_recurrence_check       check (recurrence in ('none', 'daily', 'weekly', 'monthly', 'yearly'));
+
 -- 2) Sync-Regeln: je Feld gewinnt der neuere Wert, synced_at setzt der Server ---
 --
 -- Ändern zwei Geräte dieselbe Zeile (z. B. offline am Handy den Titel, am PC das Datum),
@@ -289,7 +294,7 @@ declare
   -- Tabellen, die hier fehlen, gewinnen oder verlieren als ganze Zeile.
   field_groups constant jsonb := '{
     "categories":  {"name": ["name"], "color": ["color"], "offset": ["offset_days"], "list_from": ["list_from"], "remind": ["remind_min"], "position": ["position"], "deleted": ["deleted"]},
-    "tasks":       {"title": ["title"], "notes": ["notes"], "category": ["category_id"], "due": ["due_date", "due_time"], "remind": ["remind_min"], "done": ["done", "done_at"], "deleted": ["deleted"]},
+    "tasks":       {"title": ["title"], "notes": ["notes"], "category": ["category_id"], "due": ["due_date", "due_time"], "remind": ["remind_min"], "recurrence": ["recurrence"], "done": ["done", "done_at"], "deleted": ["deleted"]},
     "subtasks":    {"title": ["title"], "done": ["done"], "position": ["position"], "deleted": ["deleted"]},
     "habits":      {"name": ["name"], "color": ["color"], "position": ["position"], "deleted": ["deleted"]},
     "week_blocks": {"name": ["name"], "color": ["color"], "time": ["day", "start_min", "end_min", "repeat", "week_start"], "task": ["task_id"], "remind": ["remind_min"], "deleted": ["deleted"]},

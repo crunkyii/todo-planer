@@ -65,9 +65,9 @@ class Store extends ChangeNotifier {
     };
   }
 
-  /// Jährliche Aufgabe → die Aufgabe fürs nächste Jahr, die beim Abhaken in dieser Sitzung
+  /// Wiederholte Aufgabe → die Aufgabe zum nächsten Termin, die beim Abhaken in dieser Sitzung
   /// entstanden ist. Nur diese nimmt „wieder öffnen“ zurück, nie eine selbst angelegte.
-  final Map<String, String> _yearlyCopies = {};
+  final Map<String, String> _repeatCopies = {};
 
   /// Aufgaben mit Änderungen, die noch nicht hochgeladen sind (Wolken-Symbol offline).
   final Set<String> pendingTaskIds = {};
@@ -362,6 +362,7 @@ class Store extends ChangeNotifier {
   bool resend(TableSpec t, String column) {
     final (Iterable<Object> models, Object? standard) = switch ((t.name, column)) {
       ('tasks', 'remind_min') => (_tasks.values.where((x) => x.remind != 0), 0),
+      ('tasks', 'recurrence') => (_tasks.values.where((x) => x.recurrence != null), null),
       ('categories', 'remind_min') => (_cats.values.where((c) => c.remind != 0), 0),
       ('week_blocks', 'remind_min') => (_blocks.values.where((b) => b.remind != remindNone), remindNone),
       ('week_blocks', 'task_id') => (_blocks.values.where((b) => b.taskId != null), null),
@@ -489,6 +490,7 @@ class Store extends ChangeNotifier {
     required DateTime dueDate,
     required int? dueTime,
     int remind = 0,
+    Recurrence? recurrence,
     required List<({String title, bool done})> subs,
   }) {
     final now = nowUtc();
@@ -500,6 +502,7 @@ class Store extends ChangeNotifier {
       dueDate: sod(dueDate),
       dueTime: dueTime,
       remind: remind,
+      recurrence: recurrence,
       done: false,
       doneAt: null,
       createdAt: now,
@@ -513,7 +516,7 @@ class Store extends ChangeNotifier {
 
   /// Speichert das Bearbeiten-Formular. [subs] sind die Unteraufgaben in der Reihenfolge des
   /// Formulars – mit `id`, wenn es sie schon gab, ohne für neue. [removedSubIds] sind die, die
-  /// im Formular entfernt wurden. [notes] und [remind] `null` = bleibt, wie es ist.
+  /// im Formular entfernt wurden. [notes], [remind] und [recurrence] `null` = bleibt, wie es ist.
   ///
   /// Abgeglichen wird nach ID, nicht nach Platz: Eine Unteraufgabe, die während des Bearbeitens
   /// am anderen Gerät dazukam, bleibt (hinten angehängt), und der Haken jeder Unteraufgabe
@@ -528,6 +531,7 @@ class Store extends ChangeNotifier {
     Set<String> removedSubIds = const {},
     String? notes,
     int? remind,
+    Recurrence? recurrence,
   }) {
     t
       ..title = title
@@ -535,7 +539,8 @@ class Store extends ChangeNotifier {
       ..categoryId = categoryId
       ..dueDate = sod(dueDate)
       ..dueTime = dueTime
-      ..remind = remind ?? t.remind;
+      ..remind = remind ?? t.remind
+      ..recurrence = recurrence ?? t.recurrence;
     _put(t);
     final rest = {for (final s in t.subs) s.id: s};
     var position = 0;
@@ -589,17 +594,18 @@ class Store extends ChangeNotifier {
     t.done = !t.done;
     t.doneAt = t.done ? nowUtc() : null;
     _put(t);
-    if (isYearly(t.title)) _yearlyFollowUp(t);
+    if (repeatOf(t) != Recurrence.none) _repeatFollowUp(t);
     _changed();
   }
 
-  /// Geburtstag & Co.: Beim Abhaken entsteht dieselbe Aufgabe für das nächste Jahr – außer es
-  /// gibt sie schon. Wird gleich wieder geöffnet (Versehen), verschwindet die eben angelegte,
-  /// sofern sie noch unverändert ist; eine selbst angelegte oder bearbeitete bleibt immer stehen.
-  void _yearlyFollowUp(Task t) {
-    final next = nextYearly(t.dueDate, today());
+  /// Wiederholte Aufgaben (Geburtstag & Co. jährlich, sonst wie gewählt): Beim Abhaken entsteht
+  /// dieselbe Aufgabe zum nächsten Termin – außer es gibt sie schon. Wird gleich wieder geöffnet
+  /// (Versehen), verschwindet die eben angelegte, sofern sie noch unverändert ist; eine selbst
+  /// angelegte oder bearbeitete bleibt immer stehen.
+  void _repeatFollowUp(Task t) {
+    final next = nextOccurrence(repeatOf(t), t.dueDate, today());
     if (!t.done) {
-      final made = _tasks[_yearlyCopies.remove(t.id)];
+      final made = _tasks[_repeatCopies.remove(t.id)];
       final untouched =
           made != null &&
           !made.deleted &&
@@ -608,6 +614,7 @@ class Store extends ChangeNotifier {
           made.categoryId == t.categoryId &&
           made.dueTime == t.dueTime &&
           made.remind == t.remind &&
+          made.recurrence == t.recurrence &&
           sameDay(made.dueDate, next) &&
           made.subs.length == t.subs.length &&
           made.subs.every((s) => !s.done);
@@ -627,6 +634,7 @@ class Store extends ChangeNotifier {
         dueDate: next,
         dueTime: t.dueTime,
         remind: t.remind,
+        recurrence: t.recurrence,
         done: false,
         doneAt: null,
         createdAt: now,
@@ -634,7 +642,7 @@ class Store extends ChangeNotifier {
       );
       _put(n);
       _writeSubs(n.id, [for (final s in t.subs) (title: s.title, done: false)]);
-      _yearlyCopies[t.id] = n.id;
+      _repeatCopies[t.id] = n.id;
     }
   }
 
