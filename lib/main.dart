@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -13,6 +16,7 @@ import 'data/sync_service.dart';
 import 'screens/widget_config_screen.dart';
 import 'services/home_widgets.dart';
 import 'services/launch_commands.dart';
+import 'services/marketplace.dart';
 import 'services/reminders.dart';
 import 'services/updater.dart';
 import 'services/widget_config.dart';
@@ -26,12 +30,14 @@ Future<void> main(List<String> args) async {
   final store = Store(LocalDb());
   final reminders = Reminders();
   // Unabhängige Vorbereitungen gleichzeitig.
-  final (_, prefs, _, _, updater) = await (
+  final info = PackageInfo.fromPlatform();
+  final (_, prefs, _, _, updater, catalog) = await (
     initializeDateFormatting(),
     SharedPreferences.getInstance(),
     store.load(),
     reminders.init(appName: 'ToDo Planer'),
-    PackageInfo.fromPlatform().then((info) => Updater.forDevice(info.version)),
+    info.then((i) => Updater.forDevice(i.version)),
+    info.then((i) => Catalog.load(rootBundle, appVersion: i.version, platform: Platform.operatingSystem)),
   ).wait;
   final settings = SettingsStore(prefs);
   final cloud = Cloud();
@@ -44,6 +50,7 @@ Future<void> main(List<String> args) async {
     reminders: reminders,
     updater: updater,
     launch: launch,
+    catalog: catalog,
   );
   await services.boot();
 

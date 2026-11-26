@@ -11,6 +11,7 @@ import 'l10n/gen/app_localizations.dart';
 import 'services/flick_export.dart';
 import 'services/home_widgets.dart';
 import 'services/launch_commands.dart';
+import 'services/marketplace.dart';
 import 'services/reminders.dart';
 import 'services/updater.dart';
 import 'theme/tokens.dart';
@@ -31,8 +32,10 @@ class AppServices extends ChangeNotifier {
     this.updater,
     LaunchCommands? launch,
     FlickExport? flick,
+    this.catalog = Catalog.empty,
   }) : launch = launch ?? LaunchCommands(),
        flick = flick ?? FlickExport() {
+    _adoptFlickPlugin();
     updater?.addListener(_announceUpdate);
     store.onLocalChange = _onLocalChange;
     store.addListener(_refreshRemindersAndWidgets);
@@ -51,8 +54,63 @@ class AppServices extends ChangeNotifier {
   /// Aufrufe von außen (`todoplaner://…`, z. B. aus dem Windows-Launcher Flick).
   final LaunchCommands launch;
 
-  /// Windows: die heutigen Aufgaben als Liste für Flick (nur wenn in den Optionen eingeschaltet).
+  /// Windows: die heutigen Aufgaben als Liste für Flick (nur mit Plugin und wenn eingeschaltet).
   final FlickExport flick;
+
+  /// Themes und Plugins, die diese App anbietet (Optionen → Erweiterungen).
+  final Catalog catalog;
+
+  /// Ist die Erweiterung [id] installiert, eingeschaltet und im Katalog?
+  bool extensionOn(String id) => catalog.byId(id) != null && settings.isOn(id);
+
+  /// Das Plugin „Flick“ ist aktiv (nur Windows): Abschnitt in den Optionen und Export der Liste.
+  bool get flickActive => flick.dir != null && extensionOn(flickPluginId);
+
+  /// Was der Flick-Export schreibt: die heutigen Aufgaben – oder `null` (Liste leeren), wenn das
+  /// Plugin fehlt bzw. aus ist oder „Heutige Aufgaben für Flick“ aus ist.
+  List<String>? flickEntries(AppLocalizations l) => flickActive && settings.flick ? flickTodayEntries(store, l) : null;
+
+  /// Eingeschaltetes Theme aus dem Marktplatz; `null` = das gewählte der App.
+  ThemeColors? get marketTheme => [
+    for (final e in catalog.of(ExtKind.theme))
+      if (settings.isOn(e.id)) ?e.colors,
+  ].firstOrNull;
+
+  /// Wer Flick schon vor dem Marktplatz benutzt hat (Schalter an oder schon Dateien geschrieben),
+  /// bekommt das Plugin einmalig als installiert – sonst wäre die Liste nach dem Update weg.
+  void _adoptFlickPlugin() {
+    if (settings.extensionsKnown) return;
+    final used = flick.dir != null && (settings.flick || flick.hasFiles);
+    settings.updateDevice((s) {
+      s.extensionsKnown = true;
+      if (used) s.extensions[flickPluginId] = true;
+    });
+  }
+
+  /// Installiert [e]. Plugins sind danach eingeschaltet, Themes erst nach „Theme verwenden“.
+  void installExtension(MarketEntry e) => settings.updateDevice((s) => s.extensions[e.id] = e.kind == ExtKind.plugin);
+
+  /// Schaltet [e] ein oder aus. Ein Theme schaltet dabei die anderen aus.
+  void setExtensionOn(MarketEntry e, bool on) {
+    if (!settings.isInstalled(e.id)) return;
+    settings.updateDevice((s) {
+      if (on && e.kind == ExtKind.theme) {
+        for (final t in catalog.of(ExtKind.theme)) {
+          if (s.isInstalled(t.id)) s.extensions[t.id] = false;
+        }
+      }
+      s.extensions[e.id] = on;
+    });
+  }
+
+  /// Entfernt [e]. Flick löscht dabei alles, was sein Export geschrieben hat.
+  Future<void> removeExtension(MarketEntry e) async {
+    settings.updateDevice((s) {
+      s.extensions.remove(e.id);
+      if (e.id == flickPluginId) s.flick = false;
+    });
+    if (e.id == flickPluginId) await flick.removeAll();
+  }
 
   late final AppLifecycleListener _lifecycle;
   Timer? _nextChangeTimer;
@@ -261,7 +319,7 @@ class AppServices extends ChangeNotifier {
       final l = _l;
       if (l == null) return;
       unawaited(homeWidgets.push(store, l, themeId: settings.theme));
-      unawaited(flick.push(settings.flick ? flickTodayEntries(store, l) : null));
+      unawaited(flick.push(flickEntries(l)));
       final f = Fmt(l);
       // Kommt die Benachrichtigung schon an einem anderen Tag, steht das Datum dabei.
       String when(DateTime day, int start, int remind, String time) =>

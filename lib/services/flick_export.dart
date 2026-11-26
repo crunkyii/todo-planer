@@ -19,7 +19,8 @@ import 'launch_commands.dart';
 /// ist (`08∶00 Mathe lernen`). Flick sortiert die Ordner nach Namen – eine unsichtbare Nummer
 /// vorne hält die Reihenfolge der App. Die Datenbank liest Flick nie.
 ///
-/// Nur unter Windows und nur, wenn „Heutige Aufgaben für Flick“ in den Optionen an ist.
+/// Nur unter Windows, nur mit installiertem Plugin „Flick“ (Optionen → Erweiterungen) und nur, wenn
+/// „Heutige Aufgaben für Flick“ an ist.
 class FlickExport {
   FlickExport({String? dir}) : dir = dir ?? defaultDir();
 
@@ -63,6 +64,45 @@ class FlickExport {
     } on FileSystemException catch (e) {
       debugPrint('Flick-Symbole nicht geschrieben: ${e.osError?.errorCode}');
     }
+  }
+
+  /// Liegen schon Dateien von Flick da (Liste oder Symbole)? Dann wurde Flick vor dem Marktplatz
+  /// benutzt, und das Plugin gilt als installiert.
+  bool get hasFiles {
+    final d = dir, icons = iconDir;
+    if (d == null || icons == null) return false;
+    try {
+      return Directory(d).existsSync() || Directory(icons).existsSync();
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// Plugin entfernt: löscht die Liste, die Symbole und den Ordner `…\Flick`, sofern er dann leer ist.
+  /// Wie beim Ausschalten bleibt alles, was nicht von der App ist.
+  Future<void> removeAll() {
+    final d = dir, icons = iconDir;
+    if (d == null || icons == null) return _queue;
+    _last = null;
+    final sep = Platform.pathSeparator;
+    return _queue = _queue
+        .then((_) async {
+          await _write(null);
+          for (final i in FlickIcon.values) {
+            final f = File('$icons$sep${i.file}');
+            if (await f.exists()) await f.delete();
+          }
+          for (final path in [icons, icons.substring(0, icons.lastIndexOf(sep))]) {
+            try {
+              await Directory(path).delete();
+            } on FileSystemException {
+              // fehlt oder nicht leer: stehen lassen
+            }
+          }
+        })
+        .catchError((Object e) {
+          debugPrint('Flick-Dateien nicht gelöscht: ${e.runtimeType}');
+        });
   }
 
   String? _last;
