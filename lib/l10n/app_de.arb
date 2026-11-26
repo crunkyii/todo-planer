@@ -812,6 +812,14 @@
   "yearly": "Jährlich",
   "yearlyHint": "Wiederholt sich jedes Jahr",
   "doneYearly": "Erledigt – nächstes Jahr wieder",
+  "repeat": "Wiederholen",
+  "repeatNever": "Nie",
+  "weekly": "Wöchentlich",
+  "monthly": "Monatlich",
+  "dailyHint": "Wiederholt sich jeden Tag",
+  "weeklyHint": "Wiederholt sich jede Woche",
+  "monthlyHint": "Wiederholt sich jeden Monat",
+  "doneRepeat": "Erledigt – kommt wieder",
   "holidayLine": "Feiertag: {name}",
   "@holidayLine": {
     "placeholders": {

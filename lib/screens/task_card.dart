@@ -23,7 +23,11 @@ void toggleTaskWithToast(BuildContext context, Task t) {
   final l = context.l;
   app.store.toggleTask(t);
   if (t.done) buzz();
-  final done = isYearly(t.title) ? l.doneYearly : l.done;
+  final done = switch (repeatOf(t)) {
+    Recurrence.none => l.done,
+    Recurrence.yearly => l.doneYearly,
+    _ => l.doneRepeat,
+  };
   app.snack.show(t.done ? done : l.reopened, icon: t.done ? Ic.check : null);
 }
 
@@ -113,7 +117,8 @@ class _TaskCardState extends State<TaskCard> {
     final tok = context.tok;
     final l = context.l;
     final f = Fmt.of(context);
-    final yearly = isYearly(t.title);
+    final repeat = repeatOf(t);
+    final repeatText = repeat == Recurrence.none ? null : f.repeatLabel(repeat);
     final c = store.catOf(t.categoryId);
     final cc = tok.item(c.color);
     final late = isLate(t);
@@ -151,7 +156,7 @@ class _TaskCardState extends State<TaskCard> {
                     t.title,
                     c.name,
                     when,
-                    if (yearly) l.yearly,
+                    ?repeatText,
                     if (t.notes.isNotEmpty) '${l.notes}: ${t.notes}',
                   ].join(', '),
                   excludeChildSemantics: true,
@@ -186,13 +191,13 @@ class _TaskCardState extends State<TaskCard> {
                                 ],
                               ),
                             if (t.notes.isNotEmpty) AppIcon(Ic.notes, size: 14, color: tok.sub),
-                            if (yearly)
+                            if (repeatText != null)
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   AppIcon(Ic.sync, size: 14, color: tok.sub),
                                   const SizedBox(width: 4),
-                                  Text(l.yearly, style: metaStyle),
+                                  Text(repeatText, style: metaStyle),
                                 ],
                               ),
                             if (pending)

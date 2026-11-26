@@ -1223,6 +1223,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get doneYearly => 'Done – back next year';
 
   @override
+  String get repeat => 'Repeat';
+
+  @override
+  String get repeatNever => 'Never';
+
+  @override
+  String get weekly => 'Weekly';
+
+  @override
+  String get monthly => 'Monthly';
+
+  @override
+  String get dailyHint => 'Repeats every day';
+
+  @override
+  String get weeklyHint => 'Repeats every week';
+
+  @override
+  String get monthlyHint => 'Repeats every month';
+
+  @override
+  String get doneRepeat => 'Done – coming back';
+
+  @override
   String holidayLine(String name) {
     return 'Public holiday: $name';
   }

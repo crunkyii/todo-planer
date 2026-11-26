@@ -2243,6 +2243,54 @@ abstract class AppLocalizations {
   /// **'Erledigt – nächstes Jahr wieder'**
   String get doneYearly;
 
+  /// No description provided for @repeat.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholen'**
+  String get repeat;
+
+  /// No description provided for @repeatNever.
+  ///
+  /// In de, this message translates to:
+  /// **'Nie'**
+  String get repeatNever;
+
+  /// No description provided for @weekly.
+  ///
+  /// In de, this message translates to:
+  /// **'Wöchentlich'**
+  String get weekly;
+
+  /// No description provided for @monthly.
+  ///
+  /// In de, this message translates to:
+  /// **'Monatlich'**
+  String get monthly;
+
+  /// No description provided for @dailyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholt sich jeden Tag'**
+  String get dailyHint;
+
+  /// No description provided for @weeklyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholt sich jede Woche'**
+  String get weeklyHint;
+
+  /// No description provided for @monthlyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholt sich jeden Monat'**
+  String get monthlyHint;
+
+  /// No description provided for @doneRepeat.
+  ///
+  /// In de, this message translates to:
+  /// **'Erledigt – kommt wieder'**
+  String get doneRepeat;
+
   /// No description provided for @holidayLine.
   ///
   /// In de, this message translates to:

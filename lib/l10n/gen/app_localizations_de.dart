@@ -1235,6 +1235,30 @@ class AppLocalizationsDe extends AppLocalizations {
   String get doneYearly => 'Erledigt – nächstes Jahr wieder';
 
   @override
+  String get repeat => 'Wiederholen';
+
+  @override
+  String get repeatNever => 'Nie';
+
+  @override
+  String get weekly => 'Wöchentlich';
+
+  @override
+  String get monthly => 'Monatlich';
+
+  @override
+  String get dailyHint => 'Wiederholt sich jeden Tag';
+
+  @override
+  String get weeklyHint => 'Wiederholt sich jede Woche';
+
+  @override
+  String get monthlyHint => 'Wiederholt sich jeden Monat';
+
+  @override
+  String get doneRepeat => 'Erledigt – kommt wieder';
+
+  @override
   String holidayLine(String name) {
     return 'Feiertag: $name';
   }

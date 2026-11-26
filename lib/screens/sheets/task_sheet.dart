@@ -29,13 +29,16 @@ class _SubEdit {
 }
 
 /// Eingabefeld für den Titel: Das Wort, das die Aufgabe jährlich macht („Geburtstag“),
-/// wird farbig hinterlegt – so sieht man sofort, dass die Wiederholung aktiv ist.
+/// wird farbig hinterlegt – so sieht man sofort, dass die Wiederholung aktiv ist. Mit selbst
+/// gewählter Wiederholung ([marked] `false`) zählt das Wort nicht mehr und bleibt schlicht.
 class _TitleController extends TextEditingController {
   _TitleController({super.text});
 
+  bool marked = true;
+
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
-    final m = yearlyMatch(text);
+    final m = marked ? yearlyMatch(text) : null;
     if (m == null) return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
     final tok = context.tok;
     final mark = TextStyle(color: tok.p, fontWeight: FontWeight.w600, backgroundColor: tok.p.withValues(alpha: 0.16));
@@ -79,7 +82,7 @@ class TaskSheet extends StatefulWidget {
 }
 
 class _TaskSheetState extends State<TaskSheet> {
-  late final TextEditingController _title;
+  late final _TitleController _title;
   late final TextEditingController _notes;
   late String _cat;
   late DateTime _date;
@@ -101,13 +104,24 @@ class _TaskSheetState extends State<TaskSheet> {
   _Picker? _picker;
   String? _error;
   bool _remindError = false;
-  bool _yearly = false;
 
-  // Hinweis „Wiederholt sich jedes Jahr“ ein-/ausblenden, sobald das Wort getippt ist.
+  /// Die Wiederholung selbst gewählt (oder beim Öffnen schon gespeichert). Sonst schlägt der
+  /// Titel sie vor: „Geburtstag“ → jährlich – und gespeichert wird keine, damit es so bleibt.
+  late bool _repeatTouched;
+  late Recurrence _repeat;
+
+  // Vorschlag (und Hinweis „Wiederholt sich jedes Jahr“) nachziehen, sobald das Wort getippt ist.
   void _titleChanged() {
-    final y = isYearly(_title.text);
-    if (y != _yearly) setState(() => _yearly = y);
+    if (_repeatTouched) return;
+    final r = isYearly(_title.text) ? Recurrence.yearly : Recurrence.none;
+    if (r != _repeat) setState(() => _repeat = r);
   }
+
+  void _pickRepeat(Recurrence r) => setState(() {
+    _repeat = r;
+    _repeatTouched = true;
+    _title.marked = false;
+  });
 
   @override
   void initState() {
@@ -117,7 +131,9 @@ class _TaskSheetState extends State<TaskSheet> {
     final cats = store.categories;
     _title = _TitleController(text: t?.title ?? widget.initialTitle ?? '')..addListener(_titleChanged);
     _notes = TextEditingController(text: t?.notes ?? '');
-    _yearly = isYearly(_title.text);
+    _repeatTouched = t?.recurrence != null;
+    _title.marked = !_repeatTouched;
+    _repeat = t == null ? (isYearly(_title.text) ? Recurrence.yearly : Recurrence.none) : repeatOf(t);
     final f = widget.ui.filterIn(cats);
     _cat =
         t?.categoryId ??
@@ -194,6 +210,7 @@ class _TaskSheetState extends State<TaskSheet> {
         dueDate: _date,
         dueTime: _time,
         remind: remind,
+        recurrence: _repeatTouched ? _repeat : null,
         subs: [for (final s in subs) (title: s.title, done: false)],
       );
     } else {
@@ -207,6 +224,7 @@ class _TaskSheetState extends State<TaskSheet> {
         dueDate: _date,
         dueTime: _time,
         remind: remind,
+        recurrence: _repeatTouched ? _repeat : null,
         subs: subs,
         removedSubIds: _openedSubIds.difference(kept),
         notes: notes,
@@ -239,6 +257,7 @@ class _TaskSheetState extends State<TaskSheet> {
         ? l.infoListFrom(l.infoHandIn(f.inText(due)), f.inText(f.day(addDays(_date, -cat.offset))))
         : l.infoDue(f.inText(due));
     final isEdit = widget.task != null;
+    final repeatHint = f.repeatHint(_repeat);
 
     return SheetBody(
       footer: [
@@ -346,7 +365,7 @@ class _TaskSheetState extends State<TaskSheet> {
             style: TextStyle(fontSize: 12.5, color: tok.sub, fontFeatures: Fs.tabular),
           ),
         ),
-        if (_yearly)
+        if (repeatHint != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
             child: Semantics(
@@ -357,7 +376,7 @@ class _TaskSheetState extends State<TaskSheet> {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      l.yearlyHint,
+                      repeatHint,
                       style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: tok.p),
                     ),
                   ),
@@ -458,6 +477,25 @@ class _TaskSheetState extends State<TaskSheet> {
                     _remindTouched = true;
                     _remindError = false;
                   }),
+                ),
+                LabeledField(
+                  label: l.repeat,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final r in Recurrence.values)
+                        // Nur so breit wie der Text – sonst füllte jeder Chip eine ganze Zeile.
+                        IntrinsicWidth(
+                          child: AppChip(
+                            label: f.repeatLabel(r),
+                            selected: r == _repeat,
+                            height: 34,
+                            onTap: () => _pickRepeat(r),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),

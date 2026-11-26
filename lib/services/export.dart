@@ -80,7 +80,7 @@ ExportData buildExport(Store store, AppLocalizations l, Fmt f, {List<Task>? olde
               f.fullDate(t.dueDate),
               t.dueTime == null ? '' : f.time(t.dueTime!),
               yesNo(t.done),
-              yesNo(isYearly(t.title)),
+              yesNo(repeatOf(t) == Recurrence.yearly),
               [for (final s in t.subs) '${s.done ? '[x]' : '[ ]'} ${s.title}'].join(', '),
               t.notes,
             ],
