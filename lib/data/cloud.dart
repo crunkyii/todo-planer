@@ -63,7 +63,14 @@ class Cloud {
   Future<void> init(CloudConfig c) async {
     if (_active?.url == c.url && _active?.key == c.key) return;
     if (_active != null) await Supabase.instance.dispose();
-    await Supabase.initialize(url: c.url, publishableKey: c.key);
+    // Angemeldet wird nur mit E-Mail und Passwort. Sonst nähme das Paket jeden Link, der die App
+    // öffnet (`todoplaner://…#access_token=…`), als Anmelde-Rückruf – ein fremder Link könnte
+    // die App so ohne Passwort in ein anderes Konto umschalten.
+    await Supabase.initialize(
+      url: c.url,
+      publishableKey: c.key,
+      authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
+    );
     _active = c;
   }
 
