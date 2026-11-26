@@ -1024,6 +1024,28 @@ void main() {
       expect(a.store.taskById(t.id)!.remind, 30);
     });
 
+    test('Kategorie: Voreinstellung der Benachrichtigung kommt an, auch wenn schema.sql erst später läuft', () async {
+      server.unknownColumns.add('remind_min');
+      final a = await device();
+      final c = a.store.categoryById(cat(a))!;
+      a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+      await a.sync.sync();
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
+
+      // schema.sql: die Spalte kommt mit Standardwert dazu, der Wert geht nach.
+      server.unknownColumns.clear();
+      for (final r in server.rows('categories')) {
+        r['remind_min'] = 0;
+      }
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(server.rows('categories').singleWhere((r) => r['id'] == c.id)['remind_min'], 45);
+      final b = await device();
+      await b.sync.sync();
+      expect(b.store.categoryById(c.id)!.remind, 45);
+    });
+
     for (final restart in [false, true]) {
       test('schema.sql erst später ausgeführt (${restart ? 'App neu gestartet' : 'App offen'}): '
           'die Benachrichtigung geht nach', () async {
@@ -1062,6 +1084,9 @@ void main() {
         for (final r in server.rows('week_blocks')) {
           r['remind_min'] = remindNone;
           r['task_id'] = null;
+        }
+        for (final r in server.rows('categories')) {
+          r['remind_min'] = 0;
         }
         if (restart) {
           final before = a.settings.unsent;
