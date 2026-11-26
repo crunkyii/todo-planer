@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -15,6 +16,7 @@ import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/data/sync_service.dart';
 import 'package:todo_liste/l10n/gen/app_localizations.dart';
 import 'package:todo_liste/services/flick_export.dart';
+import 'package:todo_liste/services/marketplace.dart';
 import 'package:todo_liste/services/reminders.dart';
 import 'package:todo_liste/services/updater.dart';
 import 'package:todo_liste/util/dates.dart';
@@ -46,6 +48,16 @@ Future<void> loadTestFonts() async {
 
 AppLocalizations l10n(String lang) => lookupAppLocalizations(Locale(lang));
 
+/// Der echte Katalog aus `assets/marketplace` – so, wie ihn die App unter Windows liest.
+Catalog testCatalog({String appVersion = '1.8.0', String platform = 'windows'}) {
+  String? read(String path) {
+    final f = File('${Catalog.dir}/$path');
+    return f.existsSync() ? f.readAsStringSync() : null;
+  }
+
+  return Catalog.parse(read('index.json')!, read, appVersion: appVersion, platform: platform);
+}
+
 /// Dienste mit Datenbank im Speicher. [syncMode] `null` = erster Start (Willkommen).
 Future<AppServices> makeServices({
   String lang = 'de',
@@ -60,6 +72,8 @@ Future<AppServices> makeServices({
   Updater? updater,
   FlickExport? flick,
   Reminders? reminders,
+  Catalog? catalog,
+  Map<String, Object?>? device,
 }) async {
   // keepPrefs: „App neu gestartet“ – die gespeicherten Einstellungen bleiben, wie sie sind.
   if (!keepPrefs) {
@@ -70,6 +84,8 @@ Future<AppServices> makeServices({
             ? '{"mode":"$syncMode","url":"https://abcdefgh.supabase.co","key":"sb_publishable_test_key_123"}'
             : '{"mode":"$syncMode"}',
       'settings.v1': '{"lang":"$lang","mode":"$mode","theme":"$theme"}',
+      // Einstellungen nur an diesem Gerät, z. B. installierte Erweiterungen (`{"ext": {"flick": true}}`).
+      if (device != null) 'device.v1': jsonEncode(device),
     });
   }
   final settings = SettingsStore(await SharedPreferences.getInstance());
@@ -85,6 +101,7 @@ Future<AppServices> makeServices({
     updater: updater,
     // Sonst hinge es vom PC ab, ob die Optionen den Abschnitt „Flick“ zeigen (nur Windows).
     flick: flick ?? FlickExport.off(),
+    catalog: catalog ?? testCatalog(),
   );
 }
 

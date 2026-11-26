@@ -1527,6 +1527,9 @@ void main() {
       expect(find.text(l.updateAvailable('1.1.0')), findsOneWidget);
       await _tap(tester, find.bySemanticsLabel(l.settings));
       await tester.scrollUntilVisible(find.text(l.updates), 300, scrollable: find.byType(Scrollable).first);
+      // Ganz ans Ende, damit die Zeile nicht unter der Navigation liegt.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
       // … und in den Optionen steht sie mit dem Knopf zum Installieren.
       expect(find.text(l.updateInstall), findsOneWidget);
       await tester.runAsync(() async {

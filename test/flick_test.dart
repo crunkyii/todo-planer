@@ -1,12 +1,14 @@
 // Anbindung an den Windows-Launcher Flick: Links (`todoplaner://…`), die Liste „heutige
-// Aufgaben“ als Ordner und die Shortcuts zum Kopieren.
+// Aufgaben“ als Ordner, die Shortcuts zum Kopieren und Flick als Plugin aus dem Marktplatz.
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart' show Scrollable, Size, Transform;
 import 'package:todo_liste/data/models.dart';
+import 'package:todo_liste/l10n/gen/app_localizations.dart';
 import 'package:todo_liste/screens/calendar_tab.dart';
 import 'package:todo_liste/screens/flick_guide_page.dart';
 import 'package:todo_liste/screens/settings_tab.dart';
@@ -17,6 +19,7 @@ import 'package:todo_liste/screens/ui_state.dart';
 import 'package:todo_liste/screens/week_tab.dart';
 import 'package:todo_liste/services/flick_export.dart';
 import 'package:todo_liste/services/launch_commands.dart';
+import 'package:todo_liste/services/marketplace.dart';
 import 'package:todo_liste/util/dates.dart';
 import 'package:todo_liste/widgets/ui.dart';
 
@@ -26,6 +29,7 @@ import 'harness.dart';
 String _visible(String name) => name.replaceAll(RegExp('[​-‍⁠-⁤]'), '');
 
 void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   setUpAll(() => initializeDateFormatting());
 
   group('parseLaunchCommand', () {
@@ -217,6 +221,31 @@ void main() {
       expect(folders(dir), hasLength(1));
     });
 
+    test('Plugin entfernt: Liste, Symbole und der leere Ordner „Flick“ verschwinden, Fremdes bleibt', () async {
+      final sep = Platform.pathSeparator;
+      final flickDir = Directory('${tmp.path}${sep}Flick');
+      final dir = Directory('${flickDir.path}${sep}Heute');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · Kopf', '01 · A']);
+      final icons = Directory(f.iconDir!)..createSync(recursive: true);
+      for (final i in FlickIcon.values) {
+        File('${icons.path}$sep${i.file}').writeAsBytesSync([0]);
+      }
+      expect(f.hasFiles, isTrue);
+      await f.removeAll();
+      expect(flickDir.existsSync(), isFalse, reason: 'alles war von der App');
+      expect(f.hasFiles, isFalse);
+
+      // Eigene Dateien in den Ordnern bleiben – und damit auch die Ordner.
+      await f.push(['00 · Kopf']);
+      icons.createSync(recursive: true);
+      File('${icons.path}${sep}eigenes.ico').writeAsBytesSync([0]);
+      await f.removeAll();
+      expect(dir.existsSync(), isFalse);
+      expect(File('${icons.path}${sep}eigenes.ico').existsSync(), isTrue);
+      expect(FlickExport.off().hasFiles, isFalse);
+    });
+
     test('Shortcuts für Flick: Pfad mit / und Platzhalter, die Flick verlangt', () {
       final toml = flickShortcuts(l10n('de'), r'C:\Users\Max Mustermann\AppData\Local\ToDo Planer\Flick\Heute');
       const icons = 'C:/Users/Max Mustermann/AppData/Local/ToDo Planer/Flick/Icons';
@@ -331,7 +360,12 @@ void main() {
       final tmp = Directory.systemTemp.createTempSync('flick_app_');
       addTearDown(() => tmp.deleteSync(recursive: true));
       final dir = '${tmp.path}${Platform.pathSeparator}Heute';
-      final app = await makeServices(flick: FlickExport(dir: dir));
+      final app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {
+          'ext': {flickPluginId: true},
+        },
+      );
       final l = l10n('de');
       seedDemo(app.store, l);
       await pumpApp(tester, app, size: const Size(412, 2000));
@@ -390,6 +424,129 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(FlickGuidePage), findsNothing);
       await finishApp(tester, app);
+    });
+  });
+  group('Flick als Plugin', () {
+    late Directory tmp;
+    late String dir;
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('flick_plugin_');
+      dir = '${tmp.path}${Platform.pathSeparator}Flick${Platform.pathSeparator}Heute';
+    });
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    Finder flickSection(AppLocalizations l) => find.text(l.flickCopy);
+
+    Future<void> openSettings(WidgetTester tester) async {
+      await tester.tap(find.bySemanticsLabel(l10n('de').settings).first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ohne Plugin: kein Abschnitt in den Optionen und kein Export', (tester) async {
+      useFixedClock();
+      final app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': true, 'ext': {}},
+      );
+      final l = l10n('de');
+      seedDemo(app.store, l);
+      await pumpApp(tester, app, size: const Size(412, 3000));
+      await openSettings(tester);
+      expect(app.flickActive, isFalse);
+      expect(flickSection(l), findsNothing);
+      expect(find.text(l.flickHeading.toUpperCase()), findsNothing);
+      // Auch ein alter Schalter „an“ schreibt ohne Plugin nichts.
+      expect(app.flickEntries(l), isNull);
+      expect(Directory(dir).existsSync(), isFalse);
+      await finishApp(tester, app);
+    });
+
+    testWidgets('mit Plugin: Abschnitt wie bisher; aus bzw. entfernt ist er weg, Dateien werden gelöscht', (
+      tester,
+    ) async {
+      useFixedClock();
+      final app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {
+          'ext': {flickPluginId: true},
+        },
+      );
+      final l = l10n('de');
+      final plugin = app.catalog.byId(flickPluginId)!;
+      seedDemo(app.store, l);
+      await pumpApp(tester, app, size: const Size(412, 3000));
+      await openSettings(tester);
+      expect(app.flickActive, isTrue);
+      expect(flickSection(l), findsOneWidget);
+      expect(app.flickEntries(l), isNull, reason: '„Heutige Aufgaben für Flick“ ist noch aus');
+
+      // Aus: Abschnitt weg, kein Export.
+      app.setExtensionOn(plugin, false);
+      await tester.pumpAndSettle();
+      expect(flickSection(l), findsNothing);
+      app.settings.updateDevice((s) => s.flick = true);
+      expect(app.flickEntries(l), isNull);
+      app.setExtensionOn(plugin, true);
+      await tester.pumpAndSettle();
+      expect(flickSection(l), findsOneWidget);
+      expect(app.flickEntries(l), isNotEmpty);
+
+      // Entfernen löscht, was der Export geschrieben hat, und setzt den Schalter zurück.
+      await tester.runAsync(() async {
+        await app.flick.push(app.flickEntries(l));
+        expect(Directory(dir).listSync(), isNotEmpty, reason: 'heutige Aufgaben als Ordner');
+        await app.removeExtension(plugin);
+      });
+      await tester.pumpAndSettle();
+      expect(Directory(dir).parent.existsSync(), isFalse);
+      expect(app.settings.isInstalled(flickPluginId), isFalse);
+      expect(app.settings.flick, isFalse);
+      expect(flickSection(l), findsNothing);
+      await finishApp(tester, app);
+    });
+
+    testWidgets('Bestandsnutzer bekommen das Plugin beim Update automatisch', (tester) async {
+      // Schalter war an.
+      var app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': true},
+      );
+      expect(app.settings.isOn(flickPluginId), isTrue);
+      expect(app.flickActive, isTrue);
+      app.dispose();
+
+      // Schalter aus, aber schon Dateien geschrieben (z. B. Symbole kopiert).
+      Directory(FlickExport(dir: dir).iconDir!).createSync(recursive: true);
+      app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': false},
+      );
+      expect(app.settings.isOn(flickPluginId), isTrue);
+      app.dispose();
+
+      // Einmal entschieden, bleibt es dabei: Entfernt wird nicht wieder installiert.
+      app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': true, 'ext': {}},
+      );
+      expect(app.settings.isInstalled(flickPluginId), isFalse);
+      app.dispose();
+
+      // Neu: nichts installiert – und das ist gespeichert.
+      tmp.deleteSync(recursive: true);
+      tmp.createSync();
+      app = await makeServices(flick: FlickExport(dir: dir));
+      expect(app.settings.extensions, isEmpty);
+      expect(app.settings.extensionsKnown, isTrue);
+      app.dispose();
+      app = await makeServices(flick: FlickExport(dir: dir), keepPrefs: true);
+      expect(app.settings.extensionsKnown, isTrue, reason: 'nach dem Neustart');
+      app.dispose();
+
+      // Nicht Windows (kein Ordner): kein Plugin, auch mit altem Schalter.
+      app = await makeServices(device: {'flick': true});
+      expect(app.settings.isInstalled(flickPluginId), isFalse);
+      app.dispose();
     });
   });
 }
