@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_services.dart';
 import '../data/settings_store.dart';
 import '../l10n/gen/app_localizations.dart';
+import '../services/marketplace.dart';
 import '../services/updater.dart';
 import '../theme/color_math.dart';
 import '../theme/tokens.dart';
@@ -14,9 +15,11 @@ import '../widgets/app_icon.dart';
 import '../widgets/pressable.dart';
 import '../widgets/layout.dart';
 import '../widgets/select.dart';
+import '../widgets/theme_preview.dart';
 import '../widgets/ui.dart';
 import 'flick_guide_page.dart';
 import 'language_page.dart';
+import 'marketplace_page.dart';
 import 'sheets.dart';
 import 'ui_state.dart';
 
@@ -55,7 +58,7 @@ class SettingsTab extends StatelessWidget {
                 padding: EdgeInsets.only(bottom: ShellLayout.bottomOf(context)),
                 children: [
                   CapsHeading(l.theme),
-                  _Themes(settings: s),
+                  _Themes(app: app),
                   SelectRow<AppMode>(
                     title: l.appearance,
                     options: [(AppMode.light, l.light), (AppMode.dark, l.dark), (AppMode.system, l.system)],
@@ -138,7 +141,15 @@ class SettingsTab extends StatelessWidget {
                     chevron: true,
                     onTap: () => Sheets(context, ui).export(),
                   ),
-                  if (app.flick.dir != null) ..._flickRows(context, app),
+                  CapsHeading(l.extensions),
+                  SetRow(
+                    title: l.extensions,
+                    subtitle: l.extensionsSub,
+                    chevron: true,
+                    onTap: () => openMarketplace(context),
+                  ),
+                  // Flick ist ein Plugin: ohne installiertes und eingeschaltetes Plugin kein Abschnitt.
+                  if (app.flickActive) ..._flickRows(context, app),
                   if (app.updater case final u? when u.supported) ...[CapsHeading(l.updates), _UpdateRow(updater: u)],
                 ],
               ),
@@ -186,7 +197,7 @@ class SettingsTab extends StatelessWidget {
     ];
   }
 
-  /// Windows: Anbindung an den Launcher Flick (`lib/services/flick_export.dart`).
+  /// Windows, Plugin „Flick“: Anbindung an den Launcher Flick (`lib/services/flick_export.dart`).
   List<Widget> _flickRows(BuildContext context, AppServices app) {
     final l = context.l;
     final s = app.settings;
@@ -253,16 +264,18 @@ class _UpdateRow extends StatelessWidget {
 }
 
 /// Theme-Vorschau-Kärtchen in einer waagrecht scrollbaren Reihe (.themes/.theme-card).
+/// Ist ein Theme aus dem Marktplatz eingeschaltet, ist hier keines gewählt; Antippen schaltet es aus.
 class _Themes extends StatelessWidget {
-  const _Themes({required this.settings});
-  final SettingsStore settings;
+  const _Themes({required this.app});
+  final AppServices app;
 
   @override
   Widget build(BuildContext context) {
     final tok = context.tok;
     final l = context.l;
     final dk = tok.dark;
-    final current = themeOf(settings.theme).id;
+    final settings = app.settings;
+    final current = app.marketTheme == null ? themeOf(settings.theme).id : null;
     return Semantics(
       container: true,
       label: l.theme,
@@ -281,7 +294,12 @@ class _Themes extends StatelessWidget {
             final card = dk ? mix(darkBase, t.primary, 0.16) : white;
             final name = themeName(l, t.id);
             return Pressable(
-              onTap: () => settings.update((s) => s.theme = t.id),
+              onTap: () {
+                for (final e in app.catalog.of(ExtKind.theme)) {
+                  if (settings.isOn(e.id)) app.setExtensionOn(e, false);
+                }
+                settings.update((s) => s.theme = t.id);
+              },
               selected: on,
               semanticLabel: name,
               excludeChildSemantics: true,
@@ -305,7 +323,7 @@ class _Themes extends StatelessWidget {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: _ThemePreview(primary: t.primary, bg: bg, card: card, edge: tok.lineSoft),
+                        child: ThemePreview(primary: t.primary, bg: bg, card: card, edge: tok.lineSoft),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -322,79 +340,6 @@ class _Themes extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-}
-
-class _ThemePreview extends StatelessWidget {
-  const _ThemePreview({required this.primary, required this.bg, required this.card, required this.edge});
-  final Color primary, bg, card, edge;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = box.maxWidth, h = box.maxHeight;
-        Widget row(double top) => Positioned(
-          left: w * 0.12,
-          right: w * 0.12,
-          top: h * top,
-          height: h * 0.15,
-          child: Container(
-            decoration: BoxDecoration(
-              color: card,
-              borderRadius: BorderRadius.circular(6),
-              border: Border(left: BorderSide(color: primary, width: 3)),
-              boxShadow: context.tok.previewShadow,
-            ),
-          ),
-        );
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: bg,
-            border: Border.all(color: edge),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-1, -1),
-                radius: 1.1,
-                colors: [alpha(primary, 0.35), alpha(primary, 0)],
-                stops: const [0, 0.7],
-              ),
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  left: w * 0.12,
-                  top: h * 0.12,
-                  width: w * 0.42,
-                  height: h * 0.09,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: primary, borderRadius: BorderRadius.circular(99)),
-                  ),
-                ),
-                row(0.30),
-                row(0.50),
-                Positioned(
-                  right: w * 0.12,
-                  bottom: h * 0.10,
-                  width: w * 0.26,
-                  height: w * 0.26,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: primary,
-                      shape: BoxShape.circle,
-                      boxShadow: context.tok.previewFabShadow,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

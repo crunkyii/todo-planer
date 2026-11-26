@@ -1590,4 +1590,89 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get allHabitsDone => 'Todos los hábitos de hoy completados. ¡Bien hecho!';
+
+  @override
+  String get extensions => 'Extensiones';
+
+  @override
+  String get extensionsSub => 'Temas y plugins';
+
+  @override
+  String get extSearch => 'Buscar extensiones';
+
+  @override
+  String get extThemes => 'Temas';
+
+  @override
+  String get extPlugins => 'Plugins';
+
+  @override
+  String extByline(String author, String version) {
+    return '$author · versión $version';
+  }
+
+  @override
+  String get extStateOn => 'Instalado';
+
+  @override
+  String get extStateOff => 'Instalado, desactivado';
+
+  @override
+  String get extInstall => 'Instalar';
+
+  @override
+  String get extRemove => 'Quitar';
+
+  @override
+  String get extEnabled => 'Activado';
+
+  @override
+  String get extUseTheme => 'Usar tema';
+
+  @override
+  String get extAuthor => 'Autor';
+
+  @override
+  String get extVersion => 'Versión';
+
+  @override
+  String get extNeedsApp => 'Requiere versión de la app';
+
+  @override
+  String get extPreview => 'Vista previa';
+
+  @override
+  String extPreviewOf(String mode) {
+    return 'Vista previa $mode';
+  }
+
+  @override
+  String get extRights => 'Permisos';
+
+  @override
+  String get extLinks => 'Enlaces';
+
+  @override
+  String extInstallTitle(String name) {
+    return '¿Instalar «$name»?';
+  }
+
+  @override
+  String get extInstallIntro => 'Este plugin puede:';
+
+  @override
+  String get extInstallNote => 'Puedes desactivarlo o quitarlo en cualquier momento.';
+
+  @override
+  String get rightTasksRead => 'Leer tus tareas';
+
+  @override
+  String get rightTasksWrite =>
+      'Modificar la base de datos: crear y marcar tareas (se sincroniza con tus otros dispositivos)';
+
+  @override
+  String get rightFilesOwn => 'Crear y borrar archivos en su propia carpeta';
+
+  @override
+  String get extDetails => 'Detalles';
 }

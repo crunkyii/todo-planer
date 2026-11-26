@@ -496,5 +496,31 @@
       }
     }
   },
-  "allHabitsDone": "Toutes les habitudes du jour sont faites. Bravo !"
+  "allHabitsDone": "Toutes les habitudes du jour sont faites. Bravo !",
+  "extensions": "Extensions",
+  "extensionsSub": "Thèmes et plugins",
+  "extSearch": "Rechercher des extensions",
+  "extThemes": "Thèmes",
+  "extPlugins": "Plugins",
+  "extByline": "{author} · version {version}",
+  "extStateOn": "Installé",
+  "extStateOff": "Installé, désactivé",
+  "extInstall": "Installer",
+  "extRemove": "Supprimer",
+  "extEnabled": "Activé",
+  "extUseTheme": "Utiliser le thème",
+  "extAuthor": "Auteur",
+  "extVersion": "Version",
+  "extNeedsApp": "Version de l’app requise",
+  "extPreview": "Aperçu",
+  "extPreviewOf": "Aperçu {mode}",
+  "extRights": "Autorisations",
+  "extLinks": "Liens",
+  "extInstallTitle": "Installer « {name} » ?",
+  "extInstallIntro": "Ce plugin peut :",
+  "extInstallNote": "Vous pouvez le désactiver ou le supprimer à tout moment.",
+  "rightTasksRead": "Lire vos tâches",
+  "rightTasksWrite": "Modifier la base de données : créer et cocher des tâches (synchronisé avec vos autres appareils)",
+  "rightFilesOwn": "Créer et supprimer des fichiers dans son propre dossier",
+  "extDetails": "Détails"
 }

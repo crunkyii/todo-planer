@@ -496,5 +496,31 @@
       }
     }
   },
-  "allHabitsDone": "Todos los hábitos de hoy completados. ¡Bien hecho!"
+  "allHabitsDone": "Todos los hábitos de hoy completados. ¡Bien hecho!",
+  "extensions": "Extensiones",
+  "extensionsSub": "Temas y plugins",
+  "extSearch": "Buscar extensiones",
+  "extThemes": "Temas",
+  "extPlugins": "Plugins",
+  "extByline": "{author} · versión {version}",
+  "extStateOn": "Instalado",
+  "extStateOff": "Instalado, desactivado",
+  "extInstall": "Instalar",
+  "extRemove": "Quitar",
+  "extEnabled": "Activado",
+  "extUseTheme": "Usar tema",
+  "extAuthor": "Autor",
+  "extVersion": "Versión",
+  "extNeedsApp": "Requiere versión de la app",
+  "extPreview": "Vista previa",
+  "extPreviewOf": "Vista previa {mode}",
+  "extRights": "Permisos",
+  "extLinks": "Enlaces",
+  "extInstallTitle": "¿Instalar «{name}»?",
+  "extInstallIntro": "Este plugin puede:",
+  "extInstallNote": "Puedes desactivarlo o quitarlo en cualquier momento.",
+  "rightTasksRead": "Leer tus tareas",
+  "rightTasksWrite": "Modificar la base de datos: crear y marcar tareas (se sincroniza con tus otros dispositivos)",
+  "rightFilesOwn": "Crear y borrar archivos en su propia carpeta",
+  "extDetails": "Detalles"
 }

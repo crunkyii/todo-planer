@@ -2854,6 +2854,162 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Alle Gewohnheiten für heute erledigt. Stark!'**
   String get allHabitsDone;
+
+  /// Optionen: Seite des Marktplatzes für Themes und Plugins
+  ///
+  /// In de, this message translates to:
+  /// **'Erweiterungen'**
+  String get extensions;
+
+  /// No description provided for @extensionsSub.
+  ///
+  /// In de, this message translates to:
+  /// **'Themes und Plugins'**
+  String get extensionsSub;
+
+  /// Suchfeld auf der Seite „Erweiterungen“
+  ///
+  /// In de, this message translates to:
+  /// **'Erweiterungen suchen'**
+  String get extSearch;
+
+  /// No description provided for @extThemes.
+  ///
+  /// In de, this message translates to:
+  /// **'Themes'**
+  String get extThemes;
+
+  /// No description provided for @extPlugins.
+  ///
+  /// In de, this message translates to:
+  /// **'Plugins'**
+  String get extPlugins;
+
+  /// Autor und Version eines Eintrags im Marktplatz
+  ///
+  /// In de, this message translates to:
+  /// **'{author} · Version {version}'**
+  String extByline(String author, String version);
+
+  /// No description provided for @extStateOn.
+  ///
+  /// In de, this message translates to:
+  /// **'Installiert'**
+  String get extStateOn;
+
+  /// No description provided for @extStateOff.
+  ///
+  /// In de, this message translates to:
+  /// **'Installiert, aus'**
+  String get extStateOff;
+
+  /// No description provided for @extInstall.
+  ///
+  /// In de, this message translates to:
+  /// **'Installieren'**
+  String get extInstall;
+
+  /// No description provided for @extRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'Entfernen'**
+  String get extRemove;
+
+  /// Schalter eines installierten Plugins
+  ///
+  /// In de, this message translates to:
+  /// **'Eingeschaltet'**
+  String get extEnabled;
+
+  /// Schalter eines installierten Themes
+  ///
+  /// In de, this message translates to:
+  /// **'Theme verwenden'**
+  String get extUseTheme;
+
+  /// No description provided for @extAuthor.
+  ///
+  /// In de, this message translates to:
+  /// **'Autor'**
+  String get extAuthor;
+
+  /// No description provided for @extVersion.
+  ///
+  /// In de, this message translates to:
+  /// **'Version'**
+  String get extVersion;
+
+  /// No description provided for @extNeedsApp.
+  ///
+  /// In de, this message translates to:
+  /// **'Braucht App-Version'**
+  String get extNeedsApp;
+
+  /// No description provided for @extPreview.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorschau'**
+  String get extPreview;
+
+  /// Bildschirmleser: Vorschau eines Themes in hell bzw. dunkel
+  ///
+  /// In de, this message translates to:
+  /// **'Vorschau {mode}'**
+  String extPreviewOf(String mode);
+
+  /// No description provided for @extRights.
+  ///
+  /// In de, this message translates to:
+  /// **'Rechte'**
+  String get extRights;
+
+  /// No description provided for @extLinks.
+  ///
+  /// In de, this message translates to:
+  /// **'Links'**
+  String get extLinks;
+
+  /// Titel des Dialogs mit den Rechten eines Plugins
+  ///
+  /// In de, this message translates to:
+  /// **'„{name}“ installieren?'**
+  String extInstallTitle(String name);
+
+  /// No description provided for @extInstallIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Plugin darf:'**
+  String get extInstallIntro;
+
+  /// No description provided for @extInstallNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Du kannst es jederzeit ausschalten oder entfernen.'**
+  String get extInstallNote;
+
+  /// No description provided for @rightTasksRead.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgaben lesen'**
+  String get rightTasksRead;
+
+  /// No description provided for @rightTasksWrite.
+  ///
+  /// In de, this message translates to:
+  /// **'Datenbank verändern: Aufgaben anlegen und abhaken (wird mit deinen anderen Geräten abgeglichen)'**
+  String get rightTasksWrite;
+
+  /// No description provided for @rightFilesOwn.
+  ///
+  /// In de, this message translates to:
+  /// **'Dateien in einem eigenen Ordner anlegen und löschen'**
+  String get rightFilesOwn;
+
+  /// No description provided for @extDetails.
+  ///
+  /// In de, this message translates to:
+  /// **'Details'**
+  String get extDetails;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

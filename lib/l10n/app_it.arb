@@ -496,5 +496,31 @@
       }
     }
   },
-  "allHabitsDone": "Tutte le abitudini di oggi fatte. Ottimo lavoro!"
+  "allHabitsDone": "Tutte le abitudini di oggi fatte. Ottimo lavoro!",
+  "extensions": "Estensioni",
+  "extensionsSub": "Temi e plugin",
+  "extSearch": "Cerca estensioni",
+  "extThemes": "Temi",
+  "extPlugins": "Plugin",
+  "extByline": "{author} · versione {version}",
+  "extStateOn": "Installato",
+  "extStateOff": "Installato, disattivato",
+  "extInstall": "Installa",
+  "extRemove": "Rimuovi",
+  "extEnabled": "Attivato",
+  "extUseTheme": "Usa tema",
+  "extAuthor": "Autore",
+  "extVersion": "Versione",
+  "extNeedsApp": "Richiede versione app",
+  "extPreview": "Anteprima",
+  "extPreviewOf": "Anteprima {mode}",
+  "extRights": "Autorizzazioni",
+  "extLinks": "Link",
+  "extInstallTitle": "Installare «{name}»?",
+  "extInstallIntro": "Questo plugin può:",
+  "extInstallNote": "Puoi disattivarlo o rimuoverlo in qualsiasi momento.",
+  "rightTasksRead": "Leggere le tue attività",
+  "rightTasksWrite": "Modificare il database: creare e spuntare attività (sincronizzato con gli altri dispositivi)",
+  "rightFilesOwn": "Creare ed eliminare file in una propria cartella",
+  "extDetails": "Dettagli"
 }

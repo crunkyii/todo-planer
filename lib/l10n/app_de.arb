@@ -1028,5 +1028,70 @@
   "allHabitsDone": "Alle Gewohnheiten für heute erledigt. Stark!",
   "@allHabitsDone": {
     "description": "Meldung, wenn alle Gewohnheiten des Tages abgehakt sind"
-  }
+  },
+  "extensions": "Erweiterungen",
+  "@extensions": {
+    "description": "Optionen: Seite des Marktplatzes für Themes und Plugins"
+  },
+  "extensionsSub": "Themes und Plugins",
+  "extSearch": "Erweiterungen suchen",
+  "@extSearch": {
+    "description": "Suchfeld auf der Seite „Erweiterungen“"
+  },
+  "extThemes": "Themes",
+  "extPlugins": "Plugins",
+  "extByline": "{author} · Version {version}",
+  "@extByline": {
+    "description": "Autor und Version eines Eintrags im Marktplatz",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "extStateOn": "Installiert",
+  "extStateOff": "Installiert, aus",
+  "extInstall": "Installieren",
+  "extRemove": "Entfernen",
+  "extEnabled": "Eingeschaltet",
+  "@extEnabled": {
+    "description": "Schalter eines installierten Plugins"
+  },
+  "extUseTheme": "Theme verwenden",
+  "@extUseTheme": {
+    "description": "Schalter eines installierten Themes"
+  },
+  "extAuthor": "Autor",
+  "extVersion": "Version",
+  "extNeedsApp": "Braucht App-Version",
+  "extPreview": "Vorschau",
+  "extPreviewOf": "Vorschau {mode}",
+  "@extPreviewOf": {
+    "description": "Bildschirmleser: Vorschau eines Themes in hell bzw. dunkel",
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "extRights": "Rechte",
+  "extLinks": "Links",
+  "extInstallTitle": "„{name}“ installieren?",
+  "@extInstallTitle": {
+    "description": "Titel des Dialogs mit den Rechten eines Plugins",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "extInstallIntro": "Dieses Plugin darf:",
+  "extInstallNote": "Du kannst es jederzeit ausschalten oder entfernen.",
+  "rightTasksRead": "Aufgaben lesen",
+  "rightTasksWrite": "Datenbank verändern: Aufgaben anlegen und abhaken (wird mit deinen anderen Geräten abgeglichen)",
+  "rightFilesOwn": "Dateien in einem eigenen Ordner anlegen und löschen",
+  "extDetails": "Details"
 }

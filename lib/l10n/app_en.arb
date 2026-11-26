@@ -496,5 +496,31 @@
       }
     }
   },
-  "allHabitsDone": "All habits done for today. Nice work!"
+  "allHabitsDone": "All habits done for today. Nice work!",
+  "extensions": "Extensions",
+  "extensionsSub": "Themes and plugins",
+  "extSearch": "Search extensions",
+  "extThemes": "Themes",
+  "extPlugins": "Plugins",
+  "extByline": "{author} · version {version}",
+  "extStateOn": "Installed",
+  "extStateOff": "Installed, off",
+  "extInstall": "Install",
+  "extRemove": "Remove",
+  "extEnabled": "Enabled",
+  "extUseTheme": "Use theme",
+  "extAuthor": "Author",
+  "extVersion": "Version",
+  "extNeedsApp": "Requires app version",
+  "extPreview": "Preview",
+  "extPreviewOf": "Preview {mode}",
+  "extRights": "Permissions",
+  "extLinks": "Links",
+  "extInstallTitle": "Install “{name}”?",
+  "extInstallIntro": "This plugin may:",
+  "extInstallNote": "You can turn it off or remove it at any time.",
+  "rightTasksRead": "Read your tasks",
+  "rightTasksWrite": "Change the database: create and check off tasks (synced with your other devices)",
+  "rightFilesOwn": "Create and delete files in its own folder",
+  "extDetails": "Details"
 }
