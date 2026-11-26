@@ -117,6 +117,17 @@ class SettingsStore extends ChangeNotifier {
   /// Windows: die heutigen Aufgaben für den Launcher Flick bereitstellen (`lib/services/flick_export.dart`).
   bool flick = false;
 
+  /// Installierte Erweiterungen aus dem Marktplatz (`lib/services/marketplace.dart`): ID → eingeschaltet.
+  /// Bei Themes ist höchstens eines eingeschaltet – es ersetzt dann das gewählte Theme.
+  Map<String, bool> extensions = {};
+
+  /// `false` = Stand von vor dem Marktplatz (noch nie gespeichert): Dann wird einmal geprüft,
+  /// ob Flick schon benutzt wurde (`AppServices`), damit das Plugin installiert bleibt.
+  bool extensionsKnown = false;
+
+  bool isInstalled(String id) => extensions.containsKey(id);
+  bool isOn(String id) => extensions[id] == true;
+
   /// Android: Benachrichtigungen pünktlich auf die Minute, sofern das System es erlaubt (nur dieses Gerät).
   bool exactRemind = true;
 
@@ -199,6 +210,13 @@ class SettingsStore extends ChangeNotifier {
       boardCats = [...?(d['board_cats'] as List?)?.whereType<String>()];
       boardOrder = [...?(d['board_order'] as List?)?.whereType<String>()];
       flick = d['flick'] == true;
+      if (d['ext'] case final Map ext) {
+        extensionsKnown = true;
+        extensions = {
+          for (final e in ext.entries)
+            if (e.key is String && e.value is bool) e.key as String: e.value as bool,
+        };
+      }
       exactRemind = d['exactRemind'] != false;
       hiddenHintSeen = d['hidden_hint_seen'] == true;
     }
@@ -356,6 +374,7 @@ class SettingsStore extends ChangeNotifier {
         'board_cats': boardCats,
         'board_order': boardOrder,
         'flick': flick,
+        if (extensionsKnown) 'ext': extensions,
         'exactRemind': exactRemind,
         'hidden_hint_seen': hiddenHintSeen,
       }),

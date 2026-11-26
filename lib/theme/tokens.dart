@@ -25,6 +25,34 @@ const List<AppThemeDef> appThemes = [
 
 AppThemeDef themeOf(String id) => appThemes.firstWhere((t) => t.id == id, orElse: () => appThemes.first);
 
+/// Ein Theme aus dem Marktplatz (`assets/marketplace/themes`): je Variante eine Hauptfarbe
+/// (`primary`, daraus wird wie bei [appThemes] alles berechnet) und optional einzelne Farben, die das
+/// Ergebnis überschreiben ([keys]). Geprüft wird beim Lesen des Katalogs (`lib/services/marketplace.dart`).
+@immutable
+class ThemeColors {
+  const ThemeColors({required this.light, required this.dark});
+
+  /// Farben je Variante: `primary` ist Pflicht, die übrigen [keys] sind freiwillig.
+  final Map<String, Color> light, dark;
+
+  /// Erlaubte Schlüssel – die Namen der Felder von [AppTokens].
+  static const keys = ['primary', 'bg', 'surf', 'surf2', 'card', 'line', 'lineSoft', 'text', 'sub'];
+
+  /// Mindest-Kontrast von Text bzw. Nebentext zu Hintergrund und Karte (sonst wird das Theme abgelehnt).
+  static const minText = 4.5, minSub = 3.0;
+
+  AppTokens tokens({required bool dark}) {
+    final c = dark ? this.dark : light;
+    return AppTokens.build(AppThemeDef('', c['primary']!), dark: dark).withColors(c);
+  }
+
+  /// Bleibt Text in beiden Varianten lesbar?
+  bool get readable => [false, true].every((dark) {
+    final t = tokens(dark: dark);
+    return [t.bg, t.card, t.surf].every((bg) => contrast(t.text, bg) >= minText && contrast(t.sub, bg) >= minSub);
+  });
+}
+
 /// Die 5 Farbvorgaben (`PRESETS`). Namen kommen aus den ARB-Dateien.
 enum ColorPreset {
   skyBlue('#3D9BE9'),
@@ -180,6 +208,36 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   /// Glanzlicht auf den Tropfen des Splashs – hell wie dunkel weiß.
   Color get shine => white;
+
+  /// Überschreibt einzelne Farben ([ThemeColors.keys] außer `primary`), z. B. aus einem Theme des Marktplatzes.
+  AppTokens withColors(Map<String, Color> c) => AppTokens(
+    dark: dark,
+    p: p,
+    onP: onP,
+    pc: pc,
+    onPc: onPc,
+    bg: c['bg'] ?? bg,
+    surf: c['surf'] ?? surf,
+    surf2: c['surf2'] ?? surf2,
+    line: c['line'] ?? line,
+    lineSoft: c['lineSoft'] ?? lineSoft,
+    text: c['text'] ?? text,
+    sub: c['sub'] ?? sub,
+    err: err,
+    errC: errC,
+    onErrC: onErrC,
+    inv: inv,
+    onInv: onInv,
+    invP: invP,
+    card: c['card'] ?? card,
+    glass: glass,
+    glassStrong: glassStrong,
+    glassEdge: glassEdge,
+    glow: glow,
+    glowStrong: glowStrong,
+    blob1: blob1,
+    cardShadow: cardShadow,
+  );
 
   @override
   AppTokens copyWith() => this;

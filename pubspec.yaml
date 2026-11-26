@@ -53,3 +53,7 @@ flutter:
     - supabase/schema.sql
     # Symbole der Flick-Shortcuts (Windows), siehe lib/services/flick_export.dart.
     - assets/flick/
+    # Katalog des Marktplatzes (Optionen → Erweiterungen), siehe docs/marktplatz.md.
+    - assets/marketplace/
+    - assets/marketplace/themes/
+    - assets/marketplace/plugins/
