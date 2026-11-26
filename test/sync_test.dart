@@ -1046,6 +1046,44 @@ void main() {
       expect(b.store.categoryById(c.id)!.remind, 45);
     });
 
+    test('Wiederholung kommt an, auch wenn schema.sql erst später läuft', () async {
+      server.unknownColumns.add('recurrence');
+      final a = await device();
+      final t = a.store.addTask(
+        title: 'Miete',
+        categoryId: cat(a),
+        dueDate: today(),
+        dueTime: null,
+        recurrence: Recurrence.monthly,
+        subs: const [],
+      );
+      final birthday = add(a, 'Max Mustermanns Geburtstag');
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
+      expect(serverTask(t.id).containsKey('recurrence'), isFalse);
+      expect(a.store.taskById(t.id)!.recurrence, Recurrence.monthly, reason: 'bleibt am Gerät');
+
+      // Ein Gerät am alten Server: Der Geburtstag wiederholt sich dort weiter nach dem Titel.
+      final b = await device();
+      await b.sync.sync();
+      expect(b.store.taskById(birthday.id)!.recurrence, isNull);
+
+      // schema.sql: die Spalte kommt leer dazu, der Wert geht nach.
+      server.unknownColumns.clear();
+      for (final r in server.rows('tasks')) {
+        r['recurrence'] = null;
+      }
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(serverTask(t.id)['recurrence'], 'monthly');
+      expect(serverTask(birthday.id)['recurrence'], isNull);
+      await b.sync.sync();
+      expect(b.store.taskById(t.id)!.recurrence, Recurrence.monthly);
+      expect(a.store.taskById(t.id)!.recurrence, Recurrence.monthly);
+    });
+
     for (final restart in [false, true]) {
       test('schema.sql erst später ausgeführt (${restart ? 'App neu gestartet' : 'App offen'}): '
           'die Benachrichtigung geht nach', () async {
