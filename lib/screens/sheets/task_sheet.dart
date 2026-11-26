@@ -84,7 +84,11 @@ class _TaskSheetState extends State<TaskSheet> {
   late String _cat;
   late DateTime _date;
   int? _time;
-  late int? _remind = widget.task?.remind ?? 0;
+  late int? _remind;
+
+  /// Die Benachrichtigung selbst gewählt – dann übernimmt eine neue Aufgabe beim Wechsel der
+  /// Kategorie nicht mehr deren Voreinstellung.
+  bool _remindTouched = false;
   late bool _dateTouched;
   late List<_SubEdit> _subs;
 
@@ -122,6 +126,7 @@ class _TaskSheetState extends State<TaskSheet> {
             // sonst die Kategorie, die man zuletzt am häufigsten benutzt hat
             : (suggestCategory(store.tasks, [for (final c in cats) c.id]) ?? ''));
     _date = t?.dueDate ?? widget.preset ?? addDays(today(), store.catOf(_cat).offset);
+    _remind = t?.remind ?? store.catOf(_cat).remind;
     _time = t?.dueTime;
     _dateTouched = t != null || widget.preset != null;
     _subs = [for (final s in t?.subs ?? const <Subtask>[]) _SubEdit(s.title, id: s.id)];
@@ -377,6 +382,10 @@ class _TaskSheetState extends State<TaskSheet> {
                       _cat = k.id;
                       _catOpen = false;
                       if (!_dateTouched) _date = addDays(today(), k.offset);
+                      if (widget.task == null && !_remindTouched) {
+                        _remind = k.remind;
+                        _remindError = false;
+                      }
                     }),
                   ),
               ],
@@ -446,6 +455,7 @@ class _TaskSheetState extends State<TaskSheet> {
                   error: _remindError ? l.errRemindMinutes : null,
                   onChanged: (v) => setState(() {
                     _remind = v;
+                    _remindTouched = true;
                     _remindError = false;
                   }),
                 ),

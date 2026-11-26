@@ -9,10 +9,12 @@ import '../../widgets/pickers.dart';
 import '../../widgets/select.dart';
 import '../../widgets/ui.dart';
 import '../ui_state.dart';
+import 'remind_field.dart';
 import 'sheet_parts.dart';
 
-/// Neue Kategorie oder Kategorie bearbeiten: Name, Farbe, Vorlauf („wann erledigen“) und
-/// ab welchem Abschnitt ihre Aufgaben in der Liste stehen.
+/// Neue Kategorie oder Kategorie bearbeiten: Name, Farbe, Vorlauf („wann erledigen“),
+/// ab welchem Abschnitt ihre Aufgaben in der Liste stehen und die Benachrichtigung, mit der
+/// neue Aufgaben darin beginnen.
 class CategorySheet extends StatefulWidget {
   const CategorySheet({super.key, required this.cat, required this.ui});
   final TaskCategory? cat;
@@ -27,6 +29,8 @@ class _CategorySheetState extends State<CategorySheet> {
   late String _color = widget.cat?.color ?? ColorPreset.mintGreen.hex;
   late int _offset = widget.cat?.offset ?? 0;
   late ListFrom _listFrom = widget.cat?.listFrom ?? ListFrom.always;
+  late int? _remind = widget.cat?.remind ?? 0;
+  bool _remindError = false;
   String? _error;
 
   @override
@@ -49,14 +53,18 @@ class _CategorySheetState extends State<CategorySheet> {
     } else if (app.store.categories.any((k) => k.name.toLowerCase() == name.toLowerCase() && k.id != c?.id)) {
       err = l.errCategoryExists;
     }
-    if (err != null) {
-      setState(() => _error = err);
+    final remind = _remind;
+    if (err != null || remind == null) {
+      setState(() {
+        _error = err;
+        _remindError = remind == null;
+      });
       return;
     }
     if (c == null) {
-      app.store.addCategory(name: name, color: _color, offset: _offset, listFrom: _listFrom);
+      app.store.addCategory(name: name, color: _color, offset: _offset, listFrom: _listFrom, remind: remind);
     } else {
-      app.store.updateCategory(c, name: name, color: _color, offset: _offset, listFrom: _listFrom);
+      app.store.updateCategory(c, name: name, color: _color, offset: _offset, listFrom: _listFrom, remind: remind);
     }
     Navigator.pop(context);
     app.snack.show(l.saved);
@@ -115,6 +123,14 @@ class _CategorySheetState extends State<CategorySheet> {
           options: [for (final o in ListFrom.values) (o, f.listFromLabel(o))],
           value: _listFrom,
           onChanged: (v) => setState(() => _listFrom = v),
+        ),
+        RemindField(
+          value: _remind,
+          error: _remindError ? l.errRemindMinutes : null,
+          onChanged: (v) => setState(() {
+            _remind = v;
+            _remindError = false;
+          }),
         ),
       ],
     );
