@@ -51,7 +51,8 @@ final class NewTask extends LaunchCommand {
 /// Das URL-Schema, das der Windows-Installer für die App einträgt.
 const launchScheme = 'todoplaner';
 
-/// Längster Titel, der über einen Link ins Formular kommt (der Rest wird abgeschnitten).
+/// Längster Titel, der über einen Link ins Formular kommt (der Rest wird abgeschnitten) –
+/// dieselbe Grenze wie im Formular (`task_sheet.dart`).
 const maxLaunchTitle = 200;
 
 /// Namen der Tabs in Links – deutsch und englisch, ohne Groß-/Kleinschreibung.

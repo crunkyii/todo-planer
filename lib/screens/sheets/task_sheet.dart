@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_services.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
+import '../../services/launch_commands.dart' show maxLaunchTitle;
 import '../../theme/tokens.dart';
 import '../../util/dates.dart';
 import '../../util/fmt.dart';
@@ -371,7 +372,7 @@ class _TaskSheetState extends State<TaskSheet> {
           controller: _title,
           hint: l.newTask,
           semanticLabel: l.task,
-          maxLength: 200,
+          maxLength: maxLaunchTitle,
           filled: true,
           height: 52,
           fontSize: Fs.slim,
