@@ -505,8 +505,10 @@ class SyncService extends ChangeNotifier {
   Future<List<String>> _pullTable(SyncBackend db, TableSpec t) async {
     final resent = <String>[];
     final saved = settings.pullCursor[t.name];
-    // Beim ersten Abruf etwas Überlappung, damit gleichzeitig gespeicherte Zeilen nicht fehlen
-    // (doppelt geladene Zeilen schaden nicht: der neueste Stand gewinnt).
+    // Auf der ersten Seite jedes Abgleichs etwas Überlappung, damit gleichzeitig gespeicherte Zeilen
+    // nicht fehlen (doppelt geladene Zeilen schaden nicht: der neueste Stand gewinnt). `synced_at`
+    // ist der Beginn der Transaktion am Server: Uploads, die länger als [_overlap] dauern, deckt
+    // das nicht ab.
     String? since = saved == null ? null : DateTime.parse(saved).subtract(_overlap).toUtc().toIso8601String();
     // Die Schlüssel der letzten Zeile: Ab der zweiten Seite geht es genau nach ihr weiter, auch
     // wenn viele Zeilen denselben `synced_at` haben (siehe [SyncBackend.pullSince]).
