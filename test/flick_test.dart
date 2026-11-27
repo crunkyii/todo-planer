@@ -88,6 +88,13 @@ void main() {
       );
     });
 
+    test('Kaputt kodierter Pfad wirft nicht, sondern wird übersprungen', () {
+      // `pathSegments` dekodiert erst beim Lesen; %FF ist kein gültiges UTF-8 (Befund AUTH-4).
+      expect(parseLaunchCommand(['todoplaner://tab/%FF']), isNull);
+      expect(parseLaunchCommand(['todoplaner:%FF']), isNull);
+      expect(parseLaunchCommand(['todoplaner://tab/%FF', 'todoplaner://add']), const NewTask());
+    });
+
     test('LaunchCommands hebt einen Aufruf auf, bis jemand zuhört', () {
       final launch = LaunchCommands(['todoplaner://tab/statistik']);
       final got = <LaunchCommand>[];

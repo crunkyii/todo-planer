@@ -78,40 +78,51 @@ LaunchCommand? parseLaunchCommand(Iterable<String> args) {
   for (final a in args) {
     final uri = Uri.tryParse(a.trim());
     if (uri == null || uri.scheme.toLowerCase() != launchScheme) continue;
-    // `todoplaner://tab/kalender` → host „tab“, Pfad „/kalender“; `todoplaner:tab/kalender` → nur Pfad.
-    final parts = [
-      if (uri.host.isNotEmpty) uri.host,
-      ...uri.pathSegments.where((s) => s.isNotEmpty),
-    ].map((s) => s.toLowerCase()).toList();
-    if (parts.isEmpty) return null;
-    switch (parts.first) {
-      case 'add' || 'new' || 'neu':
-        final Map<String, String> query;
-        try {
-          query = uri.queryParameters;
-        } on FormatException {
-          return const NewTask();
-        }
-        final title = (query['title'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
-        if (title.isEmpty) return const NewTask();
-        return NewTask(title: _cut(title, maxLaunchTitle));
-      case 'tab' when parts.length > 1:
-        final tab = _tabNames[parts[1]];
-        if (tab == null) return null;
-        String? row;
-        try {
-          row = uri.queryParameters['zeile'];
-        } on FormatException {
-          row = null;
-        }
-        return OpenTab(tab, row: tab == AppTab.tasks && row != null && row.isNotEmpty ? row : null);
-      case final name:
-        // Kurzform `todoplaner://kalender`.
-        final tab = _tabNames[name];
-        return tab == null ? null : OpenTab(tab);
+    try {
+      return _parseLink(uri);
+    } on FormatException {
+      // Kaputt kodierter Link (z. B. `todoplaner://tab/%FF`): `pathSegments` und
+      // `queryParameters` dekodieren erst beim Lesen. Wie ein unbekannter Link überspringen.
+      continue;
     }
   }
   return null;
+}
+
+/// Ein `todoplaner:`-Link; `null` = unbekannt. Wirft [FormatException] bei ungültiger Kodierung.
+LaunchCommand? _parseLink(Uri uri) {
+  // `todoplaner://tab/kalender` → host „tab“, Pfad „/kalender“; `todoplaner:tab/kalender` → nur Pfad.
+  final parts = [
+    if (uri.host.isNotEmpty) uri.host,
+    ...uri.pathSegments.where((s) => s.isNotEmpty),
+  ].map((s) => s.toLowerCase()).toList();
+  if (parts.isEmpty) return null;
+  switch (parts.first) {
+    case 'add' || 'new' || 'neu':
+      final Map<String, String> query;
+      try {
+        query = uri.queryParameters;
+      } on FormatException {
+        return const NewTask();
+      }
+      final title = (query['title'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (title.isEmpty) return const NewTask();
+      return NewTask(title: _cut(title, maxLaunchTitle));
+    case 'tab' when parts.length > 1:
+      final tab = _tabNames[parts[1]];
+      if (tab == null) return null;
+      String? row;
+      try {
+        row = uri.queryParameters['zeile'];
+      } on FormatException {
+        row = null;
+      }
+      return OpenTab(tab, row: tab == AppTab.tasks && row != null && row.isNotEmpty ? row : null);
+    case final name:
+      // Kurzform `todoplaner://kalender`.
+      final tab = _tabNames[name];
+      return tab == null ? null : OpenTab(tab);
+  }
 }
 
 /// Kürzt [s] auf höchstens [max] UTF-16-Einheiten, ohne ein Emoji (Surrogat-Paar) zu zerteilen.
