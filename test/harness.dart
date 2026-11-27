@@ -55,7 +55,10 @@ Catalog testCatalog({String appVersion = '1.8.0', String platform = 'windows'}) 
     return f.existsSync() ? f.readAsStringSync() : null;
   }
 
-  return Catalog.parse(read('index.json')!, read, appVersion: appVersion, platform: platform);
+  // Am Handy (Integrationstest) liegt der Ordner nicht als Datei vor: dann ohne Katalog.
+  final index = read('index.json');
+  if (index == null) return Catalog.empty;
+  return Catalog.parse(index, read, appVersion: appVersion, platform: platform);
 }
 
 /// Dienste mit Datenbank im Speicher. [syncMode] `null` = erster Start (Willkommen).
