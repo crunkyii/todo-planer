@@ -86,6 +86,12 @@ en.VcMissing={#AppName} needs the "Microsoft Visual C++ Redistributable (x64)", 
 es.VcMissing=A este PC le falta el «Microsoft Visual C++ Redistributable (x64)» que necesita {#AppName}. Sin él, la app no se inicia.%n%n¿Abrir ahora la página de descarga de Microsoft? Después de instalarlo, simplemente inicia la app.
 fr.VcMissing=Il manque sur ce PC le « Microsoft Visual C++ Redistributable (x64) » dont {#AppName} a besoin. Sans lui, l’app ne démarre pas.%n%nOuvrir maintenant la page de téléchargement de Microsoft ? Après l’installation, il suffit de lancer l’app.
 it.VcMissing=Su questo PC manca il «Microsoft Visual C++ Redistributable (x64)» richiesto da {#AppName}. Senza di esso l’app non si avvia.%n%nAprire ora la pagina di download di Microsoft? Dopo averlo installato, basta avviare l’app.
+; Eine neuere Version ist schon installiert: Die ältere App kann deren Daten nicht öffnen.
+de.NewerInstalled=Installiert ist schon die neuere Version %1 von {#AppName}. Die ältere Version %2 kann deren Daten nicht öffnen.%n%nTrotzdem installieren?
+en.NewerInstalled=The newer version %1 of {#AppName} is already installed. The older version %2 cannot open its data.%n%nInstall anyway?
+es.NewerInstalled=Ya está instalada la versión más reciente %1 de {#AppName}. La versión anterior %2 no puede abrir sus datos.%n%n¿Instalar de todos modos?
+fr.NewerInstalled=La version plus récente %1 de {#AppName} est déjà installée. L’ancienne version %2 ne peut pas ouvrir ses données.%n%nInstaller quand même ?
+it.NewerInstalled=È già installata la versione più recente %1 di {#AppName}. La versione precedente %2 non può aprire i suoi dati.%n%nInstallare comunque?
 
 [InstallDelete]
 ; Vor einem Update die Dateien der alten Version entfernen, die es in der neuen nicht mehr gibt
@@ -115,11 +121,35 @@ end;
 // Fehlt die Laufzeit, vor dem Installieren darauf hinweisen und die offizielle Download-Seite
 // anbieten – sonst liefe die Installation durch und die App startete still nicht. Beim stillen
 // Update fragt nichts (wer die App schon benutzt, hat die Laufzeit).
+// Version aus dem Deinstallations-Eintrag einer schon installierten App ('' = keine).
+function InstalledVersion: String;
+begin
+  Result := '';
+  RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' +
+    ExpandConstant('{#SetupSetting("AppId")}') + '_is1', 'DisplayVersion', Result);
+end;
+
+// Ist schon eine neuere Version installiert, vor dem Rückschritt warnen (Standard: abbrechen). Das
+// stille Update der App startet nur neuere Installer und ist davon nie betroffen.
+function NewerInstalled: Boolean;
+var
+  Have, Want: Int64;
+begin
+  Result := StrToVersion(InstalledVersion, Have) and StrToVersion('{#AppVersion}', Want)
+    and (ComparePackedVersion(Have, Want) > 0);
+end;
+
 function InitializeSetup: Boolean;
 var
   ErrorCode: Integer;
+  Question: String;
 begin
   Result := True;
+  if NewerInstalled then begin
+    Question := FmtMessage(CustomMessage('NewerInstalled'), [InstalledVersion, '{#AppVersion}']);
+    Result := SuppressibleMsgBox(Question, mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+    if not Result then Exit;
+  end;
   if VcRuntimePresent then Exit;
   if SuppressibleMsgBox(CustomMessage('VcMissing'), mbConfirmation, MB_YESNO, IDNO) = IDYES then
     ShellExec('open', 'https://aka.ms/vs/17/release/vc_redist.x64.exe', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
