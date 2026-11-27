@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'cloud.dart';
 import 'field_merge.dart';
@@ -10,6 +10,7 @@ import 'local_db.dart';
 import 'models.dart';
 import 'settings_store.dart';
 import 'store.dart';
+import 'sync_backend.dart';
 
 /// Meldungen für die kurzen Toasts beim Offline-/Online-Wechsel.
 sealed class SyncEvent {
@@ -39,12 +40,20 @@ class SchemaOutdated extends SyncEvent {
 /// und werden hochgeladen, sobald das Gerät online und angemeldet ist.
 /// Danach werden neue Zeilen vom Server geholt (alles mit `synced_at` nach dem letzten Abruf).
 class SyncService extends ChangeNotifier {
-  SyncService({required this.store, required this.settings, required this.cloud, this.connectivity});
+  SyncService({required this.store, required this.settings, required this.cloud, this.connectivity})
+    : _supabase = SupabaseBackend(cloud);
 
   final Store store;
   final SettingsStore settings;
   final Cloud cloud;
   final Connectivity? connectivity;
+  final SupabaseBackend _supabase;
+
+  /// Wohin gerade abgeglichen wird – `null` = nirgendwohin (nur auf diesem Gerät).
+  SyncBackend? get backend => switch (settings.syncMode) {
+    SyncMode.cloud => _supabase,
+    _ => null,
+  };
 
   final _events = StreamController<SyncEvent>.broadcast();
   Stream<SyncEvent> get events => _events.stream;
@@ -59,7 +68,6 @@ class SyncService extends ChangeNotifier {
   bool active = false;
 
   StreamSubscription<List<ConnectivityResult>>? _connSub;
-  RealtimeChannel? _channel;
   Timer? _debounce;
   bool _again = false;
 
@@ -72,7 +80,7 @@ class SyncService extends ChangeNotifier {
   /// bekommt am Server einen gemeinsamen `synced_at`, und der Abruf blättert nach `synced_at`.
   static const _pullPage = 500;
 
-  bool get _canSync => settings.syncMode == SyncMode.cloud && cloud.ready && cloud.user != null;
+  bool get _canSync => backend?.ready ?? false;
 
   Future<void> start() async {
     final c = connectivity ?? Connectivity();
@@ -90,7 +98,7 @@ class SyncService extends ChangeNotifier {
     if (now == online) return;
     online = now;
     notifyListeners();
-    if (!active || settings.syncMode != SyncMode.cloud) return;
+    if (!active || backend == null) return;
     if (!now) {
       _events.add(const WentOffline());
       return;
@@ -100,27 +108,32 @@ class SyncService extends ChangeNotifier {
     unawaited(sync(announce: n > 0));
   }
 
-  /// Nach dem Anmelden: Realtime abonnieren und alles abgleichen.
+  /// Das Ziel, an dem gerade Änderungen gemeldet werden (siehe [attach]).
+  SyncBackend? _listening;
+
+  /// Nach dem Anmelden: Änderungen am Server abonnieren und alles abgleichen.
   Future<void> attach() async {
     active = true;
-    if (!_canSync) return;
-    await _channel?.unsubscribe();
-    _channel = cloud.client
-        .channel('todo-sync')
-        .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', callback: _onRemoteChange)
-        // Nach jedem (Neu-)Verbinden des Kanals nachholen, was in der Zwischenzeit passiert ist.
-        .subscribe((status, _) {
-          if (status == RealtimeSubscribeStatus.subscribed) schedule(remote: true);
-        });
+    final b = backend;
+    if (b == null || !b.ready) return;
+    await _stopListening();
+    _listening = b;
+    await b.listen(onChange: _onRemoteChange, onPoll: () => schedule(remote: true));
     await sync();
   }
 
   /// Realtime meldet jede Änderung – auch den eigenen Upload. Abgeglichen wird nur, wenn die
   /// Zeile hier fehlt oder älter ist; sonst liefe nach jeder eigenen Änderung ein zweiter
   /// voller Durchgang. Im Zweifel (unbekannte Tabelle, unlesbare Zeile) wird abgeglichen.
-  void _onRemoteChange(PostgresChangePayload change) {
-    if (!bringsNews(change.table, change.newRecord)) return;
+  void _onRemoteChange(String table, Map<String, Object?> row) {
+    if (!bringsNews(table, row)) return;
     schedule(remote: true);
+  }
+
+  Future<void> _stopListening() async {
+    final b = _listening;
+    _listening = null;
+    await b?.stopListening();
   }
 
   /// Bringt eine Realtime-Meldung etwas Neues? Das eigene Echo nicht – sonst stieße jeder
@@ -139,9 +152,7 @@ class SyncService extends ChangeNotifier {
 
   Future<void> detach() async {
     active = false;
-    final ch = _channel;
-    _channel = null;
-    if (ch != null && cloud.ready) await cloud.client.removeChannel(ch);
+    await _stopListening();
   }
 
   /// Plant einen Abgleich: kurz warten, damit mehrere Änderungen in einen Durchgang fallen.
@@ -190,9 +201,10 @@ class SyncService extends ChangeNotifier {
     final done = Completer<void>();
     _running = done.future;
     try {
+      final db = backend!;
       await store.flush();
-      await _push();
-      await _pull();
+      await _push(db);
+      await _pull(db);
       // Erst jetzt ist alles oben: ältere erledigte Aufgaben liegen ab hier nur noch online.
       await store.archiveOldDone();
       store.markSynced();
@@ -236,8 +248,8 @@ class SyncService extends ChangeNotifier {
   /// Der Server kennt eine Spalte nicht: einmal je App-Start melden. Ist es eine der
   /// [_optionalColumns], geht es ohne sie weiter, statt die Warteschlange zu blockieren.
   /// Gibt zurück, ob es sich lohnt, das Hochladen gleich noch einmal zu versuchen.
-  bool _unknownColumn(TableSpec t, PostgrestException e) {
-    if (e.code != 'PGRST204') return false; // „Spalte nicht gefunden“
+  bool _unknownColumn(TableSpec t, Object e) {
+    if (e is! PostgrestException || e.code != 'PGRST204') return false; // „Spalte nicht gefunden“
     _schemaHint();
     final col = _optionalColumns
         .where((c) => !_missing.contains('${t.name}.$c') && e.message.contains("'$c'"))
@@ -269,8 +281,10 @@ class SyncService extends ChangeNotifier {
   /// Kennt der Server die ganze Tabelle [t] noch nicht (älteres `schema.sql`)? Nur bei Tabellen,
   /// die später dazugekommen sind – dann geht der Abgleich ohne sie weiter, ihre Zeilen bleiben
   /// in der Warteschlange.
-  bool _unknownTable(TableSpec t, PostgrestException e) {
-    if (t != boardColumnsTable || (e.code != 'PGRST205' && e.code != '42P01')) return false;
+  bool _unknownTable(TableSpec t, Object e) {
+    if (t != boardColumnsTable || e is! PostgrestException || (e.code != 'PGRST205' && e.code != '42P01')) {
+      return false;
+    }
     _schemaHint();
     return true;
   }
@@ -282,11 +296,10 @@ class SyncService extends ChangeNotifier {
     _events.add(const SchemaOutdated());
   }
 
-  Future<void> _push() async {
-    final db = cloud.client;
+  Future<void> _push(SyncBackend db) async {
     var bad = 0;
     for (final t in syncTables) {
-      Future<void> send(Object rows) => db.from(t.name).upsert(rows, onConflict: t.keys.join(','));
+      Future<void> send(List<Map<String, Object?>> rows) => db.upsert(t, rows);
       final rows = await store.dirtyRows(t);
       for (var i = 0; i < rows.length; i += _pushChunk) {
         final chunk = rows.sublist(i, i + _pushChunk > rows.length ? rows.length : i + _pushChunk);
@@ -297,11 +310,12 @@ class SyncService extends ChangeNotifier {
             try {
               await send([for (final r in chunk) _remote(t, r)]);
               break;
-            } on PostgrestException catch (e) {
-              if (!_unknownColumn(t, e)) rethrow;
+            } on Object catch (e) {
+              if (!db.isRejection(e) || !_unknownColumn(t, e)) rethrow;
             }
           }
-        } on PostgrestException catch (e) {
+        } on Object catch (e) {
+          if (!db.isRejection(e)) rethrow;
           if (_unknownTable(t, e)) {
             bad += rows.length;
             break;
@@ -311,11 +325,12 @@ class SyncService extends ChangeNotifier {
           ok = [];
           for (final r in chunk) {
             try {
-              await send(_remote(t, r));
+              await send([_remote(t, r)]);
               ok.add(r);
-            } on PostgrestException catch (e) {
+            } on Object catch (e) {
+              if (!db.isRejection(e)) rethrow;
               bad++;
-              debugPrint('Zeile in ${t.name} abgelehnt: ${e.code}');
+              debugPrint('Zeile in ${t.name} abgelehnt: ${e is PostgrestException ? e.code : e.runtimeType}');
               _unknownColumn(t, e);
             }
           }
@@ -326,7 +341,7 @@ class SyncService extends ChangeNotifier {
     rejected = bad;
     if (settings.dirty && settings.updatedAt != _sentWithoutLang) {
       final at = settings.updatedAt;
-      Future<void> send(Map<String, Object?> row) => db.from('settings').upsert(row, onConflict: 'user_id');
+      Future<void> send(Map<String, Object?> row) => db.upsertSettings(row);
       try {
         await send(settings.toRow());
         settings.markSettingsClean(at);
@@ -342,44 +357,40 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  Future<void> _pull() async {
-    final db = cloud.client;
+  Future<void> _pull(SyncBackend db) async {
     var again = false;
     for (final t in syncTables) {
       try {
-        again = await _pullTable(t) || again;
-      } on PostgrestException catch (e) {
+        again = await _pullTable(db, t) || again;
+      } on Object catch (e) {
         if (!_unknownTable(t, e)) rethrow;
       }
     }
-    final s = await db.from('settings').select().maybeSingle();
+    final s = await db.fetchSettings();
     if (s != null) settings.mergeRemote(s);
     if (again) {
       await store.flush();
-      await _push();
+      await _push(db);
     }
   }
 
   /// Holt das Neue aus [t]. Gibt zurück, ob danach noch etwas hochzuladen ist ([_sendLater]).
-  Future<bool> _pullTable(TableSpec t) async {
-    final db = cloud.client;
+  Future<bool> _pullTable(SyncBackend db, TableSpec t) async {
     var again = false;
     final saved = settings.pullCursor[t.name];
     // Beim ersten Abruf etwas Überlappung, damit gleichzeitig gespeicherte Zeilen nicht fehlen
     // (doppelt geladene Zeilen schaden nicht: der neueste Stand gewinnt).
     String? since = saved == null ? null : DateTime.parse(saved).subtract(_overlap).toUtc().toIso8601String();
     while (true) {
-      var q = db.from(t.name).select();
       // `gte` statt `gt`: Ein Paket (höchstens [_pushChunk] Zeilen) hat beim Server dasselbe
       // `synced_at`. Fällt eine Seitengrenze mitten hinein, kommt der Rest so auf der nächsten
       // Seite. Doppelt geladene Zeilen schaden nicht; weil ein Paket kleiner als eine Seite
       // ist, geht es immer weiter.
-      if (since != null) q = q.gte('synced_at', since);
-      final rows = (await q.order('synced_at', ascending: true).limit(_pullPage)).cast<Map<String, Object?>>();
+      final rows = await db.pullSince(t, since, _pullPage);
       // Kommt eine ausgelagerte Aufgabe verändert zurück, zuerst ihre Unteraufgaben holen –
       // scheitert das, wird die Seite beim nächsten Abgleich noch einmal geladen.
       final back = t.name == 'tasks' ? store.returningFromArchive(rows) : const <String>[];
-      final subs = await _rowsFor(subtasksTable, 'task_id', back);
+      final subs = await _rowsFor(db, subtasksTable, 'task_id', back);
       again = await _sendLater(t, rows) || again;
       await store.applyRemote(t, rows);
       await store.applyRemote(subtasksTable, subs);
@@ -411,17 +422,18 @@ class SyncService extends ChangeNotifier {
     for (var attempt = 0; ; attempt++) {
       await idle();
       final run = _syncRuns;
-      final rows = await (_rowsFor(tasksTable, 'id', ids), _rowsFor(subtasksTable, 'task_id', ids)).wait;
+      final db = backend!;
+      final rows = await (_rowsFor(db, tasksTable, 'id', ids), _rowsFor(db, subtasksTable, 'task_id', ids)).wait;
       if (run == _syncRuns || attempt == 2) return rows;
     }
   }
 
   /// Alle Zeilen von [t], deren [column] einen der Werte [ids] hat.
-  Future<List<Map<String, Object?>>> _rowsFor(TableSpec t, String column, List<String> ids) async {
+  Future<List<Map<String, Object?>>> _rowsFor(SyncBackend db, TableSpec t, String column, List<String> ids) async {
     final out = <Map<String, Object?>>[];
     for (var i = 0; i < ids.length; i += olderPage) {
       final chunk = ids.sublist(i, i + olderPage > ids.length ? ids.length : i + olderPage);
-      out.addAll((await cloud.client.from(t.name).select().inFilter(column, chunk)).cast<Map<String, Object?>>());
+      out.addAll(await db.rowsWhereIn(t, column, chunk));
     }
     return out;
   }
