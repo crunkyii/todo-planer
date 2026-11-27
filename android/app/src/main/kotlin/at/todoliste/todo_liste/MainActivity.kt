@@ -17,6 +17,17 @@ class MainActivity : FlutterActivity() {
     // Auto-Update (lib/services/update_platform.dart).
     private var appUpdate: AppUpdate? = null
 
+    // Die Activity ist exportiert (Launcher), jede andere App kann sie mit beliebigen Extras starten.
+    // FlutterActivity liest daraus sonst Start-Argumente für main(), einen vorgewärmten Motor,
+    // den Dart-Einstiegspunkt und die erste Route – nichts davon nutzt die App. Darum fest vorgeben:
+    // Eine fremde App kann so weder LaunchCommands füttern noch den Start zum Absturz bringen.
+    override fun getDartEntrypointArgs(): List<String>? = null
+    override fun getCachedEngineId(): String? = null
+    override fun getCachedEngineGroupId(): String? = null
+    override fun getDartEntrypointFunctionName(): String = "main"
+    override fun getInitialRoute(): String = "/"
+    override fun shouldHandleDeeplinking(): Boolean = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         pendingAction = takeAction(intent)
