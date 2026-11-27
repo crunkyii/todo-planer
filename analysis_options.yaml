@@ -26,7 +26,8 @@ formatter:
   page_width: 120
 
 # Zusätzliche Regeln, die echte Fehler finden (vergessene Futures, offene Subscriptions/Sinks, dynamic-Aufrufe).
-# Bewusst nicht aktiv (reine Stilregeln mit vielen Treffern): cast_nullable_to_non_nullable, cascade_invocations.
+# Bewusst nicht aktiv (reine Stilregeln mit vielen Treffern): cast_nullable_to_non_nullable, cascade_invocations;
+# no_adjacent_strings_in_list nicht, weil lange SQL-Texte absichtlich über mehrere Zeilen aneinandergereiht sind.
 linter:
   rules:
     - always_declare_return_types
@@ -38,6 +39,6 @@ linter:
     - only_throw_errors
     - prefer_final_locals
     - test_types_in_equals
-    - unnecessary_lambdas
     - throw_in_finally
     - unawaited_futures
+    - unnecessary_lambdas
