@@ -74,7 +74,8 @@ Future<void> _serve(String apkPath, String version, {required bool broken}) asyn
   });
   UpdateManifest.parse(manifest);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
-  stdout.writeln('Bereit auf 127.0.0.1:8765 – Version $version${broken ? ' (veränderte APK)' : ''}. Ende mit Strg+C.');
+  final mode = broken ? ' (veränderte APK)' : '';
+  stdout.writeln('Bereit auf 127.0.0.1:8765 – Version $version$mode. Ende mit Strg+C.');
   await for (final request in server) {
     final name = request.uri.pathSegments.lastOrNull;
     stdout.writeln('${request.method} ${request.uri.path}');
