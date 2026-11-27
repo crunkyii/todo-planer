@@ -26,7 +26,7 @@ Beispiel: Du änderst offline am Handy den **Titel** und am PC das **Datum** der
 - Die App merkt sich je Feld, wann es zuletzt geändert wurde (Spalte `field_times`, ein kleines JSON wie `{"title": "…", "due": "…"}`).
 - Beim Abgleich gewinnt **je Feld** der neuere Wert – am Gerät (`lib/data/field_merge.dart`) und in der Datenbank (Trigger `sync_guard` in [`supabase/schema.sql`](../supabase/schema.sql)) mit derselben Regel. In welcher Reihenfolge die Geräte hochladen, ist egal.
 - Was zusammengehört, zählt als ein Feld: **Datum und Uhrzeit**, **erledigt und der Zeitpunkt des Abhakens**, beim Wochenplan **Tag, Zeit und Wiederholung**.
-- Das gilt für Aufgaben, Unteraufgaben, Kategorien, Gewohnheiten und Wochenblöcke. Die Haken der Gewohnheiten und die Einstellungen haben nur einen Stand – dort gewinnt wie bisher der neuere.
+- Das gilt für Aufgaben, Unteraufgaben, Kategorien, Gewohnheiten, Wochenblöcke und eigene Spalten der Aufgabenliste. Die Haken der Gewohnheiten und die Einstellungen haben nur einen Stand – dort gewinnt wie bisher der neuere.
 - **Löschen gegen Bearbeiten:** Löscht ein Gerät die Aufgabe und das andere ändert sie, bleibt sie gelöscht. Die Änderung ist trotzdem gespeichert – machst du das Löschen rückgängig, ist sie da.
 - **Ältere App-Versionen und alte Zeilen** haben keine Zeitstempel je Feld. Dann gilt wie früher: Die ganze Zeile mit der neueren Änderung gewinnt.
 - Die Uhren der Geräte sollten ungefähr stimmen – „neuer“ heißt: laut Uhr des Geräts, das geändert hat. Haben zwei Änderungen am selben Feld exakt denselben Zeitpunkt, gilt die, die zuerst in der Datenbank war.
@@ -48,7 +48,7 @@ Damit die Daten am Gerät klein bleiben, behält die App erledigte Aufgaben nur 
 
 ## Nach einem Update der App
 
-Bringt eine neue Version neue Spalten mit, zeigt die App den Hinweis „Die Datenbank ist älter als die App“. Dann [`supabase/schema.sql`](../supabase/schema.sql) noch einmal komplett im SQL Editor ausführen – bestehende Daten bleiben erhalten.
+Bringt eine neue Version neue Spalten oder Tabellen mit, zeigt die App den Hinweis „Die Datenbank ist älter als die App“. Dann [`supabase/schema.sql`](../supabase/schema.sql) noch einmal komplett im SQL Editor ausführen – bestehende Daten bleiben erhalten. Fehlt eine ganze Tabelle (z. B. die eigenen Spalten, neu in 1.8.0), bleibt deren Inhalt bis dahin nur am Gerät und wird nicht abgeglichen.
 
 Für das feldweise Zusammenführen (Spalte `field_times`) gilt: Bis das Skript ausgeführt ist, gleicht die App weiter ab, aber wie früher mit der ganzen Zeile.
 
