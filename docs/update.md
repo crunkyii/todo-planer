@@ -32,6 +32,7 @@ Die Test-Version (`….debug`) und selbst gebaute Apps bekommen keine Updates ei
 - Die App lädt nur von der Release-Seite dieses Projekts (`https`), nimmt keine niedrigere Version an und bricht bei zu großen Dateien oder zu langem Warten ab.
 - Passt etwas nicht, wird **nichts gestartet** und kein Installer geöffnet; die geladene Datei wird gelöscht und die App läuft einfach weiter.
 - Unter Android kommt die Prüfung des Systems dazu: Es installiert ein Update nur, wenn die APK mit demselben Schlüssel signiert ist wie die installierte App.
+- Bewusst **ohne Windows-Codesignatur** (kein Zertifikat): Installer und `todo_planer.exe` sind nicht mit `signtool` signiert, Windows zeigt bei der ersten Installation von Hand eine SmartScreen-Warnung. Geschützt ist der Update-Weg über die Ed25519-Signatur oben. Für die erste Installation steht die SHA-256-Prüfsumme des Installers im Release-Text (`Get-FileHash <Datei>`), damit sich die Herkunft prüfen lässt.
 
 Der Code dazu: [`lib/services/updater.dart`](../lib/services/updater.dart) (Prüfen, Laden, Signatur – für beide Systeme gleich), [`lib/services/update_platform.dart`](../lib/services/update_platform.dart) (der letzte Schritt je System) und [`AppUpdate.kt`](../android/app/src/main/kotlin/at/todoliste/todo_liste/update/AppUpdate.kt) (Erlaubnis und Installer unter Android). Tests in [`test/updater_test.dart`](../test/updater_test.dart).
 
@@ -69,7 +70,7 @@ pwsh tool/release/build-release.ps1
 
 Zuerst prüft das Skript, dass der Arbeitsordner keine offenen Änderungen hat, ein schon gesetzter Tag `v<Version>` auf den aktuellen Commit zeigt und `flutter analyze` sowie `flutter test` durchlaufen (`-SkipChecks` lässt das aus – nur zum Ausprobieren; dann warnt es am Ende, dass die Dateien nicht veröffentlicht werden dürfen). Danach baut es den Windows-Installer und die APK, prüft, dass die APK mit dem Release-Schlüssel signiert ist, signiert beide Dateien und schreibt `latest.json`. Am Ende prüft es die Signaturen mit demselben Code wie die App. Der Ordner, in dem gebaut wird, steht in den fertigen Dateien – deshalb aus einem neutralen Ordner bauen (z. B. `C:\src\todo-planer`), nicht aus dem eigenen Benutzerordner; das Skript bricht sonst ab.
 
-Die drei Dateien aus `build/dist/` – `todo-planer-<Version>-setup.exe`, `todo-planer-<Version>.apk` und `latest.json` – an das GitHub-Release mit dem Tag `v<Version>` hängen. Ab dann finden installierte Apps die neue Version.
+Die drei Dateien aus `build/dist/` – `todo-planer-<Version>-setup.exe`, `todo-planer-<Version>.apk` und `latest.json` – an das GitHub-Release mit dem Tag `v<Version>` hängen. In den Release-Text die SHA-256-Prüfsumme des Installers schreiben (`Get-FileHash build/dist/todo-planer-<Version>-setup.exe`). Ab dann finden installierte Apps die neue Version.
 
 Geht der private Schlüssel verloren, können installierte Apps keine Updates mehr prüfen; dann braucht es einen neuen Schlüssel und eine von Hand installierte Version.
 
