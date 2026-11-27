@@ -11,6 +11,7 @@
     tools:targetApi="26"
     android:gravity="center_vertical|end"
     android:maxLines="1"
+    android:paddingStart="0dp"
     android:paddingEnd="8dp"
     android:textColor="@color/widget_accent"
     android:textSize="16sp"
