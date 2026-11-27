@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:todo_liste/services/home_widgets.dart';
@@ -113,6 +115,39 @@ void main() {
     }
     expect(applyWidgetHabitToggles(app.store, jsonEncode({'${lesen.id}|morgen': true, '${lesen.id}|$day': 'ja'})), 0);
     expect(app.store.habitDone(lesen.id, day), isFalse);
+    await finishApp(tester, app);
+  });
+
+  testWidgets('Merkzettel aus dem Widget wird erst nach dem Speichern quittiert', (tester) async {
+    useFixedClock();
+    final l = l10n('de');
+    final app = await makeServices();
+    seedDemo(app.store, l);
+    final day = isoDate(today());
+    final sport = app.store.habits.last;
+    final raw = jsonEncode({'${sport.id}|$day': true});
+    final calls = <String>[];
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'takeHabitToggles') return raw;
+      if (call.method == 'ackHabitToggles') {
+        // Android streicht den Merkzettel erst, wenn die App ihn übernommen hat.
+        expect(call.arguments, raw);
+        expect(app.store.habitDone(sport.id, day), isTrue);
+      }
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await HomeWidgets().listen(() {}, store: app.store);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    expect(calls.take(2), ['takeHabitToggles', 'ackHabitToggles']);
+    expect(app.store.habitDone(sport.id, day), isTrue);
     await finishApp(tester, app);
   });
 

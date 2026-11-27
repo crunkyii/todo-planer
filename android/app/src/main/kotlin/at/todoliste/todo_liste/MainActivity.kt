@@ -45,8 +45,12 @@ class MainActivity : FlutterActivity() {
                         result.success(pendingAction)
                         pendingAction = null
                     }
-                    // Im Widget abgehakte Gewohnheiten abholen (und den Merkzettel leeren).
-                    "takeHabitToggles" -> result.success(HabitToggles.take(applicationContext))
+                    // Im Widget abgehakte Gewohnheiten abholen; geleert wird erst nach dem Speichern.
+                    "takeHabitToggles" -> result.success(HabitToggles.peek(applicationContext))
+                    "ackHabitToggles" -> {
+                        HabitToggles.ack(applicationContext, call.arguments as? String)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }

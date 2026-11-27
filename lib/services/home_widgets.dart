@@ -61,11 +61,17 @@ class HomeWidgets {
 
   /// Holt die im Widget abgehakten Gewohnheiten von Android und trägt sie in die Daten ein
   /// (beim Start, beim Zurückkommen in die App und sofort, wenn die App im Hintergrund läuft).
+  /// Android streicht den Merkzettel erst, wenn die App ihn gespeichert hat und quittiert –
+  /// endet die App vorher oder geht etwas schief, kommt er beim nächsten Mal wieder.
   Future<void> applyHabitToggles() async {
     final store = _store;
     if (!_android || store == null) return;
     try {
-      applyWidgetHabitToggles(store, await _channel.invokeMethod<String>('takeHabitToggles'));
+      final raw = await _channel.invokeMethod<String>('takeHabitToggles');
+      if (raw == null) return;
+      applyWidgetHabitToggles(store, raw);
+      await store.flush();
+      await _channel.invokeMethod<void>('ackHabitToggles', raw);
     } on MissingPluginException {
       // Tests: kein Widget-Kanal.
     } on PlatformException catch (e) {

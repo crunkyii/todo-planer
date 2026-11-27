@@ -77,11 +77,38 @@ object HabitToggles {
         return true
     }
 
-    /** Gibt den Merkzettel an die App und leert ihn. */
-    fun take(context: Context): String? {
+    /**
+     * Gibt den Merkzettel an die App, ohne ihn zu leeren: Erst wenn die App ihn gespeichert hat,
+     * quittiert sie ihn mit [ack]. Endet sie vorher, holt sie ihn beim nächsten Start noch einmal
+     * (das Übernehmen ist idempotent).
+     */
+    fun peek(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+
+    /**
+     * Die App hat [raw] (aus [peek]) gespeichert: genau diese Wünsche streichen. Wurde dieselbe
+     * Gewohnheit inzwischen noch einmal angetippt, bleibt der neuere Wunsch stehen.
+     */
+    fun ack(context: Context, raw: String?) {
+        if (raw == null) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY, null) ?: return null
-        prefs.edit().remove(KEY).commit()
-        return raw
+        val now = prefs.getString(KEY, null) ?: return
+        if (now == raw) {
+            prefs.edit().remove(KEY).commit()
+            return
+        }
+        try {
+            val done = JSONObject(raw)
+            val queue = JSONObject(now)
+            for (key in done.keys()) {
+                if (queue.has(key) && queue.opt(key) == done.opt(key)) queue.remove(key)
+            }
+            val edit = prefs.edit()
+            if (queue.length() == 0) edit.remove(KEY) else edit.putString(KEY, queue.toString())
+            edit.commit()
+        } catch (e: JSONException) {
+            // Kaputter Merkzettel: Die App konnte ihn ohnehin nicht übernehmen.
+            prefs.edit().remove(KEY).commit()
+        }
     }
 }
