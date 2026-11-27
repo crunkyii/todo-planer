@@ -45,7 +45,7 @@ Future<TestGesture> _drag(WidgetTester t, Offset from, Offset to, {bool mouse = 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   testWidgets('PC: 2, 3 und 4 Spalten, Spalte mit der Maus verschieben', (tester) async {
     final l = l10n('de');

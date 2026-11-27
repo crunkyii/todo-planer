@@ -19,7 +19,7 @@ import '../test/harness.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   for (final mouse in [true, false]) {
     testWidgets('Block lange drücken und ziehen (${mouse ? 'Maus' : 'Finger'}), „+“-Seite übernimmt Aufgaben', (

@@ -15,7 +15,7 @@ import 'harness.dart';
 
 /// Die Zusammenfassung, die die App für die Startbildschirm-Widgets schreibt.
 void main() {
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   testWidgets('enthält offene Aufgaben nach Fälligkeit, Gewohnheiten und Texte in der App-Sprache', (tester) async {
     useFixedClock(); // Mi, 18.11.2026

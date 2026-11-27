@@ -39,7 +39,7 @@ Future<void> _until(WidgetTester t, bool Function() done, {String what = ''}) as
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   testWidgets('Erster Start → lokal → alle Bereiche → Neustart: Daten sind noch da', (tester) async {
     final dir = Directory.systemTemp.createTempSync('todo_it_');

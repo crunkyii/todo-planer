@@ -108,7 +108,7 @@ void main() {
   });
 
   group('Formate je Sprache', () {
-    setUpAll(() => initializeDateFormatting());
+    setUpAll(initializeDateFormatting);
     final d = DateTime(2026, 11, 20);
 
     test('Deutsch', () {

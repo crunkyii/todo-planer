@@ -31,7 +31,7 @@ String _visible(String name) => name.replaceAll(RegExp('[​-‍⁠-⁤]'), '');
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   group('parseLaunchCommand', () {
     test('Formular „Neue Aufgabe“', () {

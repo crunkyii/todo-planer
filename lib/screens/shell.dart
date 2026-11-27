@@ -153,7 +153,7 @@ class _AppShellState extends State<AppShell> {
     final sheets = Sheets(context, ui);
     return switch (ui.tab) {
       AppTab.settings => ui.cats ? (label: l.newCategory, onTap: () => sheets.category(null)) : null,
-      AppTab.week => (label: l.newBlock, onTap: () => sheets.newBlock()),
+      AppTab.week => (label: l.newBlock, onTap: sheets.newBlock),
       AppTab.stats => (label: l.newHabit, onTap: () => sheets.habit(null)),
       AppTab.tasks when ui.filter == filterHabits => (label: l.newHabit, onTap: () => sheets.habit(null)),
       _ => (label: l.newTask, onTap: () => sheets.task(null, preset: ui.tab == AppTab.calendar ? ui.calSel : null)),

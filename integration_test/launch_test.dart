@@ -50,7 +50,7 @@ Future<bool> _schemeIsThisApp() async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   testWidgets('Zweiter Start mit Link → Tab bzw. Formular im offenen Fenster', (tester) async {
     final app = await makeServices();

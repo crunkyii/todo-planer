@@ -218,7 +218,7 @@ class SyncService extends ChangeNotifier {
   /// weil solche Meldungen oft im Bündel eintreffen). Abgeglichen wird immer in beide Richtungen.
   void schedule({bool remote = false}) {
     _debounce?.cancel();
-    _debounce = Timer(Duration(milliseconds: remote ? 600 : 400), () => sync());
+    _debounce = Timer(Duration(milliseconds: remote ? 600 : 400), sync);
   }
 
   /// Wird nach jedem erfolgreichen Abruf vom Server aufgerufen.
