@@ -71,6 +71,11 @@ void main() {
         const OpenTab(AppTab.tasks, row: '​‌Mathe lernen'),
       );
       expect(parseLaunchCommand(['todoplaner://tab/aufgaben?zeile=']), const OpenTab(AppTab.tasks));
+      expect(
+        parseLaunchCommand(['todoplaner://aufgaben?zeile=Mathe']),
+        const OpenTab(AppTab.tasks, row: 'Mathe'),
+        reason: 'Kurzform wie die lange',
+      );
       expect(parseLaunchCommand(['todoplaner://tab/kalender?zeile=x']), const OpenTab(AppTab.calendar));
       expect(parseLaunchCommand(['todoplaner://tab/aufgaben?zeile=%E0%A4%A']), const OpenTab(AppTab.tasks));
     });

@@ -109,20 +109,23 @@ LaunchCommand? _parseLink(Uri uri) {
       if (title.isEmpty) return const NewTask();
       return NewTask(title: _cut(title, maxLaunchTitle));
     case 'tab' when parts.length > 1:
-      final tab = _tabNames[parts[1]];
-      if (tab == null) return null;
-      String? row;
-      try {
-        row = uri.queryParameters['zeile'];
-      } on FormatException {
-        row = null;
-      }
-      return OpenTab(tab, row: tab == AppTab.tasks && row != null && row.isNotEmpty ? row : null);
+      return _openTab(uri, parts[1]);
     case final name:
-      // Kurzform `todoplaner://kalender`.
-      final tab = _tabNames[name];
-      return tab == null ? null : OpenTab(tab);
+      // Kurzform `todoplaner://kalender` – wertet `?zeile=…` genauso aus.
+      return _openTab(uri, name);
   }
+}
+
+OpenTab? _openTab(Uri uri, String name) {
+  final tab = _tabNames[name];
+  if (tab == null) return null;
+  String? row;
+  try {
+    row = uri.queryParameters['zeile'];
+  } on FormatException {
+    row = null;
+  }
+  return OpenTab(tab, row: tab == AppTab.tasks && row != null && row.isNotEmpty ? row : null);
 }
 
 /// Kürzt [s] auf höchstens [max] UTF-16-Einheiten, ohne ein Emoji (Surrogat-Paar) zu zerteilen.
