@@ -13,12 +13,17 @@ SetupError? validateSetup(String url, String key) {
     return SetupError.url;
   }
   if (key.startsWith('sb_secret_') || key.contains('service_role')) return SetupError.secretKey;
-  if (!RegExp(r'^sb_publishable_\S{10,}$').hasMatch(key) && !RegExp(r'^eyJ\S{40,}$').hasMatch(key)) {
+  if (RegExp(r'^sb_publishable_[A-Za-z0-9_-]{10,}$').hasMatch(key)) return null;
+  // Alte JWT-Keys: drei Teile, die Rolle steckt Base64-kodiert im Mittelteil. Erlaubnisliste:
+  // nur `anon` gilt, `service_role` ist der geheime Key, alles andere ist kein gültiger Key.
+  if (!RegExp(r'^eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$').hasMatch(key)) {
     return SetupError.keyFormat;
   }
-  // Alte JWT-Keys: service_role steckt Base64-kodiert im Mittelteil
-  if (key.startsWith('eyJ') && _jwtRole(key) == 'service_role') return SetupError.secretKey;
-  return null;
+  return switch (_jwtRole(key)) {
+    'anon' => null,
+    'service_role' => SetupError.secretKey,
+    _ => SetupError.keyFormat,
+  };
 }
 
 String? _jwtRole(String jwt) {

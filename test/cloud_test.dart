@@ -65,10 +65,21 @@ void main() {
       expect(validateSetup(url, key), SetupError.secretKey);
     });
 
-    test('JWT mit unlesbarem Mittelteil: kein Absturz, nur das Format zählt', () {
-      expect(validateSetup(url, 'eyJ${'x' * 40}.%%%.sig'), isNull);
-      expect(validateSetup(url, 'eyJ${'x' * 40}'), isNull);
+    test('JWT mit unlesbarem Mittelteil: kein Absturz, Format-Fehler (DAT02-4)', () {
+      expect(validateSetup(url, 'eyJ${'x' * 40}.%%%.sig'), SetupError.keyFormat);
+      expect(validateSetup(url, 'eyJ${'x' * 40}'), SetupError.keyFormat);
+      expect(validateSetup(url, 'eyJ${'x' * 20}.${'y' * 20}.${'z' * 20}'), SetupError.keyFormat);
       expect(validateSetup(url, 'eyJkurz'), SetupError.keyFormat);
+    });
+
+    test('JWT ohne Rolle oder mit fremder Rolle gilt nicht als anon-Key (DAT02-4)', () {
+      expect(validateSetup(url, jwt('{"iss":"supabase","exp":1999999999}')), SetupError.keyFormat);
+      expect(validateSetup(url, jwt('{"iss":"supabase","role":"authenticated"}')), SetupError.keyFormat);
+    });
+
+    test('Mitkopierte Fremdzeichen fallen schon bei der Formatprüfung auf (DAT02-4)', () {
+      expect(validateSetup(url, 'sb_publishable_1234567890abc…'), SetupError.keyFormat);
+      expect(validateSetup(url, '${jwt('{"role":"anon"}')}…'), SetupError.keyFormat);
     });
   });
 
