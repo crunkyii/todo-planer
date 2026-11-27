@@ -80,7 +80,7 @@ class WidgetConfig {
     this.color,
     this.content,
     this.range = WidgetRange.all,
-  }) : cats = cats ?? {};
+  }) : cats = {...?cats}; // eigene Kopie: spätere Änderungen treffen nicht die übergebene Menge
 
   /// Was ein Listen-Widget zeigt (Heute, Demnächst oder Gewohnheiten); null = wie beim
   /// Hinzufügen gewählt. So kann jedes Listen-Widget später umgestellt werden.
