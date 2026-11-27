@@ -223,12 +223,33 @@ void main() {
         '${releaseDownloadBase}v1/setup.exe#x',
         'https://github.com:444/crunkyii/todo-planer/releases/download/v1/setup.exe',
         'https://github.com@evil.test/crunkyii/todo-planer/releases/download/v1/setup.exe',
+        // Kodierte Trennzeichen bleiben im Pfad stehen (SVC42-1).
+        '$releaseDownloadBase..%2F..%2F..%2F..%2Fevil/repo/releases/download/v1/setup.exe',
+        '$releaseDownloadBase..%5C..%5C..%5C..%5Cevil/repo/releases/download/v1/setup.exe',
+        '$releaseDownloadBase..\\..\\..\\..\\evil/repo/releases/download/v1/setup.exe',
+        '$releaseDownloadBase.%2E/.%2E/.%2E/.%2E/evil/repo/releases/download/v1/setup.exe',
+        '${releaseDownloadBase}v1/sub/setup.exe',
+        '${releaseDownloadBase}v1/${'a' * 81}',
+        '${releaseDownloadBase}setup.exe',
       ]) {
         expect(
           () => UpdateManifest.parse(jsonEncode({'version': '1.1.0', 'url': url, 'signature': sig})),
           throwsFormatException,
           reason: url,
         );
+      }
+    });
+
+    test('nimmt die Adressen an, die sign.dart schreibt (SVC42-1)', () {
+      for (final url in [
+        _installerUrl,
+        _apkUrl,
+        '${releaseDownloadBase}v1.8.0/todo-planer-1.8.0-setup.exe',
+        '${releaseDownloadBase}v1.7.0+3/todo-planer-1.7.0+3.apk',
+        'https://github.com:443/crunkyii/todo-planer/releases/download/v1.1.0/todo-planer-1.1.0.apk',
+      ]) {
+        final m = UpdateManifest.parse(jsonEncode({'version': '1.1.0', 'url': url, 'signature': sig}));
+        expect(m.windows.url, Uri.parse(url), reason: url);
       }
     });
 

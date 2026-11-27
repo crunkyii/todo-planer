@@ -3,6 +3,7 @@ import 'dart:convert';
 /// Nur von hier lädt die App Updates: die Release-Dateien dieses Projekts auf GitHub.
 const releaseDownloadBase = 'https://github.com$_releasePath';
 const _releasePath = '/crunkyii/todo-planer/releases/download/';
+final _releaseFilePath = RegExp('^${RegExp.escape(_releasePath)}v[0-9.+]{1,30}/[A-Za-z0-9._+-]{1,80}\$');
 
 /// Die Datei, die immer auf die neueste Version zeigt (liegt an jedem Release).
 final latestManifestUrl = Uri.parse('https://github.com/crunkyii/todo-planer/releases/latest/download/latest.json');
@@ -52,7 +53,9 @@ class UpdateFile {
     final url = j['url'], signature = j['signature'];
     if (url is! String) throw FormatException('latest.json: Adresse ($what)');
     // Erst zerlegen, dann prüfen: `Uri.parse` löst „..“ und „%2e%2e“ schon auf, ein Vergleich am
-    // Text würde das übersehen. Erlaubt ist nur die eigene Release-Seite über https.
+    // Text würde das übersehen. Erlaubt ist nur die eigene Release-Seite über https, und zwar genau in
+    // der Form, die `tool/release/sign.dart` schreibt (Tag/Dateiname) – so bleiben kodierte Trennzeichen
+    // (`%2F`, `%5C`), Rückstriche, weitere Ordner und überlange Pfade draußen.
     final uri = Uri.tryParse(url);
     if (uri == null ||
         uri.scheme != 'https' ||
@@ -61,7 +64,8 @@ class UpdateFile {
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment ||
-        !uri.path.startsWith(_releasePath)) {
+        !_releaseFilePath.hasMatch(uri.path) ||
+        uri.path.contains('..')) {
       throw FormatException('latest.json: Adresse ($what)');
     }
     if (signature is! String) throw FormatException('latest.json: Signatur ($what)');
