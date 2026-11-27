@@ -2026,7 +2026,7 @@ void main() {
       // Anmeldung
       app = await makeServices(syncMode: 'cloud', cloudConfig: true);
       await pumpApp(tester, app);
-      await type('ich@beispiel.at');
+      await type('ich@example.com');
       await _tap(tester, find.text(l.signIn).first); // Überschrift
       expect(editing(), isFalse, reason: 'Anmeldung: daneben getippt');
       await finishApp(tester, app);
@@ -2097,7 +2097,7 @@ void main() {
         await tester.enterText(fields.at(0), 'keine-mail');
         await _tap(tester, find.text(l.signIn).last);
         expect(find.text(l.errEmail), findsOneWidget);
-        await tester.enterText(fields.at(0), 'ich@beispiel.at');
+        await tester.enterText(fields.at(0), 'ich@example.com');
         await _tap(tester, find.text(l.signIn).last);
         expect(find.text(l.errPassword), findsOneWidget);
         // Zu langes Passwort: nur beim Registrieren gemeldet (höchstens 72 Zeichen), nicht beim Anmelden
@@ -2105,7 +2105,7 @@ void main() {
         await _tap(tester, find.text(l.signIn).last);
         expect(find.text(l.errPasswordLong), findsNothing);
         await _tap(tester, find.text(l.signUp));
-        await tester.enterText(fields.at(0), 'ich@beispiel.at');
+        await tester.enterText(fields.at(0), 'ich@example.com');
         await tester.enterText(fields.at(1), 'a' * 73);
         await _tap(tester, find.text(l.signUp));
         expect(find.text(l.errPasswordLong), findsOneWidget);
