@@ -322,9 +322,10 @@ class _DashedBorder extends CustomPainter {
 
 /// Runde Flagge (34 px) als Hilfe beim Finden – entscheidend ist der Name der Sprache.
 class LangFlag extends StatelessWidget {
-  const LangFlag(this.code, {super.key, this.size = Sizes.flag});
+  const LangFlag(this.code, {super.key});
   final String code;
-  final double size;
+
+  static const size = Sizes.flag;
 
   @override
   Widget build(BuildContext context) {

@@ -247,7 +247,6 @@ class AppField extends StatelessWidget {
     this.autofillHints,
     this.suffix,
     this.autofocus = false,
-    this.focusNode,
     this.onSubmitted,
     this.onChanged,
     this.textInputAction,
@@ -262,7 +261,6 @@ class AppField extends StatelessWidget {
   final Iterable<String>? autofillHints;
   final Widget? suffix;
   final bool autofocus;
-  final FocusNode? focusNode;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
   final TextInputAction? textInputAction;
@@ -281,7 +279,6 @@ class AppField extends StatelessWidget {
         autofillHints: autofillHints,
         suffix: suffix,
         autofocus: autofocus,
-        focusNode: focusNode,
         onSubmitted: onSubmitted,
         onChanged: onChanged,
         textInputAction: textInputAction,

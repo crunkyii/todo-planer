@@ -38,8 +38,11 @@ DateTime _before(DateTime time, int minutes) {
 /// So viele Tage im Voraus werden Blöcke geplant. Die App plant bei jedem Start neu.
 const _blockDays = 14;
 
-/// Wählt die nächsten offenen Aufgaben mit Uhrzeit aus, die sich melden sollen (höchstens [limit]).
-List<Reminder> upcomingReminders(Iterable<Task> tasks, String Function(Task) body, {DateTime? now, int limit = 40}) {
+/// Höchstens so viele Aufgaben bzw. Blöcke werden auf einmal geplant.
+const _taskLimit = 40, _blockLimit = 60;
+
+/// Wählt die nächsten offenen Aufgaben mit Uhrzeit aus, die sich melden sollen (höchstens [_taskLimit]).
+List<Reminder> upcomingReminders(Iterable<Task> tasks, String Function(Task) body, {DateTime? now}) {
   final n = now ?? clock();
   final list = [
     for (final t in tasks)
@@ -47,12 +50,12 @@ List<Reminder> upcomingReminders(Iterable<Task> tasks, String Function(Task) bod
         if (_before(t.due, t.remind) case final at when at.isAfter(n)) (t, at),
   ]..sort((a, b) => a.$2.compareTo(b.$2));
   return [
-    for (final (t, at) in list.take(limit))
+    for (final (t, at) in list.take(_taskLimit))
       Reminder(id: t.id.hashCode & 0x7fffffff, at: at, title: t.title, body: body(t), taskId: t.id),
   ];
 }
 
-/// Die nächsten Blöcke, die sich melden sollen (höchstens [limit]). [blocksOn] liefert die
+/// Die nächsten Blöcke, die sich melden sollen (höchstens [_blockLimit]). [blocksOn] liefert die
 /// Blöcke eines Tages, [body] bekommt den Block und seinen Tag. Einmalige Blöcke, deren Aufgabe
 /// erledigt ist ([taskDone]), melden sich nicht; wöchentliche gehen weiter.
 List<Reminder> upcomingBlockReminders(
@@ -60,7 +63,6 @@ List<Reminder> upcomingBlockReminders(
   String Function(WeekBlock, DateTime day) body, {
   bool Function(String taskId)? taskDone,
   DateTime? now,
-  int limit = 60,
 }) {
   final n = now ?? clock();
   final end = addDays(n, _blockDays);
@@ -77,7 +79,7 @@ List<Reminder> upcomingBlockReminders(
   }
   list.sort((a, b) => a.$3.compareTo(b.$3));
   return [
-    for (final (b, day, at) in list.take(limit))
+    for (final (b, day, at) in list.take(_blockLimit))
       Reminder(
         id: '${b.id}@${isoDate(day)}'.hashCode & 0x7fffffff,
         at: at,

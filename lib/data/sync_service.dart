@@ -531,9 +531,9 @@ class SyncService extends ChangeNotifier {
   /// Holt die nächsten älteren erledigten Aufgaben vom Server – nur in den Speicher, nicht in
   /// die lokale Datenbank. Auf Wunsch nur die einer Kategorie oder eines Abgabetags.
   /// `false`, wenn es nicht geklappt hat (offline, Server nicht erreichbar).
-  Future<bool> loadOlderDone({String? categoryId, String? dueDay, int limit = olderPage}) async {
+  Future<bool> loadOlderDone({String? categoryId, String? dueDay}) async {
     if (!canLoadOlder || loadingOlder) return false;
-    final ids = store.olderIdsToLoad(categoryId: categoryId, dueDay: dueDay, limit: limit);
+    final ids = store.olderIdsToLoad(categoryId: categoryId, dueDay: dueDay, limit: olderPage);
     if (ids.isEmpty) return true;
     loadingOlder = true;
     notifyListeners();

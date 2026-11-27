@@ -209,10 +209,11 @@ List<Task> filterTasks(Iterable<Task> tasks, {required String filter, required b
 }
 
 /// Vorschlag für die Kategorie einer neuen Aufgabe: die, die zuletzt am häufigsten benutzt
-/// wurde. Gezählt werden die [recent] zuletzt angelegten Aufgaben – so passt sich der
+/// wurde. Gezählt werden die 20 zuletzt angelegten Aufgaben – so passt sich der
 /// Vorschlag an, wenn sich die Gewohnheit ändert. Bei Gleichstand gewinnt die zuletzt
 /// benutzte; ohne Aufgaben die erste Kategorie.
-String? suggestCategory(Iterable<Task> tasks, List<String> categoryIds, {int recent = 20}) {
+String? suggestCategory(Iterable<Task> tasks, List<String> categoryIds) {
+  const recent = 20;
   if (categoryIds.isEmpty) return null;
   final latest = tasks.where((t) => categoryIds.contains(t.categoryId)).toList()
     ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
