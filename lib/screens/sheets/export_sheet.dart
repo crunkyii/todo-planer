@@ -30,7 +30,7 @@ class _ExportSheetState extends State<ExportSheet> {
       // nicht (offline), steht im Export und in der Meldung, wie viele fehlen.
       final older = await app.sync.fetchOlderDone();
       final data = buildExport(app.store, l, f, older: older?.tasks, olderMissing: older?.missing ?? 0);
-      final bytes = await exportBytes(data, format, english: f.en);
+      final bytes = await exportBytes(data, format, commaCsv: f.en);
       final saved = await saveExportFile(exportFileName(format), bytes, format.mime);
       if (!saved) return; // abgebrochen: Auswahl bleibt offen
       if (mounted) nav.pop();

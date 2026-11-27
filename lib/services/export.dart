@@ -127,13 +127,15 @@ ExportData buildExport(Store store, AppLocalizations l, Fmt f, {List<Task>? olde
 /// Dateiname wie `todo-liste-2026-11-18.pdf`.
 String exportFileName(ExportFormat format) => 'todo-liste-${isoDate(today())}.${format.ext}';
 
-Future<Uint8List> exportBytes(ExportData data, ExportFormat format, {bool english = false}) async => switch (format) {
+/// Die Datei im Format [format]. [commaCsv] wählt nur das CSV-Trennzeichen (`,` für Englisch,
+/// sonst `;` wie in deutschem Excel) – die Sprache der Texte steckt schon in [data].
+Future<Uint8List> exportBytes(ExportData data, ExportFormat format, {bool commaCsv = false}) async => switch (format) {
   // Das PDF entsteht in einem eigenen Isolate: Bei vielen Aufgaben dauert das Setzen der
   // Tabellen spürbar, und die Oberfläche soll dabei nicht stehen bleiben.
   ExportFormat.pdf => await Isolate.run(() => exportPdf(data)),
   ExportFormat.txt => utf8.encode(exportTxt(data)),
   // Mit BOM, damit Excel die Umlaute richtig liest.
-  ExportFormat.csv => Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(exportCsv(data, sep: english ? ',' : ';'))]),
+  ExportFormat.csv => Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(exportCsv(data, sep: commaCsv ? ',' : ';'))]),
 };
 
 /// Text zum Lesen: je Eintrag eine Zeile mit dem Namen, darunter die übrigen Angaben.
