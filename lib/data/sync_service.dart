@@ -71,7 +71,8 @@ class SyncService extends ChangeNotifier {
     SyncMode.none || SyncMode.local => null,
   };
 
-  final _events = StreamController<SyncEvent>.broadcast();
+  // Ein Hinweis, den niemand hören konnte (noch keine Oberfläche), kommt beim ersten Zuhörer an.
+  late final _events = StreamController<SyncEvent>.broadcast(onListen: _deliverSchemaHint);
   Stream<SyncEvent> get events => _events.stream;
 
   /// Hat das Gerät gerade Netz? (Ob der Server erreichbar ist, zeigt erst der Abgleich.)
@@ -197,6 +198,7 @@ class SyncService extends ChangeNotifier {
     _again = false;
     _missing.clear();
     _schemaHintShown = false;
+    _schemaHintWaiting = false;
     _sentWithoutLang = null;
     rejected = 0;
     rejectedCode = null;
@@ -372,6 +374,16 @@ class SyncService extends ChangeNotifier {
   void _schemaHint() {
     if (_schemaHintShown) return;
     _schemaHintShown = true;
+    _schemaHintWaiting = !_events.hasListener;
+    if (!_schemaHintWaiting) _events.add(const SchemaOutdated());
+  }
+
+  /// Der Hinweis kam, als niemand zuhörte (siehe [_events]).
+  bool _schemaHintWaiting = false;
+
+  void _deliverSchemaHint() {
+    if (!_schemaHintWaiting) return;
+    _schemaHintWaiting = false;
     _events.add(const SchemaOutdated());
   }
 

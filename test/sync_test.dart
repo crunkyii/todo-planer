@@ -305,6 +305,22 @@ void main() {
     expect(events.whereType<SchemaOutdated>(), hasLength(2), reason: 'Hinweis gilt wieder für die neue Sitzung');
   });
 
+  test('Schema-Hinweis, bevor jemand zuhört: kommt beim ersten Zuhörer an', () async {
+    server.unknownColumns.add('remind_min');
+    final a = await device();
+    final c = a.store.categoryById(cat(a))!;
+    a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+    await a.sync.sync();
+    final events = <SyncEvent>[];
+    final sub = a.sync.events.listen(events.add);
+    await tick();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1));
+    await a.sync.sync();
+    await tick();
+    await sub.cancel();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1), reason: 'nur einmal je Sitzung');
+  });
+
   test('Neu verbinden mit demselben Server behält die Vermerke fehlender Spalten, ein anderer nicht', () async {
     final a = await device();
     await a.settings.addUnsent('tasks.remind_min');
