@@ -450,6 +450,7 @@
   "olderDoneLoad": "{count, plural, =1{Charger 1 tâche terminée plus ancienne} other{Charger {count} tâches terminées plus anciennes}}",
   "olderDoneOffline": "{count, plural, =1{1 tâche terminée plus ancienne n'est visible qu'en ligne} other{{count} tâches terminées plus anciennes ne sont visibles qu'en ligne}}",
   "olderDoneFailed": "Impossible de charger les anciennes tâches",
+  "saveFailed": "Impossible d'enregistrer la modification – la liste affiche à nouveau l'état enregistré",
   "exportOlderMissing": "{count, plural, =1{Sans 1 tâche terminée plus ancienne – disponible uniquement en ligne} other{Sans {count} tâches terminées plus anciennes – disponibles uniquement en ligne}}",
   "flickHeader": "Aujourd'hui, {date} · {count, plural, =0{rien à faire} =1{1 à faire} other{{count} à faire}}",
   "flickTimed": "{time} {title}",

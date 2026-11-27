@@ -175,11 +175,15 @@ class Store extends ChangeNotifier {
 
   // ---------- Laden ----------
 
-  /// Liest alles aus der lokalen Datenbank in den Speicher (beim Start der App).
+  /// Liest alles aus der lokalen Datenbank in den Speicher (beim Start der App). Erst wird alles
+  /// gelesen, dann der Speicher ersetzt – scheitert das Lesen, bleibt der bisherige Stand.
   Future<void> load() async {
+    final rows = {for (final t in syncTables) t: await db.all(t)};
+    final archived = await db.archived();
+    final waiting = await db.pendingCount();
     _clearMemory();
-    for (final t in syncTables) {
-      for (final r in await db.all(t)) {
+    for (final MapEntry(key: t, value: list) in rows.entries) {
+      for (final r in list) {
         _ingest(t, r);
         if (r['dirty'] != 1) continue;
         // Wolken-Symbol: Aufgaben, deren eigene Zeile oder eine Unteraufgabe noch wartet.
@@ -187,11 +191,11 @@ class Store extends ChangeNotifier {
         if (t == subtasksTable) pendingTaskIds.add(r['task_id'] as String);
       }
     }
-    for (final a in await db.archived()) {
+    for (final a in archived) {
       _archived[a.id] = a;
     }
     _attachSubs();
-    pending = await db.pendingCount();
+    pending = waiting;
     notifyListeners();
   }
 
@@ -384,11 +388,48 @@ class Store extends ChangeNotifier {
     return list.isNotEmpty;
   }
 
-  /// Merkt sich einen lokalen Schreibvorgang, damit [flush] auf ihn wartet.
+  /// Merkt sich einen lokalen Schreibvorgang, damit [flush] auf ihn wartet. Scheitert er
+  /// (Datenbank gesperrt, Speicher voll), siehe [_writeFailed].
   void _track(Future<void> write) {
     late final Future<void> f;
-    f = write.whenComplete(() => _writes.remove(f));
+    f = write.then((_) {}, onError: _writeFailed).whenComplete(() => _writes.remove(f));
     _writes.add(f);
+  }
+
+  final _writeFailures = StreamController<void>.broadcast();
+
+  /// Meldet, dass eine Änderung nicht in der lokalen Datenbank angekommen ist. Der Speicher
+  /// wird danach neu aus der Datenbank geladen und zeigt wieder, was wirklich gespeichert ist.
+  Stream<void> get writeFailures => _writeFailures.stream;
+
+  Future<void>? _reloading;
+
+  /// Läuft gerade ein Neuladen nach einem Schreibfehler, ist es danach fertig (für Tests).
+  @visibleForTesting
+  Future<void> get reloaded => _reloading ?? Future.value();
+
+  void _writeFailed(Object e) {
+    debugPrint('Lokales Speichern fehlgeschlagen: ${e.runtimeType}');
+    if (!_writeFailures.isClosed) _writeFailures.add(null);
+    _reloading ??= _reload().whenComplete(() => _reloading = null);
+  }
+
+  /// Baut den Speicher nach einem Schreibfehler neu aus der Datenbank auf – sonst zeigte die
+  /// Oberfläche Änderungen, die nach dem nächsten Start weg wären, und der Abgleich hielte
+  /// Zeilen für bekannt, die nie gespeichert wurden.
+  Future<void> _reload() async {
+    try {
+      await flush();
+      await load();
+    } on Object catch (e) {
+      debugPrint('Neu laden fehlgeschlagen: ${e.runtimeType}');
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_writeFailures.close());
+    super.dispose();
   }
 
   /// Eine nachgeladene ältere Aufgabe wird angefasst: Sie zieht samt Unteraufgaben zurück in
@@ -445,8 +486,14 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> refreshPending() async {
-    await flush();
-    final n = await db.pendingCount();
+    final int n;
+    try {
+      await flush();
+      n = await db.pendingCount();
+    } on Object catch (e) {
+      debugPrint('Warteschlange nicht zählbar: ${e.runtimeType}');
+      return;
+    }
     if (n != pending) {
       pending = n;
       _notifyUploadState();
@@ -1060,13 +1107,21 @@ class Store extends ChangeNotifier {
     }
     // Alle Schreibvorgänge sofort abschicken (ohne `await` dazwischen): Ändert der Nutzer
     // währenddessen eine dieser Zeilen, landet seine Änderung sicher danach in der Datenbank.
-    await [
-      if (notes.isNotEmpty) db.putArchived(notes),
-      if (accepted.isNotEmpty) db.putAll(t, accepted, dirty: false),
-      // Zusammengeführt, aber mit lokalen Änderungen, die der Server noch nicht hat: bleibt
-      // in der Warteschlange.
-      if (ahead.isNotEmpty) db.putAll(t, ahead, dirty: true),
-    ].wait;
+    try {
+      await [
+        if (notes.isNotEmpty) db.putArchived(notes),
+        if (accepted.isNotEmpty) db.putAll(t, accepted, dirty: false),
+        // Zusammengeführt, aber mit lokalen Änderungen, die der Server noch nicht hat: bleibt
+        // in der Warteschlange.
+        if (ahead.isNotEmpty) db.putAll(t, ahead, dirty: true),
+      ].wait;
+    } on Object {
+      // Der Speicher ist schon geändert, die Datenbank nicht: neu laden, sonst hielte der
+      // nächste Abruf diese Zeilen für bekannt. Der Fehler bricht den Abgleich ab, der Zeiger
+      // des Abrufs rückt nicht weiter.
+      await _reload();
+      rethrow;
+    }
     if (accepted.isEmpty && ahead.isEmpty && !olderChanged) return;
     _attachSubs();
     notifyListeners();
@@ -1121,8 +1176,14 @@ class Store extends ChangeNotifier {
       // Bis zum Ende der Sitzung bleibt sie zu sehen – es soll nichts unter der Hand verschwinden.
       if (!t.deleted) _older[t.id] = t;
     }
-    _track(db.moveToArchive(notes));
     notifyListeners();
+    try {
+      await db.moveToArchive(notes);
+    } on Object {
+      // Die Datenbank hat alles zurückgenommen: der Speicher auch.
+      await _reload();
+      rethrow;
+    }
     await flush();
     return gone.length;
   }

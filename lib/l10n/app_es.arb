@@ -450,6 +450,7 @@
   "olderDoneLoad": "{count, plural, =1{Cargar 1 tarea completada anterior} other{Cargar {count} tareas completadas anteriores}}",
   "olderDoneOffline": "{count, plural, =1{1 tarea completada anterior solo es visible en línea} other{{count} tareas completadas anteriores solo son visibles en línea}}",
   "olderDoneFailed": "No se pudieron cargar las tareas anteriores",
+  "saveFailed": "No se pudo guardar el cambio: la lista vuelve a mostrar el estado guardado",
   "exportOlderMissing": "{count, plural, =1{Sin 1 tarea completada anterior: solo disponible en línea} other{Sin {count} tareas completadas anteriores: solo disponibles en línea}}",
   "flickHeader": "Hoy, {date} · {count, plural, =0{nada pendiente} =1{1 pendiente} other{{count} pendientes}}",
   "flickTimed": "{time} {title}",

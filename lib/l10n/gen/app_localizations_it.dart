@@ -1472,6 +1472,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get olderDoneFailed => 'Impossibile caricare le attività meno recenti';
 
   @override
+  String get saveFailed => 'Impossibile salvare la modifica: l\'elenco mostra di nuovo lo stato salvato';
+
+  @override
   String exportOlderMissing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

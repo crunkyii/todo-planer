@@ -34,6 +34,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final ui = UiState();
   StreamSubscription<SyncEvent>? _sub;
+  StreamSubscription<void>? _writeSub;
   late final _widgets = context.app.homeWidgets;
   late final _launch = context.app.launch;
   AppLifecycleListener? _resume;
@@ -46,6 +47,9 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     final app = context.app;
     _sub = app.sync.events.listen(_onSync);
+    _writeSub = app.store.writeFailures.listen((_) {
+      if (mounted) app.snack.show(context.l.saveFailed, icon: Ic.alert);
+    });
     // „+“ im Startbildschirm-Widget: Sheet für eine neue Aufgabe öffnen.
     _widgets.listen(_newTask, store: app.store);
     // Aufruf von außen (Launcher Flick, `todoplaner://…`).
@@ -135,6 +139,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _sub?.cancel();
+    _writeSub?.cancel();
     _widgets.onNewTask = null;
     // Nur abmelden, wenn nicht schon ein neuer App-Bildschirm übernommen hat (Wechsel mit Animation).
     if (_launch.handler == _onLaunch) _launch.onCommand = null;

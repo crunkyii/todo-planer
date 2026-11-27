@@ -2657,6 +2657,12 @@ abstract class AppLocalizations {
   /// **'Ältere Aufgaben konnten nicht geladen werden'**
   String get olderDoneFailed;
 
+  /// No description provided for @saveFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand'**
+  String get saveFailed;
+
   /// No description provided for @exportOlderMissing.
   ///
   /// In de, this message translates to:

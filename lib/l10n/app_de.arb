@@ -960,6 +960,7 @@
     }
   },
   "olderDoneFailed": "Ältere Aufgaben konnten nicht geladen werden",
+  "saveFailed": "Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand",
   "exportOlderMissing": "{count, plural, =1{Ohne 1 ältere erledigte Aufgabe – die gibt es nur online} other{Ohne {count} ältere erledigte Aufgaben – die gibt es nur online}}",
   "@exportOlderMissing": {
     "placeholders": {

@@ -1470,6 +1470,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get olderDoneFailed => 'No se pudieron cargar las tareas anteriores';
 
   @override
+  String get saveFailed => 'No se pudo guardar el cambio: la lista vuelve a mostrar el estado guardado';
+
+  @override
   String exportOlderMissing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

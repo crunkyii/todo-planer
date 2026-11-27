@@ -1476,6 +1476,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get olderDoneFailed => 'Ältere Aufgaben konnten nicht geladen werden';
 
   @override
+  String get saveFailed => 'Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand';
+
+  @override
   String exportOlderMissing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

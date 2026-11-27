@@ -450,6 +450,7 @@
   "olderDoneLoad": "{count, plural, =1{Carica 1 attività completata meno recente} other{Carica {count} attività completate meno recenti}}",
   "olderDoneOffline": "{count, plural, =1{1 attività completata meno recente è visibile solo online} other{{count} attività completate meno recenti sono visibili solo online}}",
   "olderDoneFailed": "Impossibile caricare le attività meno recenti",
+  "saveFailed": "Impossibile salvare la modifica: l'elenco mostra di nuovo lo stato salvato",
   "exportOlderMissing": "{count, plural, =1{Senza 1 attività completata meno recente – disponibile solo online} other{Senza {count} attività completate meno recenti – disponibili solo online}}",
   "flickHeader": "Oggi, {date} · {count, plural, =0{niente di aperto} =1{1 aperta} other{{count} aperte}}",
   "flickTimed": "{time} {title}",
