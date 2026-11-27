@@ -18,6 +18,9 @@ const _white = 150;
 
 /// Macht das mit den Ecken verbundene Weiß durchsichtig. [px] ist RGBA ohne Vormultiplikation.
 void cutWhiteCorners(Uint8List px, int w, int h) {
+  if (w <= 0 || h <= 0 || px.length != w * h * 4) {
+    throw ArgumentError('Bildgröße $w×$h passt nicht zu ${px.length} Bytes RGBA.');
+  }
   int minC(int i) {
     final r = px[i], g = px[i + 1], b = px[i + 2];
     return r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -151,6 +154,11 @@ Uint8List _ico(List<(int size, Uint8List data)> entries) {
 }
 
 void main() {
+  test('Leeres oder zu kurzes Bild gibt eine klare Meldung statt RangeError', () {
+    expect(() => cutWhiteCorners(Uint8List(0), 0, 0), throwsArgumentError);
+    expect(() => cutWhiteCorners(Uint8List(8), 2, 2), throwsArgumentError);
+  });
+
   testWidgets('App-Icons erzeugen', (tester) async {
     await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(File('tool/icon/source.webp').readAsBytesSync());
