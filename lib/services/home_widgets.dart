@@ -145,7 +145,8 @@ int applyWidgetHabitToggles(Store store, String? json) {
 /// Alles, was die Widgets brauchen – ohne Datum von „heute“: Das rechnet das Widget selbst,
 /// damit es auch nach Mitternacht stimmt, wenn die App nicht läuft.
 ///
-/// - `tasks`: offene Aufgaben, nach Fälligkeit sortiert: alle, die heute dran oder überfällig sind,
+/// - `tasks`: offene Aufgaben, sortiert wie die Aufgabenliste (erst nach `s`, dann nach `d`): alle,
+///   die heute dran oder überfällig sind,
 ///   dazu je Kategorie höchstens [HomeWidgets.maxTasks] künftige (`t` Titel, `d` Abgabetag, `s` Tag, ab dem sie in der
 ///   Liste steht (Abgabe minus Vorlauf der Kategorie), `m` Minuten oder null, `c` Farbe,
 ///   `k` Kategorie)
