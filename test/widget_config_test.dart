@@ -214,6 +214,15 @@ void main() {
       final fresh = await WidgetConfigChannel.init();
       expect(fresh.kind, WidgetKind.today);
       expect(fresh.config.shape, WidgetShape.round);
+
+      // Kanal meldet einen Fehler (Befund SVCV02-2): ebenfalls Standard, kein Absturz beim Start
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async => throw PlatformException(code: 'kaputt'),
+      );
+      final failed = await WidgetConfigChannel.init();
+      expect(failed.kind, WidgetKind.today);
+      expect(failed.config.shape, WidgetShape.round);
     });
   });
 

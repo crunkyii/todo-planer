@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 
 import '../data/settings_store.dart';
@@ -162,7 +163,13 @@ class WidgetConfigChannel {
 
   /// Welches Widget eingestellt wird und was bisher gespeichert ist.
   static Future<({WidgetKind kind, WidgetConfig config})> init() async {
-    final m = await _channel.invokeMapMethod<String, Object?>('init') ?? const {};
+    Map<String, Object?> m = const {};
+    try {
+      m = await _channel.invokeMapMethod<String, Object?>('init') ?? const {};
+    } on PlatformException catch (e) {
+      // Sonst ginge der Start über `.wait` in `main` als ParallelWaitError hoch – lieber der Standard.
+      debugPrint('Widget-Einstellungen nicht gelesen: ${e.code}');
+    }
     Map<String, dynamic> saved = const {};
     try {
       if (m['config'] case final String raw) {
