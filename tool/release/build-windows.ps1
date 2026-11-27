@@ -24,6 +24,8 @@ function Invoke-Step([string]$what, [scriptblock]$run) {
   if ($LASTEXITCODE -ne 0) { throw "$what fehlgeschlagen." }
 }
 
+# Alte Dateien im Release-Ordner kämen sonst über {#SourceDir}\* mit in den Installer.
+Remove-Item 'build/windows/x64/runner/Release' -Recurse -Force -ErrorAction SilentlyContinue
 Invoke-Step 'App bauen' { flutter build windows --release }
 
 $source = Resolve-Path 'build/windows/x64/runner/Release'

@@ -14,7 +14,10 @@
 # bauen (z. B. C:\src\todo-planer), nicht aus dem eigenen Benutzerordner.
 param(
   # Trotzdem im Benutzerordner bauen (nur zum Ausprobieren, nicht für ein echtes Release).
-  [switch]$AllowUserPath
+  [switch]$AllowUserPath,
+  # Ohne die Prüfungen vor dem Bauen (nur zum Ausprobieren, nicht für ein echtes Release): keine offenen
+  # Änderungen, ein vorhandener Tag v<Version> zeigt auf den aktuellen Commit, pubspec.lock, analyze, test.
+  [switch]$SkipChecks
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Resolve-Path "$PSScriptRoot/../..")
@@ -32,6 +35,16 @@ function Invoke-Step([string]$what, [scriptblock]$run) {
   Write-Host "== $what"
   & $run
   if ($LASTEXITCODE -ne 0) { throw "$what fehlgeschlagen." }
+}
+
+$commit = (git rev-parse --short HEAD)
+if (-not $SkipChecks) {
+  if (git status --porcelain) { throw 'Der Arbeitsordner hat offene Änderungen – erst committen (das Release muss zu einem Commit passen).' }
+  $tagged = git rev-parse -q --verify "refs/tags/v$version^{commit}"
+  if ($tagged -and $tagged -ne (git rev-parse HEAD)) { throw "Der Tag v$version zeigt nicht auf den aktuellen Commit $commit." }
+  Invoke-Step 'Abhängigkeiten' { flutter pub get --enforce-lockfile }
+  Invoke-Step 'Analyse' { flutter analyze }
+  Invoke-Step 'Tests' { flutter test }
 }
 
 Invoke-Step 'Windows' { & "$PSScriptRoot/build-windows.ps1" }
@@ -61,7 +74,11 @@ if ($digests.Count -ne 1 -or $digests[0] -ne $expected) {
 
 Invoke-Step 'Signieren' { dart run tool/release/sign.dart sign $installer $version $apk }
 
-Write-Host "Fertig – an das Release v$version hängen:"
+if ($AllowUserPath -or $SkipChecks) {
+  Write-Warning 'PROBE-BUILD (-AllowUserPath/-SkipChecks) – diese Dateien nicht veröffentlichen.'
+} else {
+  Write-Host "Fertig (Commit $commit) – an das Release v$version hängen:"
+}
 Write-Host "  $installer"
 Write-Host "  $apk"
 Write-Host "  $(Join-Path $dist 'latest.json')"

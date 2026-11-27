@@ -67,7 +67,7 @@ Für jede neue Version die Nummer in `pubspec.yaml` erhöhen (auch die Zahl hint
 pwsh tool/release/build-release.ps1
 ```
 
-Das Skript baut den Windows-Installer und die APK, prüft, dass die APK mit dem Release-Schlüssel signiert ist, signiert beide Dateien und schreibt `latest.json`. Am Ende prüft es die Signaturen mit demselben Code wie die App. Der Ordner, in dem gebaut wird, steht in den fertigen Dateien – deshalb aus einem neutralen Ordner bauen (z. B. `C:\src\todo-planer`), nicht aus dem eigenen Benutzerordner; das Skript bricht sonst ab.
+Zuerst prüft das Skript, dass der Arbeitsordner keine offenen Änderungen hat, ein schon gesetzter Tag `v<Version>` auf den aktuellen Commit zeigt und `flutter analyze` sowie `flutter test` durchlaufen (`-SkipChecks` lässt das aus – nur zum Ausprobieren; dann warnt es am Ende, dass die Dateien nicht veröffentlicht werden dürfen). Danach baut es den Windows-Installer und die APK, prüft, dass die APK mit dem Release-Schlüssel signiert ist, signiert beide Dateien und schreibt `latest.json`. Am Ende prüft es die Signaturen mit demselben Code wie die App. Der Ordner, in dem gebaut wird, steht in den fertigen Dateien – deshalb aus einem neutralen Ordner bauen (z. B. `C:\src\todo-planer`), nicht aus dem eigenen Benutzerordner; das Skript bricht sonst ab.
 
 Die drei Dateien aus `build/dist/` – `todo-planer-<Version>-setup.exe`, `todo-planer-<Version>.apk` und `latest.json` – an das GitHub-Release mit dem Tag `v<Version>` hängen. Ab dann finden installierte Apps die neue Version.
 
