@@ -108,14 +108,25 @@ class SyncService extends ChangeNotifier {
     SyncMode.none || SyncMode.local => null,
   };
 
+  /// Wie lange [start] auf die erste Auskunft über das Netz wartet. Sie läuft vor dem ersten
+  /// Bild – antwortet die Plattform nicht, gilt (wie bei einem Fehler) „online“.
+  static const connectivityTimeout = Duration(seconds: 2);
+
   Future<void> start() async {
     final c = connectivity ?? Connectivity();
     try {
-      online = _isOnline(await c.checkConnectivity());
-    } on Object {
-      online = true;
+      online = _isOnline(await c.checkConnectivity().timeout(connectivityTimeout));
+    } on Object catch (e) {
+      debugPrint('Netzstatus unbekannt: ${e.runtimeType}');
+      online = true; // im Zweifel online
     }
-    _connSub ??= c.onConnectivityChanged.listen((r) => _setOnline(_isOnline(r)));
+    _connSub ??= c.onConnectivityChanged.listen(
+      (r) => _setOnline(_isOnline(r)),
+      onError: (Object e) {
+        debugPrint('Netzstatus unbekannt: ${e.runtimeType}');
+        _setOnline(true); // im Zweifel online, sonst bliebe der Abgleich gesperrt
+      },
+    );
   }
 
   static bool _isOnline(List<ConnectivityResult> r) => r.any((x) => x != ConnectivityResult.none);
