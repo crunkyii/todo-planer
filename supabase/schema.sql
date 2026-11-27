@@ -335,7 +335,8 @@ begin
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
 
     -- 4) Realtime: andere Geräte bekommen Änderungen sofort mit
-    if not exists (
+    --    (ohne die Publication, z. B. eigener Postgres, entfällt nur dieser Schritt)
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime') and not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
     ) then
