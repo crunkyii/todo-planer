@@ -585,31 +585,34 @@ class Store extends ChangeNotifier {
     return t;
   }
 
-  /// Speichert das Bearbeiten-Formular. [subs] sind die Unteraufgaben in der Reihenfolge des
-  /// Formulars – mit `id`, wenn es sie schon gab, ohne für neue. [removedSubIds] sind die, die
-  /// im Formular entfernt wurden. [notes], [remind] und [recurrence] `null` = bleibt, wie es ist.
+  /// Speichert das Bearbeiten-Formular. Jedes Feld `null` (bei [dueTime]: nicht angegeben) =
+  /// bleibt, wie es jetzt ist – das Formular übergibt nur, was der Nutzer geändert hat. Sonst
+  /// überschriebe es Felder, die inzwischen ein anderes Gerät geändert hat.
   ///
-  /// Abgeglichen wird nach ID, nicht nach Platz: Eine Unteraufgabe, die während des Bearbeitens
-  /// am anderen Gerät dazukam, bleibt (hinten angehängt), und der Haken jeder Unteraufgabe
-  /// bleibt, wie er jetzt ist.
+  /// [subs] sind die Unteraufgaben in der Reihenfolge des Formulars – mit `id`, wenn es sie schon
+  /// gab, ohne für neue; `title` `null` = Titel bleibt. [removedSubIds] sind die, die im Formular
+  /// entfernt wurden. Abgeglichen wird nach ID, nicht nach Platz: Eine Unteraufgabe, die während
+  /// des Bearbeitens am anderen Gerät dazukam, bleibt (hinten angehängt), und der Haken jeder
+  /// Unteraufgabe bleibt, wie er jetzt ist.
   void updateTask(
-    Task t, {
-    required String title,
-    required String categoryId,
-    required DateTime dueDate,
-    required int? dueTime,
-    required List<({String? id, String title})> subs,
+    Task task, {
+    String? title,
+    String? categoryId,
+    DateTime? dueDate,
+    int? dueTime = keepTime,
+    required List<({String? id, String? title})> subs,
     Set<String> removedSubIds = const {},
     String? notes,
     int? remind,
     Recurrence? recurrence,
   }) {
+    final t = _current(task);
     t
-      ..title = title
+      ..title = title ?? t.title
       ..notes = notes ?? t.notes
-      ..categoryId = categoryId
-      ..dueDate = sod(dueDate)
-      ..dueTime = dueTime
+      ..categoryId = categoryId ?? t.categoryId
+      ..dueDate = dueDate == null ? t.dueDate : sod(dueDate)
+      ..dueTime = dueTime == keepTime ? t.dueTime : dueTime
       ..remind = remind ?? t.remind
       ..recurrence = recurrence ?? t.recurrence;
     _put(t);
@@ -617,12 +620,15 @@ class Store extends ChangeNotifier {
     var position = 0;
     for (final e in subs) {
       final s = rest.remove(e.id);
+      final title = e.title;
       if (s == null) {
-        _newSub(t.id, e.title, done: false, position: position);
-      } else if (s.title != e.title || s.position != position) {
+        // Ohne Titel: unverändert, aber inzwischen am anderen Gerät gelöscht – bleibt gelöscht.
+        if (title == null) continue;
+        _newSub(t.id, title, done: false, position: position);
+      } else if ((title != null && s.title != title) || s.position != position) {
         _put(
           s
-            ..title = e.title
+            ..title = title ?? s.title
             ..position = position,
         );
       }
@@ -638,6 +644,14 @@ class Store extends ChangeNotifier {
     }
     _changed();
   }
+
+  /// Für [updateTask]: [dueTime] nicht angegeben oder [keepTime] = die Uhrzeit bleibt (`null`
+  /// hieße „ohne Uhrzeit“).
+  static const keepTime = -1;
+
+  /// Das aktuelle Objekt zu [t]: Der Abgleich ersetzt Objekte im Speicher – ein festgehaltenes
+  /// altes schriebe mit [_put] seine alten Werte als frische Änderung zurück.
+  Task _current(Task t) => _tasks[t.id] ?? _older[t.id] ?? t;
 
   /// Setzt nur die Uhrzeit der Aufgabe (Minuten seit Mitternacht, `null` = ohne Uhrzeit) und
   /// ihre Benachrichtigung ([remind] `null` = bleibt).
@@ -726,18 +740,24 @@ class Store extends ChangeNotifier {
   /// Löscht die Aufgabe samt Unteraufgaben und gibt zurück, wie es rückgängig geht.
   /// Wiederhergestellt werden nur die Unteraufgaben, die *dieser* Aufruf gelöscht hat –
   /// nicht solche, die schon vorher (z. B. im Bearbeiten-Sheet) entfernt wurden.
-  Undo _deleteTask(Task t) {
+  Undo _deleteTask(Task task) {
+    final t = _current(task);
     _adopt(t.id);
     final subs = _subs.values.where((s) => s.taskId == t.id && !s.deleted).toList();
     for (final s in subs) {
       _put(s..deleted = true);
     }
     _put(t..deleted = true);
+    // Rückgängig: nur die IDs merken und das Objekt von *dann* holen, nur `deleted` ändern.
+    // Das festgehaltene Objekt kann der Abgleich inzwischen ersetzt haben – es zurückzuschreiben
+    // überschriebe neuere Änderungen anderer Geräte. Ist es nicht mehr da (z. B. nach dem
+    // Abmelden) oder schon wieder da, passiert nichts. So auch bei den anderen Rückgängig.
+    final subIds = [for (final s in subs) s.id];
     return () {
-      for (final s in subs) {
-        _put(s..deleted = false);
+      for (final id in subIds) {
+        if (_subs[id] case final s? when s.deleted) _put(s..deleted = false);
       }
-      _put(t..deleted = false);
+      if (_tasks[t.id] case final x? when x.deleted) _put(x..deleted = false);
     };
   }
 
@@ -793,21 +813,15 @@ class Store extends ChangeNotifier {
     _changed();
   }
 
-  /// [listFrom] und [remind] null = unverändert. [remind] gilt nur für neue Aufgaben –
+  /// Jedes Feld `null` = unverändert (siehe [updateTask]). [remind] gilt nur für neue Aufgaben –
   /// die schon da sind, behalten ihre Benachrichtigung.
-  void updateCategory(
-    TaskCategory c, {
-    required String name,
-    required String color,
-    required int offset,
-    ListFrom? listFrom,
-    int? remind,
-  }) {
+  void updateCategory(TaskCategory cat, {String? name, String? color, int? offset, ListFrom? listFrom, int? remind}) {
+    final c = _cats[cat.id] ?? cat;
     _put(
       c
-        ..name = name
-        ..color = color
-        ..offset = offset
+        ..name = name ?? c.name
+        ..color = color ?? c.color
+        ..offset = offset ?? c.offset
         ..listFrom = listFrom ?? c.listFrom
         ..remind = remind ?? c.remind,
     );
@@ -815,8 +829,9 @@ class Store extends ChangeNotifier {
   }
 
   /// Löscht eine Kategorie; ihre Aufgaben wandern in die erste verbleibende.
-  ({TaskCategory target, int moved, Undo undo})? deleteCategory(TaskCategory c) {
+  ({TaskCategory target, int moved, Undo undo})? deleteCategory(TaskCategory cat) {
     if (categories.length < 2) return null;
+    final c = _cats[cat.id] ?? cat;
     _put(c..deleted = true);
     final target = categories.first;
     final moved = tasks.where((t) => t.categoryId == c.id).toList();
@@ -825,24 +840,27 @@ class Store extends ChangeNotifier {
     }
     // Eigene Spalten: ohne die Kategorie weiter; war es die einzige, gilt ihre Nachfolgerin –
     // ohne Kategorie stünde sonst plötzlich alles darin.
-    final columns = {
-      for (final k in boardColumns)
-        if (k.categories.contains(c.id)) k: k.categories,
-    };
-    columns.forEach((k, before) {
-      final rest = [...before]..remove(c.id);
+    final columns = <String, ({List<String> before, List<String> after})>{};
+    for (final k in boardColumns.where((k) => k.categories.contains(c.id))) {
+      final before = k.categories, rest = [...before]..remove(c.id);
       _put(k..categories = rest.isEmpty ? [target.id] : rest);
-    });
+      columns[k.id] = (before: before, after: k.categories);
+    }
     _changed();
+    final movedIds = [for (final t in moved) t.id];
     return (
       target: target,
       moved: moved.length,
+      // Wie bei [_deleteTask]: der Stand von dann. Zurück wandert nur, was seither niemand
+      // anders verschoben oder geändert hat.
       undo: () {
-        _put(c..deleted = false);
-        for (final t in moved) {
-          _put(t..categoryId = c.id);
+        if (_cats[c.id] case final k? when k.deleted) _put(k..deleted = false);
+        for (final id in movedIds) {
+          if (_tasks[id] case final t? when t.categoryId == target.id) _put(t..categoryId = c.id);
         }
-        columns.forEach((k, before) => _put(k..categories = before));
+        columns.forEach((id, v) {
+          if (_columns[id] case final k? when listEquals(k.categories, v.after)) _put(k..categories = v.before);
+        });
         _changed();
       },
     );
@@ -878,42 +896,43 @@ class Store extends ChangeNotifier {
 
   // Eigene Spalten
 
-  /// Legt eine Spalte an oder ändert [column].
+  /// Legt eine Spalte an oder ändert [column]. Beim Ändern: `null` = bleibt (siehe [updateTask]).
   void saveBoardColumn(
     BoardColumn? column, {
-    required String name,
-    required String color,
-    required List<String> categories,
-    required List<String> periods,
-    required ColumnStatus status,
-    required String query,
+    String? name,
+    String? color,
+    List<String>? categories,
+    List<String>? periods,
+    ColumnStatus? status,
+    String? query,
   }) {
-    final c =
-        column ??
-        BoardColumn(
-          id: newId(),
-          name: name,
-          color: color,
-          position: _columns.values.fold<int>(-1, (m, c) => c.position > m ? c.position : m) + 1,
-          updatedAt: nowUtc(),
-        );
+    final c = column == null
+        ? BoardColumn(
+            id: newId(),
+            name: name ?? '',
+            color: color ?? '',
+            position: _columns.values.fold<int>(-1, (m, c) => c.position > m ? c.position : m) + 1,
+            updatedAt: nowUtc(),
+          )
+        : _columns[column.id] ?? column;
     _put(
       c
-        ..name = name
-        ..color = color
-        ..categories = categories
-        ..periods = periods
-        ..status = status
-        ..query = query,
+        ..name = name ?? c.name
+        ..color = color ?? c.color
+        ..categories = categories ?? c.categories
+        ..periods = periods ?? c.periods
+        ..status = status ?? c.status
+        ..query = query ?? c.query,
     );
     _changed();
   }
 
-  Undo deleteBoardColumn(BoardColumn c) {
+  Undo deleteBoardColumn(BoardColumn column) {
+    final c = _columns[column.id] ?? column;
     _put(c..deleted = true);
     _changed();
     return () {
-      _put(c..deleted = false);
+      if (_columns[c.id] case final k? when k.deleted) _put(k..deleted = false);
       _changed();
     };
   }
@@ -927,20 +946,23 @@ class Store extends ChangeNotifier {
     _changed();
   }
 
-  void updateHabit(Habit h, {required String name, required String color}) {
+  /// `null` = bleibt (siehe [updateTask]).
+  void updateHabit(Habit habit, {String? name, String? color}) {
+    final h = _habits[habit.id] ?? habit;
     _put(
       h
-        ..name = name
-        ..color = color,
+        ..name = name ?? h.name
+        ..color = color ?? h.color,
     );
     _changed();
   }
 
-  Undo deleteHabit(Habit h) {
+  Undo deleteHabit(Habit habit) {
+    final h = _habits[habit.id] ?? habit;
     _put(h..deleted = true);
     _changed();
     return () {
-      _put(h..deleted = false);
+      if (_habits[h.id] case final x? when x.deleted) _put(x..deleted = false);
       _changed();
     };
   }
@@ -1007,37 +1029,41 @@ class Store extends ChangeNotifier {
     return days.length;
   }
 
-  /// [remind] `null` = Benachrichtigung bleibt, wie sie ist.
+  /// `null` = bleibt (siehe [updateTask]). [weekStart] ist die gezeigte Woche: Ändert sich
+  /// [day] oder [repeat], merkt sich ein einmaliger Block danach seine Woche.
   void updateBlock(
-    WeekBlock b, {
-    required String name,
-    required String color,
-    required int day,
-    required int start,
-    required int end,
-    required bool repeat,
+    WeekBlock block, {
+    String? name,
+    String? color,
+    int? day,
+    int? start,
+    int? end,
+    bool? repeat,
     required DateTime weekStart,
     int? remind,
   }) {
+    final b = _blocks[block.id] ?? block;
+    final d = day ?? b.day, once = !(repeat ?? b.repeat);
     _put(
       b
-        ..name = name
-        ..color = color
-        ..day = day
-        ..start = start
-        ..end = end
-        ..repeat = repeat
-        ..weekStart = repeat ? null : _blockWeek(weekStart, day)
+        ..name = name ?? b.name
+        ..color = color ?? b.color
+        ..day = d
+        ..start = start ?? b.start
+        ..end = end ?? b.end
+        ..repeat = !once
+        ..weekStart = day == null && repeat == null ? b.weekStart : (once ? _blockWeek(weekStart, d) : null)
         ..remind = remind ?? b.remind,
     );
     _changed();
   }
 
-  Undo deleteBlock(WeekBlock b) {
+  Undo deleteBlock(WeekBlock block) {
+    final b = _blocks[block.id] ?? block;
     _put(b..deleted = true);
     _changed();
     return () {
-      _put(b..deleted = false);
+      if (_blocks[b.id] case final x? when x.deleted) _put(x..deleted = false);
       _changed();
     };
   }

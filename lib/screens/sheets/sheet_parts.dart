@@ -9,6 +9,11 @@ import '../../widgets/ui.dart';
 // Bausteine, die mehrere Sheets teilen: Überschrift, Fehlermeldung, Knopfzeile,
 // Datum/Zeit-Knopf und das Aufklapp-Kärtchen darunter.
 
+/// Beim Speichern eines Formulars: [now], wenn es vom Stand beim Öffnen ([opened]) abweicht,
+/// sonst `null` („bleibt“). So schreibt das Formular nur, was der Nutzer geändert hat – und
+/// überschreibt keine Felder, die inzwischen ein anderes Gerät geändert hat.
+T? changed<T extends Object>(T now, T? opened) => now == opened ? null : now;
+
 /// Bestätigung nach dem Speichern: offline in der Cloud „Am Gerät gespeichert“.
 void showSavedToast(BuildContext context, {required bool isNew}) {
   final app = context.app;

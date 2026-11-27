@@ -30,8 +30,20 @@ class _CategorySheetState extends State<CategorySheet> {
   late int _offset = widget.cat?.offset ?? 0;
   late ListFrom _listFrom = widget.cat?.listFrom ?? ListFrom.always;
   late int? _remind = widget.cat?.remind ?? 0;
+
+  /// Der Stand beim Öffnen – gespeichert wird nur, was davon abweicht (siehe [changed]).
+  late final ({String name, String color, int offset, ListFrom listFrom, int remind})? _opened;
   bool _remindError = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.cat;
+    _opened = c == null
+        ? null
+        : (name: c.name, color: c.color, offset: c.offset, listFrom: c.listFrom, remind: c.remind);
+  }
 
   @override
   void dispose() {
@@ -64,7 +76,15 @@ class _CategorySheetState extends State<CategorySheet> {
     if (c == null) {
       app.store.addCategory(name: name, color: _color, offset: _offset, listFrom: _listFrom, remind: remind);
     } else {
-      app.store.updateCategory(c, name: name, color: _color, offset: _offset, listFrom: _listFrom, remind: remind);
+      final o = _opened;
+      app.store.updateCategory(
+        c,
+        name: changed(name, o?.name),
+        color: changed(_color, o?.color),
+        offset: changed(_offset, o?.offset),
+        listFrom: changed(_listFrom, o?.listFrom),
+        remind: changed(remind, o?.remind),
+      );
     }
     Navigator.pop(context);
     app.snack.show(l.saved);

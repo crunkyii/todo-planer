@@ -52,6 +52,16 @@ class _BlockSheetState extends State<BlockSheet> {
   late bool _repeat = widget.block?.repeat ?? true;
   late int? _remind = widget.block?.remind ?? remindNone;
 
+  /// Der Stand beim Öffnen – gespeichert wird nur, was davon abweicht (siehe [changed]).
+  late final ({String name, String color, bool repeat, int remind})? _opened;
+
+  @override
+  void initState() {
+    super.initState();
+    final b = widget.block;
+    _opened = b == null ? null : (name: b.name, color: b.color, repeat: b.repeat, remind: b.remind);
+  }
+
   /// Der User hat die Benachrichtigung selbst gewählt – eine Aufgabe gibt sie dann nicht mehr vor.
   bool _remindTouched = false;
   _Edge? _open;
@@ -204,16 +214,17 @@ class _BlockSheetState extends State<BlockSheet> {
     if (opened != null && b == null) return closeSheetItemGone(context);
     final days = _days.toList()..sort();
     if (b != null) {
+      final o = _opened;
       app.store.updateBlock(
         b,
-        name: name,
-        color: _color,
-        day: days.first,
-        start: start,
-        end: end,
-        repeat: _repeat,
+        name: changed(name, o?.name),
+        color: changed(_color, o?.color),
+        day: changed(days.first, widget.day),
+        start: changed(start, widget.start),
+        end: changed(end, widget.end),
+        repeat: changed(_repeat, o?.repeat),
         weekStart: widget.ui.weekStart,
-        remind: remind,
+        remind: changed(remind, o?.remind),
       );
       Navigator.pop(context);
       app.snack.show(l.saved);

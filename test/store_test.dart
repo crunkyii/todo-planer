@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_liste/data/field_merge.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/data/store.dart';
@@ -357,5 +358,145 @@ void main() {
     expect(rows.map((r) => r['id']), contains(t.id));
     await store.db.markClean(tasksTable, rows.firstWhere((r) => r['id'] == t.id));
     expect((await store.db.dirtyRows(tasksTable)).where((r) => r['id'] == t.id), isEmpty);
+  });
+
+  group('Rückgängig und Formulare nach einem Abgleich', () {
+    // Die Zeile, wie sie ein anderes Gerät eine Minute später hochgeladen hätte: nur [group]
+    // ist neuer, alle anderen Felder haben ihren bisherigen Zeitstempel.
+    Future<Map<String, Object?>> remote(TableSpec t, String id, String group, Map<String, Object?> change) async {
+      await store.flush();
+      final row = (await store.db.all(t)).firstWhere((r) => r['id'] == id);
+      final times = Map<String, Object?>.from(decodeFieldTimes(row[fieldTimesColumn]) as Map);
+      final at = nowUtc().add(const Duration(minutes: 1)).toIso8601String();
+      return {
+        ...row,
+        ...change,
+        fieldTimesColumn: {...times, group: at},
+        'updated_at': at,
+      };
+    }
+
+    test('Aufgabe: Rückgängig behält den neuen Titel und die am anderen Gerät abgehakte Unteraufgabe', () async {
+      final t = add('alt', subs: [(title: 'x', done: false)]);
+      final sub = t.subs.single;
+      final undo = store.deleteTask(t);
+      await store.applyRemote(tasksTable, [
+        await remote(tasksTable, t.id, 'title', {'title': 'neu'}),
+      ]);
+      await store.applyRemote(subtasksTable, [
+        await remote(subtasksTable, sub.id, 'done', {'done': 1}),
+      ]);
+      undo();
+      final x = store.taskById(t.id)!;
+      expect(x.title, 'neu');
+      expect(x.subs.single.done, isTrue);
+      await store.flush();
+      final row = (await store.db.all(tasksTable)).firstWhere((r) => r['id'] == t.id);
+      expect(row['title'], 'neu', reason: 'lokal wie am Server');
+    });
+
+    test('Gewohnheit, Block, Spalte: Rückgängig ändert nur „gelöscht“', () async {
+      store.addHabit(name: 'Lesen', color: '#000000');
+      final h = store.habits.single;
+      final undoH = store.deleteHabit(h);
+      await store.applyRemote(habitsTable, [
+        await remote(habitsTable, h.id, 'name', {'name': 'Lesen neu'}),
+      ]);
+      undoH();
+      expect(store.habitById(h.id)!.name, 'Lesen neu');
+
+      store.addBlocks(
+        name: 'Sport',
+        color: '#000000',
+        days: [0],
+        start: 600,
+        end: 660,
+        repeat: true,
+        weekStart: today(),
+      );
+      final b = store.blocks.single;
+      final undoB = store.deleteBlock(b);
+      await store.applyRemote(blocksTable, [
+        await remote(blocksTable, b.id, 'name', {'name': 'Sport neu'}),
+      ]);
+      undoB();
+      expect(store.blockById(b.id)!.name, 'Sport neu');
+
+      store.saveBoardColumn(
+        null,
+        name: 'Schule',
+        color: '#000000',
+        categories: [],
+        periods: [],
+        status: ColumnStatus.all,
+        query: '',
+      );
+      final c = store.boardColumns.single;
+      final undoC = store.deleteBoardColumn(c);
+      await store.applyRemote(boardColumnsTable, [
+        await remote(boardColumnsTable, c.id, 'name', {'name': 'Schule neu'}),
+      ]);
+      undoC();
+      expect(store.boardColumnById(c.id)!.name, 'Schule neu');
+    });
+
+    test('Kategorie: Rückgängig behält die neue Farbe und holt nur unverschobene Aufgaben zurück', () async {
+      final cats = store.categories;
+      final gone = cats.last, target = cats.first;
+      final stays = store.addTask(title: 'a', categoryId: gone.id, dueDate: today(), dueTime: null, subs: const []);
+      final moved = store.addTask(title: 'b', categoryId: gone.id, dueDate: today(), dueTime: null, subs: const []);
+      final r = store.deleteCategory(gone)!;
+      expect(r.target.id, target.id);
+      await store.applyRemote(categoriesTable, [
+        await remote(categoriesTable, gone.id, 'color', {'color': '#111111'}),
+      ]);
+      // Am anderen Gerät inzwischen bewusst in die Ziel-Kategorie gelegt? Unbekannt – aber in eine dritte:
+      store.addCategory(name: 'Dritte', color: '#222222', offset: 0);
+      final third = store.categories.last;
+      store.updateTask(moved, categoryId: third.id, subs: const []);
+      r.undo();
+      expect(store.categoryById(gone.id)!.color, '#111111');
+      expect(store.taskById(stays.id)!.categoryId, gone.id);
+      expect(store.taskById(moved.id)!.categoryId, third.id);
+    });
+
+    test('Formular mit altem Objekt: nur übergebene Felder ändern sich', () async {
+      final t = add('Titel');
+      final staleT = t;
+      await store.applyRemote(tasksTable, [
+        await remote(tasksTable, t.id, 'notes', {'notes': 'vom Handy'}),
+      ]);
+      store.updateTask(staleT, title: 'Titel neu', subs: const []);
+      final x = store.taskById(t.id)!;
+      expect((x.title, x.notes), ('Titel neu', 'vom Handy'));
+
+      store.addHabit(name: 'Lesen', color: '#000000');
+      final h = store.habits.single;
+      await store.applyRemote(habitsTable, [
+        await remote(habitsTable, h.id, 'name', {'name': 'Lesen neu'}),
+      ]);
+      store.updateHabit(h, color: '#FFFFFF');
+      expect((store.habitById(h.id)!.name, store.habitById(h.id)!.color), ('Lesen neu', '#FFFFFF'));
+
+      // Block verschieben (wie in der Woche) und Rückgängig: Name vom anderen Gerät bleibt.
+      store.addBlocks(
+        name: 'Sport',
+        color: '#000000',
+        days: [0],
+        start: 600,
+        end: 660,
+        repeat: false,
+        weekStart: today(),
+      );
+      final b = store.blocks.single;
+      final week = b.weekStart;
+      store.updateBlock(b, start: 700, end: 760, weekStart: addDays(today(), 7));
+      await store.applyRemote(blocksTable, [
+        await remote(blocksTable, b.id, 'name', {'name': 'Sport neu'}),
+      ]);
+      store.updateBlock(b, start: 600, end: 660, weekStart: addDays(today(), 7));
+      final y = store.blockById(b.id)!;
+      expect((y.name, y.start, y.end, y.weekStart), ('Sport neu', 600, 660, week));
+    });
   });
 }

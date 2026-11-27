@@ -456,6 +456,55 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Am anderen Gerät Notiz und Unteraufgabe geändert: Speichern ändert nur den Titel', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      await pumpApp(tester, app);
+      final t = app.store.tasks.firstWhere((t) => t.title == 'Referat Geschichte');
+      final sub = t.subs.first;
+      await _tap(tester, find.text('Referat Geschichte'));
+
+      await tester.runAsync(() async {
+        await app.store.applyRemote(tasksTable, [
+          newer(t.toJson(), {'notes': 'vom Handy', 'due_time': '11:40'}),
+        ]);
+        await app.store.applyRemote(subtasksTable, [
+          newer(sub.toJson(), {'title': 'Quellen (Handy)'}),
+        ]);
+      });
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'Referat neu');
+      await _tap(tester, find.bySemanticsLabel(l.save));
+      final saved = app.store.taskById(t.id)!;
+      expect((saved.title, saved.notes, saved.dueTime), ('Referat neu', 'vom Handy', 700));
+      expect(saved.subs.first.title, 'Quellen (Handy)');
+      await finishApp(tester, app);
+    });
+
+    testWidgets('Gewohnheit am anderen Gerät umgefärbt: Umbenennen behält die neue Farbe', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      await pumpApp(tester, app);
+      final h = app.store.habits.firstWhere((h) => h.name == 'Lesen');
+      await _tap(tester, find.text('Lesen').first);
+
+      await tester.runAsync(
+        () => app.store.applyRemote(habitsTable, [
+          newer(h.toJson(), {'color': '#123456'}),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'Lesen neu');
+      await _tap(tester, find.text(l.save).last);
+      final saved = app.store.habitById(h.id)!;
+      expect((saved.name, saved.color), ('Lesen neu', '#123456'));
+      await finishApp(tester, app);
+    });
+
     testWidgets('Gewohnheit am anderen Gerät gelöscht: Speichern legt sie nicht wieder an', (tester) async {
       final l = l10n('de');
       final app = await makeServices();

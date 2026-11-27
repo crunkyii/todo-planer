@@ -499,18 +499,13 @@ class _BlockTileState extends State<_BlockTile> {
     final b = app.store.blockById(widget.block.id);
     if (t == null || b == null || t == b.start) return;
     final from = b.start, to = b.end;
-    // Die Woche von jetzt merken – das Rückgängig soll auch nach dem Blättern dieselbe treffen.
-    final week = widget.ui.weekStart;
-    void put(int start, int end) => app.store.updateBlock(
-      b,
-      name: b.name,
-      color: b.color,
-      day: b.day,
-      start: start,
-      end: end,
-      repeat: b.repeat,
-      weekStart: week,
-    );
+    // Nur die Zeit ändern: Tag, Woche und alles andere bleiben, wie sie dann sind. Das Rückgängig
+    // holt den Block neu – ein festgehaltener alter überschriebe neuere Änderungen anderer Geräte.
+    void put(int start, int end) {
+      final cur = app.store.blockById(b.id);
+      if (cur != null) app.store.updateBlock(cur, start: start, end: end, weekStart: widget.ui.weekStart);
+    }
+
     put(t, t + to - from);
     app.snack.show(context.l.blockMoved(Fmt.of(context).time(t)), undo: () => put(from, to));
   }

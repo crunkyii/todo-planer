@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_services.dart';
 import '../../data/models.dart';
+import '../../data/store.dart';
 import '../../theme/tokens.dart';
 import '../../util/dates.dart';
 import '../../util/fmt.dart';
@@ -95,8 +96,12 @@ class _TaskSheetState extends State<TaskSheet> {
   late bool _dateTouched;
   late List<_SubEdit> _subs;
 
-  /// Die Unteraufgaben, die es beim Öffnen gab – nur diese kann das Formular löschen.
-  late final Set<String> _openedSubIds;
+  /// Die Unteraufgaben, die es beim Öffnen gab (ID → Titel) – nur diese kann das Formular löschen.
+  late final Map<String, String> _openedSubs;
+
+  /// Der Stand beim Öffnen – gespeichert wird nur, was davon abweicht (siehe [changed]).
+  late final ({String title, String notes, String cat, DateTime date, int? time, int remind, Recurrence? recurrence})?
+  _opened;
   bool _catOpen = false;
   late bool _dateOpen;
   late bool _subsOpen;
@@ -146,7 +151,18 @@ class _TaskSheetState extends State<TaskSheet> {
     _time = t?.dueTime;
     _dateTouched = t != null || widget.preset != null;
     _subs = [for (final s in t?.subs ?? const <Subtask>[]) _SubEdit(s.title, id: s.id)];
-    _openedSubIds = {for (final s in _subs) s.id!};
+    _openedSubs = {for (final s in _subs) s.id!: s.ctrl.text};
+    _opened = t == null
+        ? null
+        : (
+            title: t.title,
+            notes: t.notes,
+            cat: t.categoryId,
+            date: t.dueDate,
+            time: t.dueTime,
+            remind: t.remind,
+            recurrence: t.recurrence,
+          );
     _dateOpen = widget.preset != null;
     _subsOpen = _subs.isNotEmpty;
     _notesOpen = _notes.text.isNotEmpty;
@@ -217,17 +233,22 @@ class _TaskSheetState extends State<TaskSheet> {
       // Entfernt ist, was beim Öffnen da war und jetzt fehlt (gelöscht oder leer gemacht) –
       // was erst danach am anderen Gerät dazukam, bleibt.
       final kept = {for (final s in subs) s.id};
+      final o = _opened!;
+      // Nur, was der Nutzer geändert hat – sonst überschriebe das Formular, was ein anderes
+      // Gerät inzwischen geändert hat. Liegt die Aufgabe in einer gelöschten Kategorie, zieht sie
+      // trotzdem in die Nachfolgerin.
+      final repeat = _repeatTouched ? _repeat : null;
       app.store.updateTask(
         t,
-        title: title,
-        categoryId: cat,
-        dueDate: _date,
-        dueTime: _time,
-        remind: remind,
-        recurrence: _repeatTouched ? _repeat : null,
-        subs: subs,
-        removedSubIds: _openedSubIds.difference(kept),
-        notes: notes,
+        title: changed(title, o.title),
+        categoryId: _cat != o.cat || app.store.categoryById(t.categoryId) == null ? cat : null,
+        dueDate: sameDay(_date, o.date) ? null : _date,
+        dueTime: _time == o.time ? Store.keepTime : _time,
+        remind: changed(remind, o.remind),
+        recurrence: repeat == o.recurrence ? null : repeat,
+        subs: [for (final s in subs) (id: s.id, title: s.id != null && _openedSubs[s.id] == s.title ? null : s.title)],
+        removedSubIds: _openedSubs.keys.toSet().difference(kept),
+        notes: changed(notes, o.notes),
       );
     }
     Navigator.pop(context);

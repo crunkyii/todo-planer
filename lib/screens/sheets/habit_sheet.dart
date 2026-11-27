@@ -19,7 +19,16 @@ class HabitSheet extends StatefulWidget {
 class _HabitSheetState extends State<HabitSheet> {
   late final TextEditingController _name = TextEditingController(text: widget.habit?.name ?? '');
   late String _color = widget.habit?.color ?? ColorPreset.sunYellow.hex;
+
+  /// Der Stand beim Öffnen – gespeichert wird nur, was davon abweicht (siehe [changed]).
+  late final ({String? name, String? color}) _opened;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _opened = (name: widget.habit?.name, color: widget.habit?.color);
+  }
 
   @override
   void dispose() {
@@ -42,7 +51,7 @@ class _HabitSheetState extends State<HabitSheet> {
     if (h == null) {
       app.store.addHabit(name: name, color: _color);
     } else {
-      app.store.updateHabit(h, name: name, color: _color);
+      app.store.updateHabit(h, name: changed(name, _opened.name), color: changed(_color, _opened.color));
     }
     Navigator.pop(context);
     app.snack.show(l.saved);
