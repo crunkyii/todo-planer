@@ -37,6 +37,9 @@ Die mit dem Installer installierte Windows-App und die Android-App von der Relea
 | Internet | Abgleich mit deiner Supabase-Datenbank (nur im Modus „Auf allen Geräten“) und Update-Prüfung |
 | Benachrichtigungen | Erinnerungen für Aufgaben mit Uhrzeit |
 | Start nach dem Einschalten | Geplante Erinnerungen nach einem Neustart wiederherstellen |
+| Wecker und Erinnerungen (`SCHEDULE_EXACT_ALARM`) | Erinnerungen auf die Minute genau zustellen statt irgendwann in den Minuten danach |
+| Netzwerkstatus (`ACCESS_NETWORK_STATE`, kommt über ein Paket) | Erkennen, ob das Gerät online ist (für den Abgleich und den Offline-Hinweis) |
+| Vibration (`VIBRATE`, kommt über ein Paket) | Vibrieren bei Benachrichtigungen |
 | Apps installieren (`REQUEST_INSTALL_PACKAGES`) | Nur fürs Update: die geprüfte neue Version an den Installer von Android übergeben. Gilt erst, wenn du es unter „Unbekannte Apps installieren“ einschaltest, und jede Installation bestätigst du selbst. |
 
 ## Export und Löschen
