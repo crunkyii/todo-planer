@@ -279,6 +279,28 @@ void main() {
       expect(FlickExport.off().hasFiles, isFalse);
     });
 
+    test('writeIcons: überschreibt Symbole mit genau dem Asset, ausgeschaltet und ohne Schreibrecht nichts', () async {
+      final sep = Platform.pathSeparator;
+      final f = FlickExport(dir: '${tmp.path}${sep}Flick${sep}Heute');
+      final icons = Directory(f.iconDir!)..createSync(recursive: true);
+      File('${icons.path}$sep${FlickIcon.values.first.file}').writeAsBytesSync(List.filled(5000, 9));
+      final bundle = _Bundle();
+      await f.writeIcons(bundle);
+      for (final i in FlickIcon.values) {
+        expect(File('${icons.path}$sep${i.file}').readAsBytesSync(), _Bundle.bytes(i.asset), reason: i.file);
+      }
+
+      // Ausgeschaltet: kein Asset wird gelesen.
+      final off = _Bundle();
+      await FlickExport.off().writeIcons(off);
+      expect(off.loads, isEmpty);
+
+      // Der Symbol-Ordner ist eine Datei: kein Fehler nach außen.
+      final g = FlickExport(dir: '${tmp.path}${sep}Blockiert${sep}Heute');
+      File(g.iconDir!).createSync(recursive: true);
+      await expectLater(g.writeIcons(_Bundle()), completes);
+    });
+
     test('Shortcuts für Flick: Pfad mit / und Platzhalter, die Flick verlangt', () {
       final toml = flickShortcuts(l10n('de'), r'C:\Users\Max Mustermann\AppData\Local\ToDo Planer\Flick\Heute');
       const icons = 'C:/Users/Max Mustermann/AppData/Local/ToDo Planer/Flick/Icons';
@@ -582,4 +604,22 @@ void main() {
       app.dispose();
     });
   });
+}
+
+/// Asset-Bündel für [FlickExport.writeIcons]: liefert je Asset andere, kurze Bytes und merkt sich die Aufrufe.
+class _Bundle extends AssetBundle {
+  final loads = <String>[];
+  static List<int> bytes(String key) => [
+    for (var i = 0; i < 4 + key.length; i++) (key.codeUnitAt(i % key.length) + i) & 0xff,
+  ];
+
+  @override
+  Future<ByteData> load(String key) async {
+    loads.add(key);
+    return ByteData.sublistView(Uint8List.fromList(bytes(key)));
+  }
+
+  @override
+  Future<T> loadStructuredData<T>(String key, Future<T> Function(String value) parser) async =>
+      parser(await loadString(key));
 }
