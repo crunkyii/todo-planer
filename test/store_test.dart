@@ -586,6 +586,13 @@ void main() {
       expect(store.readOlder([task], [sub]), isEmpty, reason: 'auch nicht im Export');
     });
 
+    test('Export: schon nachgeladene ältere Aufgaben kommen nicht doppelt', () async {
+      final (task, sub) = await onlineOnly();
+      store.addOlder([task['id'] as String], [task], [sub]);
+      expect(store.tasksWithOlder.where((t) => t.id == task['id']), hasLength(1));
+      expect(store.readOlder([task], [sub]), isEmpty);
+    });
+
     Task yearly([String title = 'Geburtstag Max Mustermann']) => store.addTask(
       title: title,
       categoryId: store.categories.first.id,

@@ -1413,7 +1413,7 @@ class Store extends ChangeNotifier {
     return [
       for (final r in tasks)
         if (_read(() => Task.fromJson(r)) case final x?
-            when !x.deleted && x.isOldDone(now) && _onlyOnline(x.id) && !_stale(x))
+            when !x.deleted && x.isOldDone(now) && _onlyOnline(x.id) && !_older.containsKey(x.id) && !_stale(x))
           x..subs = ((subsOf[x.id] ?? [])..sort((a, b) => a.position.compareTo(b.position))),
     ];
   }
