@@ -81,7 +81,8 @@ class SyncService extends ChangeNotifier {
   /// Läuft gerade ein Abgleich?
   bool syncing = false;
 
-  /// Nur wenn `true` (App-Bildschirm mit Konto) werden Toasts gezeigt.
+  /// Zwischen [attach] und [detach] (App-Bildschirm mit Konto): Nur dann werden Toasts gezeigt,
+  /// beim Zurückkommen ins Netz abgeglichen und Änderungen am Server abonniert.
   bool active = false;
 
   StreamSubscription<List<ConnectivityResult>>? _connSub;
