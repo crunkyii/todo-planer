@@ -552,5 +552,8 @@
   "errSqlRights": "The database user is not allowed to do this. It needs rights to create, read and write the tables.",
   "errSqlTls": "The encrypted connection (TLS) failed: the certificate is invalid or the server does not support TLS.",
   "errSqlConnect": "Could not connect to the database. Are server and port correct, and is the server reachable?",
-  "errSqlServer": "The database reported an error (code {code})."
+  "errSqlServer": "The database reported an error (code {code}).",
+  "discardTitle": "Delete changes not yet uploaded?",
+  "discardBody": "{count, plural, =1{1 change has not been uploaded yet. It belongs to another account or database and will be deleted from this device when you switch.} other{{count} changes have not been uploaded yet. They belong to another account or database and will be deleted from this device when you switch.}} To upload them, first connect again with the previous account or database.",
+  "discardConfirm": "Delete and switch"
 }

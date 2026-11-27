@@ -552,5 +552,8 @@
   "errSqlRights": "L'utente del database non ha i permessi. Servono i diritti per creare, leggere e scrivere le tabelle.",
   "errSqlTls": "La connessione cifrata (TLS) non è riuscita: il certificato non è valido o il server non supporta TLS.",
   "errSqlConnect": "Impossibile collegarsi al database. Server e porta sono corretti e il server è raggiungibile?",
-  "errSqlServer": "Il database ha segnalato un errore (codice {code})."
+  "errSqlServer": "Il database ha segnalato un errore (codice {code}).",
+  "discardTitle": "Eliminare le modifiche non caricate?",
+  "discardBody": "{count, plural, =1{1 modifica non è ancora stata caricata. Appartiene a un altro account o a un altro database e verrà eliminata da questo dispositivo al cambio.} other{{count} modifiche non sono ancora state caricate. Appartengono a un altro account o a un altro database e verranno eliminate da questo dispositivo al cambio.}} Per caricarle, collegati prima di nuovo con l’account o il database precedente.",
+  "discardConfirm": "Elimina e cambia"
 }

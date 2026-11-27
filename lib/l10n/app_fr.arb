@@ -552,5 +552,8 @@
   "errSqlRights": "L'utilisateur de la base de données n'en a pas le droit. Il lui faut les droits pour créer, lire et écrire les tables.",
   "errSqlTls": "La connexion chiffrée (TLS) a échoué : le certificat n'est pas valide ou le serveur ne prend pas en charge TLS.",
   "errSqlConnect": "Impossible de se connecter à la base de données. Le serveur et le port sont-ils corrects et le serveur est-il joignable ?",
-  "errSqlServer": "La base de données a signalé une erreur (code {code})."
+  "errSqlServer": "La base de données a signalé une erreur (code {code}).",
+  "discardTitle": "Supprimer les modifications non envoyées ?",
+  "discardBody": "{count, plural, =1{1 modification n’a pas encore été envoyée. Elle appartient à un autre compte ou à une autre base de données et sera supprimée de cet appareil lors du changement.} other{{count} modifications n’ont pas encore été envoyées. Elles appartiennent à un autre compte ou à une autre base de données et seront supprimées de cet appareil lors du changement.}} Pour les envoyer, reconnecte-toi d’abord avec l’ancien compte ou l’ancienne base de données.",
+  "discardConfirm": "Supprimer et changer"
 }

@@ -1130,5 +1130,15 @@
         "type": "String"
       }
     }
-  }
+  },
+  "discardTitle": "Nicht hochgeladene Änderungen löschen?",
+  "discardBody": "{count, plural, =1{1 Änderung ist noch nicht hochgeladen. Sie gehört zu einem anderen Konto oder einer anderen Datenbank und wird beim Wechsel von diesem Gerät gelöscht.} other{{count} Änderungen sind noch nicht hochgeladen. Sie gehören zu einem anderen Konto oder einer anderen Datenbank und werden beim Wechsel von diesem Gerät gelöscht.}} Zum Hochladen zuerst wieder mit dem bisherigen Konto bzw. der bisherigen Datenbank verbinden.",
+  "@discardBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "discardConfirm": "Löschen und wechseln"
 }

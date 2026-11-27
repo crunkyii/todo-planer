@@ -204,18 +204,45 @@ class AppServices extends ChangeNotifier {
     if (id == _userId) return;
     _userId = id;
     if (id != null) {
-      await _onSignedIn('${settings.cloud?.host}|$id');
+      if (!await _onSignedIn('${settings.cloud?.host}|$id')) {
+        // Abgelehnt: wieder abmelden, die lokalen Daten bleiben.
+        _userId = null;
+        await cloud.signOut();
+      }
     } else {
       await sync.detach();
     }
     notifyListeners();
   }
 
-  /// Gehören die lokalen Daten einem anderen Konto [owner], werden sie verworfen;
+  /// Fragt nach, ob [pending] noch nicht hochgeladene Änderungen gelöscht werden dürfen
+  /// (`true` = löschen). Setzt der Bildschirm; ohne Bildschirm wird nichts gelöscht.
+  Future<bool> Function(int pending)? confirmDiscard;
+
+  /// Darf zu [owner] gewechselt werden? Gehören die lokalen Daten einem anderen Konto bzw. einer
+  /// anderen Datenbank und ist davon noch etwas nicht hochgeladen, wird vorher nachgefragt.
+  Future<bool> _mayDiscardFor(String owner) async {
+    if (settings.owner == null || settings.owner == owner) return true;
+    await store.refreshPending();
+    if (store.pending == 0) return true;
+    return await confirmDiscard?.call(store.pending) ?? false;
+  }
+
+  /// Vor dem Wechsel der Datenbank: Was noch in der Warteschlange liegt, zuerst hochladen.
+  Future<void> _flush() async {
+    await sync.idle();
+    await sync.sync();
+    await sync.idle();
+  }
+
+  /// Gehören die lokalen Daten einem anderen Konto [owner], werden sie verworfen (nach
+  /// Rückfrage, wenn davon noch etwas nicht hochgeladen ist – siehe [_mayDiscardFor]);
   /// lokale Daten ohne Konto („Nur auf diesem Gerät“) werden hochgeladen.
-  Future<void> _onSignedIn(String owner) async {
+  /// `false` = abgelehnt, es bleibt alles, wie es war.
+  Future<bool> _onSignedIn(String owner, {bool asked = false}) async {
     if (settings.owner != owner) {
       if (settings.owner != null) {
+        if (!asked && !await _mayDiscardFor(owner)) return false;
         await store.wipe();
       } else {
         await store.markAllDirty();
@@ -227,6 +254,7 @@ class AppServices extends ChangeNotifier {
     // entstehen sie auf jedem Gerät doppelt.
     _firstSyncDone = false;
     unawaited(sync.attach());
+    return true;
   }
 
   /// Erst nach dem ersten Abruf wissen wir, ob das Konto schon Kategorien hat.
@@ -278,7 +306,9 @@ class AppServices extends ChangeNotifier {
 
   /// Neue Datenbank übernehmen (nach erfolgreichem Verbindungstest).
   /// Danach kommt die Anmeldung – mit [register] als „Konto erstellen“, sonst als „Anmelden“.
+  /// Vorher geht die Warteschlange noch an die alte Datenbank.
   Future<void> connectCloud(CloudConfig c, {bool register = true}) async {
+    await _flush();
     await sync.detach();
     await sync.sql.close();
     await settings.setCloud(c);
@@ -295,7 +325,11 @@ class AppServices extends ChangeNotifier {
 
   /// Eigene SQL-Datenbank übernehmen (nach erfolgreichem [testSql]). Angemeldet ist man damit
   /// schon – wie beim Kontowechsel werden fremde lokale Daten verworfen, eigene hochgeladen.
-  Future<void> connectSql(SqlConfig c) async {
+  /// Vorher geht die Warteschlange noch an die alte Datenbank; was dann noch fehlt, wird nur
+  /// nach Rückfrage gelöscht. `false` = abgelehnt, es bleibt alles, wie es war.
+  Future<bool> connectSql(SqlConfig c) async {
+    await _flush();
+    if (!await _mayDiscardFor(c.owner)) return false;
     await sync.detach();
     await sync.sql.close();
     await _authSub?.cancel();
@@ -304,8 +338,9 @@ class AppServices extends ChangeNotifier {
     await settings.setSql(c);
     setupOpen = false;
     registerNext = false;
-    await _onSignedIn(c.owner);
+    await _onSignedIn(c.owner, asked: true);
     notifyListeners();
+    return true;
   }
 
   void openSetup() {
@@ -321,9 +356,7 @@ class AppServices extends ChangeNotifier {
   Future<void> signOut() async {
     snack.clear();
     registerNext = false; // nach dem Abmelden kommt „Anmelden“, nicht „Konto erstellen“
-    await sync.idle();
-    await sync.sync();
-    await sync.idle();
+    await _flush();
     await sync.detach();
     if (settings.syncMode == SyncMode.sql) {
       // Kein Konto in der App: Abmelden heißt, das Passwort vergessen. Die Daten bleiben am

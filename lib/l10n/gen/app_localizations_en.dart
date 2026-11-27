@@ -1765,4 +1765,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String errSqlServer(String code) {
     return 'The database reported an error (code $code).';
   }
+
+  @override
+  String get discardTitle => 'Delete changes not yet uploaded?';
+
+  @override
+  String discardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count changes have not been uploaded yet. They belong to another account or database and will be deleted from this device when you switch.',
+      one: '1 change has not been uploaded yet. It belongs to another account or database and will be deleted from this device when you switch.',
+    );
+    return '$_temp0 To upload them, first connect again with the previous account or database.';
+  }
+
+  @override
+  String get discardConfirm => 'Delete and switch';
 }

@@ -1773,4 +1773,22 @@ class AppLocalizationsEs extends AppLocalizations {
   String errSqlServer(String code) {
     return 'La base de datos ha informado de un error (código $code).';
   }
+
+  @override
+  String get discardTitle => '¿Borrar los cambios sin subir?';
+
+  @override
+  String discardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count cambios aún no se han subido. Pertenecen a otra cuenta u otra base de datos y se borrarán de este dispositivo al cambiar.',
+      one: '1 cambio aún no se ha subido. Pertenece a otra cuenta u otra base de datos y se borrará de este dispositivo al cambiar.',
+    );
+    return '$_temp0 Para subirlos, conéctate primero de nuevo con la cuenta o base de datos anterior.';
+  }
+
+  @override
+  String get discardConfirm => 'Borrar y cambiar';
 }

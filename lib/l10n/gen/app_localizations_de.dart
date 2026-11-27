@@ -1777,4 +1777,22 @@ class AppLocalizationsDe extends AppLocalizations {
   String errSqlServer(String code) {
     return 'Die Datenbank hat einen Fehler gemeldet (Code $code).';
   }
+
+  @override
+  String get discardTitle => 'Nicht hochgeladene Änderungen löschen?';
+
+  @override
+  String discardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count Änderungen sind noch nicht hochgeladen. Sie gehören zu einem anderen Konto oder einer anderen Datenbank und werden beim Wechsel von diesem Gerät gelöscht.',
+      one: '1 Änderung ist noch nicht hochgeladen. Sie gehört zu einem anderen Konto oder einer anderen Datenbank und wird beim Wechsel von diesem Gerät gelöscht.',
+    );
+    return '$_temp0 Zum Hochladen zuerst wieder mit dem bisherigen Konto bzw. der bisherigen Datenbank verbinden.';
+  }
+
+  @override
+  String get discardConfirm => 'Löschen und wechseln';
 }

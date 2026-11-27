@@ -1779,4 +1779,22 @@ class AppLocalizationsFr extends AppLocalizations {
   String errSqlServer(String code) {
     return 'La base de données a signalé une erreur (code $code).';
   }
+
+  @override
+  String get discardTitle => 'Supprimer les modifications non envoyées ?';
+
+  @override
+  String discardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count modifications n’ont pas encore été envoyées. Elles appartiennent à un autre compte ou à une autre base de données et seront supprimées de cet appareil lors du changement.',
+      one: '1 modification n’a pas encore été envoyée. Elle appartient à un autre compte ou à une autre base de données et sera supprimée de cet appareil lors du changement.',
+    );
+    return '$_temp0 Pour les envoyer, reconnecte-toi d’abord avec l’ancien compte ou l’ancienne base de données.';
+  }
+
+  @override
+  String get discardConfirm => 'Supprimer et changer';
 }

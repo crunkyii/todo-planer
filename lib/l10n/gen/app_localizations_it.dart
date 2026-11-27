@@ -1775,4 +1775,22 @@ class AppLocalizationsIt extends AppLocalizations {
   String errSqlServer(String code) {
     return 'Il database ha segnalato un errore (codice $code).';
   }
+
+  @override
+  String get discardTitle => 'Eliminare le modifiche non caricate?';
+
+  @override
+  String discardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count modifiche non sono ancora state caricate. Appartengono a un altro account o a un altro database e verranno eliminate da questo dispositivo al cambio.',
+      one: '1 modifica non è ancora stata caricata. Appartiene a un altro account o a un altro database e verrà eliminata da questo dispositivo al cambio.',
+    );
+    return '$_temp0 Per caricarle, collegati prima di nuovo con l’account o il database precedente.';
+  }
+
+  @override
+  String get discardConfirm => 'Elimina e cambia';
 }

@@ -3190,6 +3190,24 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Die Datenbank hat einen Fehler gemeldet (Code {code}).'**
   String errSqlServer(String code);
+
+  /// No description provided for @discardTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht hochgeladene Änderungen löschen?'**
+  String get discardTitle;
+
+  /// No description provided for @discardBody.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Änderung ist noch nicht hochgeladen. Sie gehört zu einem anderen Konto oder einer anderen Datenbank und wird beim Wechsel von diesem Gerät gelöscht.} other{{count} Änderungen sind noch nicht hochgeladen. Sie gehören zu einem anderen Konto oder einer anderen Datenbank und werden beim Wechsel von diesem Gerät gelöscht.}} Zum Hochladen zuerst wieder mit dem bisherigen Konto bzw. der bisherigen Datenbank verbinden.'**
+  String discardBody(int count);
+
+  /// No description provided for @discardConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Löschen und wechseln'**
+  String get discardConfirm;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

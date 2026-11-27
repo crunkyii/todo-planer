@@ -70,6 +70,12 @@ class FakeSupabase {
   }
 
   Future<void> _handle(HttpRequest req) async {
+    // Realtime (Websocket) gibt es hier nicht – nach dem Anmelden (`attach`) versucht es die App.
+    if (req.uri.pathSegments.contains('realtime')) {
+      req.response.statusCode = 404;
+      await req.response.close();
+      return;
+    }
     final table = req.uri.pathSegments.last;
     calls['${req.method} $table'] = (calls['${req.method} $table'] ?? 0) + 1;
     final body = await utf8.decoder.bind(req).join();

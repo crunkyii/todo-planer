@@ -552,5 +552,8 @@
   "errSqlRights": "El usuario de la base de datos no tiene permiso. Necesita derechos para crear, leer y escribir las tablas.",
   "errSqlTls": "No se pudo establecer la conexión cifrada (TLS): el certificado no es válido o el servidor no admite TLS.",
   "errSqlConnect": "No se pudo conectar con la base de datos. ¿Son correctos el servidor y el puerto, y se puede acceder al servidor?",
-  "errSqlServer": "La base de datos ha informado de un error (código {code})."
+  "errSqlServer": "La base de datos ha informado de un error (código {code}).",
+  "discardTitle": "¿Borrar los cambios sin subir?",
+  "discardBody": "{count, plural, =1{1 cambio aún no se ha subido. Pertenece a otra cuenta u otra base de datos y se borrará de este dispositivo al cambiar.} other{{count} cambios aún no se han subido. Pertenecen a otra cuenta u otra base de datos y se borrarán de este dispositivo al cambiar.}} Para subirlos, conéctate primero de nuevo con la cuenta o base de datos anterior.",
+  "discardConfirm": "Borrar y cambiar"
 }

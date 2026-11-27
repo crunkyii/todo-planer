@@ -242,7 +242,11 @@ class _SetupScreenState extends State<SetupScreen> {
     setState(() => _connecting = true);
     try {
       await app.testSql(c);
-      await app.connectSql(c);
+      if (!await app.connectSql(c)) {
+        // Nicht hochgeladene Änderungen behalten: Es bleibt bei der bisherigen Datenbank.
+        if (mounted) setState(() => _connecting = false);
+        return;
+      }
     } on Object catch (e) {
       _sqlFailed(e);
       return;
