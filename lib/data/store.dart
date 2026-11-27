@@ -1068,13 +1068,22 @@ class Store extends ChangeNotifier {
   /// Tipp im Widget, der erst später ankommt). Ist der Tag seit [at] schon geändert worden (etwa
   /// über den Abgleich von einem anderen Gerät), bleibt dieser neuere Stand. `true`, wenn sich
   /// etwas geändert hat.
-  bool setHabitDay(String habitId, String day, bool done, {DateTime? at}) {
-    final l = _logs[HabitLog.keyOf(habitId, day)];
-    if (l != null && at != null && !l.updatedAt.isBefore(at)) return false;
-    if (habitDone(habitId, day) == done) return false;
-    _setLog(habitId, day, done, at: at);
-    _changed();
-    return true;
+  bool setHabitDay(String habitId, String day, bool done, {DateTime? at}) =>
+      setHabitDays([(habitId: habitId, day: day, done: done, at: at)]) == 1;
+
+  /// Wie [setHabitDay] für mehrere Tage auf einmal – mit nur einer Meldung und einem Abgleich.
+  /// Gibt zurück, wie viele Tage sich geändert haben.
+  int setHabitDays(Iterable<({String habitId, String day, bool done, DateTime? at})> days) {
+    var changed = 0;
+    for (final (:habitId, :day, :done, :at) in days) {
+      final l = _logs[HabitLog.keyOf(habitId, day)];
+      if (l != null && at != null && !l.updatedAt.isBefore(at)) continue;
+      if (habitDone(habitId, day) == done) continue;
+      _setLog(habitId, day, done, at: at);
+      changed++;
+    }
+    if (changed > 0) _changed();
+    return changed;
   }
 
   /// Alle Gewohnheiten für heute abhaken – oder alle wieder öffnen, wenn schon alle erledigt sind.

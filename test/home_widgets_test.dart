@@ -137,11 +137,16 @@ void main() {
     expect((snap['habits'] as List).map((h) => (h as Map)['id']), [wasser.id, lesen.id, sport.id]);
 
     // Merkzettel von Android: Sport abgehakt, Wasser wieder geöffnet, Lesen unverändert (ist schon offen)
+    var notified = 0;
+    void count() => notified++;
+    app.store.addListener(count);
     final changed = applyWidgetHabitToggles(
       app.store,
       jsonEncode({'${sport.id}|$day': true, '${wasser.id}|$day': false, '${lesen.id}|$day': false}),
     );
     expect(changed, 2);
+    expect(notified, 1, reason: 'eine Meldung für alle Tage (SVC22-2)');
+    app.store.removeListener(count);
     expect(app.store.habitDone(sport.id, day), isTrue);
     expect(app.store.habitDone(wasser.id, day), isFalse);
     expect(app.store.habitDone(lesen.id, day), isFalse);

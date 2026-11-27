@@ -125,7 +125,7 @@ int applyWidgetHabitToggles(Store store, String? json) {
   }
   if (data is! Map<String, dynamic>) return 0;
   final known = {for (final h in store.habits) h.id};
-  var changed = 0;
+  final days = <({String habitId, String day, bool done, DateTime? at})>[];
   data.forEach((key, value) {
     final cut = key.lastIndexOf('|');
     final (done, at) = switch (value) {
@@ -137,9 +137,10 @@ int applyWidgetHabitToggles(Store store, String? json) {
     final id = key.substring(0, cut);
     final day = key.substring(cut + 1);
     if (!known.contains(id) || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day)) return;
-    if (store.setHabitDay(id, day, done, at: at)) changed++;
+    days.add((habitId: id, day: day, done: done, at: at));
   });
-  return changed;
+  // Alle auf einmal: eine Neuzeichnung und ein Abgleich statt einer je Tag.
+  return store.setHabitDays(days);
 }
 
 /// Alles, was die Widgets brauchen – ohne Datum von „heute“: Das rechnet das Widget selbst,
