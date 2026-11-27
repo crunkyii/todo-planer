@@ -30,8 +30,10 @@ dependencies:
   # Export (PDF erzeugen, „Speichern unter“)
   pdf: 3.13.1
   file_picker: 13.4.0
-  # Link zum Supabase-Dashboard in der Einrichtung
+  # Links öffnen (Supabase-Dashboard in der Einrichtung, Marktplatz)
   url_launcher: ^6.3.3
+  # Auto-Update: Download, Signaturprüfung (Ed25519, SHA-256), eigene Versionsnummer;
+  # cryptography auch für die abgeleiteten IDs in lib/data/models.dart
   http: 1.6.0
   cryptography: 2.9.0
   package_info_plus: 10.2.2
