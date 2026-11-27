@@ -60,7 +60,7 @@ Für Updates muss jede APK mit **demselben eigenen Schlüssel** signiert sein. E
 keytool -genkey -v -keystore ~/todo-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias todo
 ```
 
-Dann die Datei `android/key.properties` anlegen (steht in `.gitignore` und wird nicht committet):
+Dann [`android/key.properties.example`](../android/key.properties.example) nach `android/key.properties` kopieren und ausfüllen (steht in `.gitignore` und wird nicht committet):
 
 ```properties
 storePassword=<dein Passwort>

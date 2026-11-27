@@ -15,7 +15,7 @@ if (hasReleaseKey) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 } else if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
     throw GradleException(
-        "android/key.properties fehlt – Release-APK kann nicht signiert werden. Siehe README.",
+        "android/key.properties fehlt – Release-APK kann nicht signiert werden. Siehe docs/bauen.md.",
     )
 }
 
