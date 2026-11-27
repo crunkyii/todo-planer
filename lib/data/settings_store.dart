@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../util/dates.dart' as dates;
 import '../util/task_logic.dart' show Section;
+import 'field_merge.dart' show nextStamp;
 import 'models.dart';
 import 'sql/sql_config.dart';
 
@@ -80,6 +81,10 @@ class SettingsStore extends ChangeNotifier {
   /// Zeitpunkt der letzten Änderung (für den Sync der Einstellungen).
   DateTime updatedAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
   bool dirty = false;
+
+  /// Die Einstellungen sind ohne Sprache hochgeladen (älteres `schema.sql` kannte sie nicht).
+  /// Bleibt über einen Neustart: Der volle Stand braucht dann einen neuen Zeitstempel.
+  bool langUnsent = false;
 
   SyncMode syncMode = SyncMode.none;
   CloudConfig? cloud;
@@ -275,6 +280,7 @@ class SettingsStore extends ChangeNotifier {
     };
     if (_time(s['updated_at']) case final u?) updatedAt = u;
     if (s['dirty'] is bool) dirty = s['dirty'] as bool;
+    if (s['lang_unsent'] is bool) langUnsent = s['lang_unsent'] as bool;
   }
 
   static DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v)?.toUtc() : null;
@@ -293,7 +299,8 @@ class SettingsStore extends ChangeNotifier {
     'updated_at': updatedAt.toIso8601String(),
   };
 
-  Future<void> _saveSettings() => _prefs.setString(_kSettings, jsonEncode({...toRow(), 'dirty': dirty}));
+  Future<void> _saveSettings() =>
+      _prefs.setString(_kSettings, jsonEncode({...toRow(), 'dirty': dirty, 'lang_unsent': langUnsent}));
 
   Future<void> _saveSync() => _prefs.setString(
     _kSync,
@@ -313,10 +320,24 @@ class SettingsStore extends ChangeNotifier {
     change(this);
     raster = _clampRaster(raster);
     if (dayEnd - dayStart < minDayHours) dayEnd = (dayStart + minDayHours).clamp(dayEndMin, dayEndMax);
-    updatedAt = nowUtc();
+    updatedAt = nextStamp(nowUtc(), updatedAt);
     dirty = true;
     _saveSettings();
     notifyListeners();
+  }
+
+  /// Vor dem vollen Upload nach einem ohne Sprache ([langUnsent]): neuer Zeitstempel, sonst
+  /// übernähmen andere Geräte den vollen Stand nicht (gleiches `updated_at`).
+  void restampForResend() {
+    updatedAt = nextStamp(nowUtc(), updatedAt);
+    _saveSettings();
+  }
+
+  /// Die Einstellungen sind ohne Sprache oben (siehe [langUnsent]).
+  void markLangUnsent() {
+    if (langUnsent) return;
+    langUnsent = true;
+    _saveSettings();
   }
 
   /// Übernimmt Einstellungen von Supabase, wenn sie neuer sind.
@@ -333,6 +354,7 @@ class SettingsStore extends ChangeNotifier {
   void markSettingsClean(DateTime pushedAt) {
     if (updatedAt == pushedAt) {
       dirty = false;
+      langUnsent = false;
       _saveSettings();
     }
   }

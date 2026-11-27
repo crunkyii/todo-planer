@@ -395,6 +395,9 @@ class SyncService extends ChangeNotifier {
     rejected = bad;
     rejectedCode = code;
     if (settings.dirty && settings.updatedAt != _sentWithoutLang) {
+      // Ging die Sprache zuletzt nicht mit, bekommt der volle Stand einen neuen Zeitstempel –
+      // mit dem alten hielten andere Geräte ihn für schon bekannt.
+      if (settings.langUnsent) settings.restampForResend();
       final at = settings.updatedAt;
       Future<void> send(Map<String, Object?> row) => _limit(db.upsertSettings(row));
       try {
@@ -408,6 +411,7 @@ class SyncService extends ChangeNotifier {
         _schemaHint();
         await send(settings.toRow()..remove('lang'));
         _sentWithoutLang = at;
+        settings.markLangUnsent();
       }
     }
   }

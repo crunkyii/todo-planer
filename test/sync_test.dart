@@ -367,6 +367,33 @@ void main() {
     expect(a.settings.dirty, isFalse);
   });
 
+  test('Sprache nachgereicht nach einem Neustart: der volle Stand ist neuer, andere Geräte übernehmen ihn', () async {
+    server.reject = (table, row) => table == 'settings' && !const {null, 'de', 'en'}.contains(row['lang']);
+    final a = await device();
+    a.settings.update((s) => s.lang = 'it');
+    await a.sync.sync();
+    final withoutLang = server.rows('settings').single['updated_at'];
+    expect(a.settings.langUnsent, isTrue);
+
+    final b = await device();
+    await b.sync.sync();
+    expect(b.settings.updatedAt, DateTime.parse(withoutLang as String));
+
+    // schema.sql ist neu ausgeführt; die App startet neu (neuer SyncService, gleiche Einstellungen).
+    server.reject = null;
+    final restarted = SyncService(store: a.store, settings: a.settings, cloud: FakeCloud(server.url));
+    addTearDown(restarted.dispose);
+    await restarted.sync();
+    final full = server.rows('settings').single;
+    expect(full['lang'], 'it');
+    expect(DateTime.parse(full['updated_at'] as String).isAfter(DateTime.parse(withoutLang)), isTrue);
+    expect(a.settings.langUnsent, isFalse);
+    expect(a.settings.dirty, isFalse);
+
+    await b.sync.sync();
+    expect(b.settings.lang, 'it');
+  });
+
   test('Realtime: das eigene Echo stößt keinen neuen Abgleich an', () async {
     final a = await device();
     a.settings.update((s) => s.theme = 'ozean');

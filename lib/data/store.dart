@@ -332,8 +332,10 @@ class Store extends ChangeNotifier {
   /// Speichert ein Modell: im Speicher, in der lokalen Datenbank und – über `dirty` – in der
   /// Warteschlange für den Upload. Setzt `updatedAt` und stempelt die Felder, die sich
   /// geändert haben: Beim Abgleich gewinnt je Feld der neuere Wert (siehe `field_merge.dart`).
-  void _put(Object model) {
-    final now = nowUtc();
+  void _put(Object model, {DateTime? at}) {
+    final now = at ?? nowUtc();
+    // Tabellen ohne Feld-Gruppen (Gewohnheits-Haken): der bisherige Stand der Zeile.
+    final before = model is HabitLog ? model.updatedAt : null;
     final (TableSpec t, Map<String, Object?> Function() toJson, void Function(DateTime) setAt) = switch (model) {
       TaskCategory c => (categoriesTable, c.toJson, (at) => c.updatedAt = at),
       Task x => (tasksTable, x.toJson, (at) => x.updatedAt = at),
@@ -366,7 +368,7 @@ class Store extends ChangeNotifier {
       case BoardColumn c:
         _columns[c.id] = c;
     }
-    setAt(now);
+    setAt(before == null ? now : nextStamp(now, before));
     final json = toJson();
     if (t.groups.isNotEmpty) {
       final key = _savedKey(t, json['id']);
@@ -396,13 +398,19 @@ class Store extends ChangeNotifier {
         _ => (m as WeekBlock).id,
       };
       final key = _savedKey(t, id);
-      // Mit dem Standardwert als vorigem Stand bekommt genau diese Spalte einen neuen Zeitstempel.
-      if (_saved[key] case final before?) _saved[key] = {...before, column: standard};
-      _put(m);
+      // Mit dem Standardwert als vorigem Stand bekommt genau diese Spalte einen neuen Zeitstempel –
+      // knapp nach dem bisherigen Stand der Zeile, nicht „jetzt“: Hat ein anderes Gerät die
+      // Spalte inzwischen geändert, gewinnt dessen (neuerer) Wert.
+      final before = _saved[key];
+      if (before != null) _saved[key] = {...before, column: standard};
+      _put(m, at: before == null ? null : _longAgo);
     }
     if (list.isNotEmpty) _changed();
     return list.isNotEmpty;
   }
+
+  /// Früher als jeder Stand: [_put] stempelt damit knapp nach dem bisherigen Stand der Zeile.
+  static final _longAgo = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
   /// Merkt sich einen lokalen Schreibvorgang, damit [flush] auf ihn wartet. Scheitert er
   /// (Datenbank gesperrt, Speicher voll), siehe [_writeFailed].

@@ -259,9 +259,11 @@ begin
     else
       -- Je Gruppe gewinnt der neuere Wert
       for grp, cols in select key, value from jsonb_each(grps) loop
-        new_at := coalesce((new_times ->> grp)::timestamptz, new.updated_at);
+        -- Fehlt die Gruppe in den mitgeschickten Zeitstempeln, kennt der Absender sie nicht
+        -- (ältere App-Version): Sie gilt als nicht geändert und behält ihren Wert.
+        new_at := (new_times ->> grp)::timestamptz;
         old_at := coalesce((old_times ->> grp)::timestamptz, old.updated_at);
-        if new_at > old_at then
+        if new_at is not null and new_at > old_at then
           won   := true;
           times := times || jsonb_build_object(grp, new_at);
         else

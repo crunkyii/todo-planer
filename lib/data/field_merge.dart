@@ -14,6 +14,13 @@ import 'local_db.dart';
 /// Name der Spalte mit den Zeitstempeln je Feld-Gruppe.
 const fieldTimesColumn = 'field_times';
 
+/// Zeitstempel einer lokalen Änderung: [now] – oder knapp nach dem bisherigen Stand [before],
+/// wenn die Uhr des Geräts nachgeht (oder ein anderes Gerät mit vorgehender Uhr zuletzt
+/// geändert hat). Sonst verwürfe der Server die Änderung als älter, und sie verlöre gegen den
+/// Wert, den sie gerade ersetzt. Gilt auch für Tabellen ohne Feld-Gruppen und die Einstellungen.
+DateTime nextStamp(DateTime now, DateTime before) =>
+    now.isAfter(before) ? now : before.toUtc().add(const Duration(microseconds: 1));
+
 DateTime _time(Object? v) => DateTime.parse(v as String).toUtc();
 
 /// Die Zeitstempel je Gruppe einer Zeile – oder `null`, wenn sie keine brauchbaren hat. Dann
@@ -67,7 +74,14 @@ Map<String, String> encodeFieldTimes(Map<String, DateTime> times) => {
   final times = <String, DateTime>{};
   var won = false, ahead = false;
   for (final MapEntry(key: group, value: columns) in t.groups.entries) {
-    final l = localTimes[group] ?? localAt, r = remoteTimes[group] ?? remoteAt;
+    final l = localTimes[group] ?? localAt, r = remoteTimes[group];
+    if (r == null) {
+      // Der Server kennt für die Gruppe keinen Zeitstempel (Zeile einer älteren App-Version):
+      // nicht geändert. Weicht der Wert hier ab, geht er (wieder) hoch.
+      times[group] = l;
+      if (columns.any((c) => local[c] != remote[c])) ahead = true;
+      continue;
+    }
     // Bei exakt gleichem Zeitstempel und verschiedenem Wert gilt der Stand am Server (der
     // zuerst dort war) – sonst behielte jedes Gerät für immer seinen eigenen Wert.
     final tie = l.isAtSameMomentAs(r) && columns.any((c) => local[c] != remote[c]);
@@ -101,7 +115,7 @@ DateTime stampLocalChange(TableSpec t, Map<String, Object?> row, Map<String, Obj
     return now;
   }
   final before = _time(previous['updated_at']);
-  final stamp = now.isAfter(before) ? now : before.add(const Duration(microseconds: 1));
+  final stamp = nextStamp(now, before);
   final old = validFieldTimes(previous);
   final times = <String, DateTime>{};
   var changed = false;

@@ -29,8 +29,9 @@ Map<String, Object?>? guardMerge(TableSpec t, Map<String, Object?> old, Map<Stri
   final times = <String, DateTime>{};
   var won = false;
   for (final MapEntry(key: group, value: columns) in groups.entries) {
-    final n = newTimes[group] ?? newAt, o = oldTimes[group] ?? oldAt;
-    if (n.isAfter(o)) {
+    // Fehlt die Gruppe beim Absender (ältere App-Version kennt sie nicht): nicht geändert.
+    final n = newTimes[group], o = oldTimes[group] ?? oldAt;
+    if (n != null && n.isAfter(o)) {
       won = true;
       times[group] = n;
     } else {
