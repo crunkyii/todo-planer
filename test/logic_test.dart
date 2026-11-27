@@ -403,6 +403,17 @@ void main() {
         expect(msg, contains('Grund vom Server'), reason: code);
       }
     });
+
+    // Gescheiterte Abgleiche (SyncService.lastError) zeigen die Optionen über diese Funktion –
+    // Fehler der Supabase-Datenbank kommen dort als PostgrestException an.
+    test('Datenbank-Fehler aus dem Abgleich', () {
+      String msg(String code, [String message = 'x']) =>
+          friendlyErrorMessage(de, PostgrestException(message: message, code: code));
+      expect(msg('42501'), de.errNoPermission);
+      expect(msg('PGRST205'), de.errTableMissing);
+      expect(msg('42P01'), de.errTableMissing);
+      expect(msg('23514', 'kaputt'), de.errDbGeneric('kaputt'));
+    });
   });
 
   test('Selected: meldet sich nur, wenn sich der gewählte Wert ändert', () {
