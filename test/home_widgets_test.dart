@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/services/home_widgets.dart';
 import 'package:todo_liste/util/dates.dart';
 import 'package:todo_liste/util/fmt.dart';
@@ -115,6 +116,26 @@ void main() {
     }
     expect(applyWidgetHabitToggles(app.store, jsonEncode({'${lesen.id}|morgen': true, '${lesen.id}|$day': 'ja'})), 0);
     expect(app.store.habitDone(lesen.id, day), isFalse);
+    await finishApp(tester, app);
+  });
+
+  testWidgets('„In Aufgaben zeigen“ und Wochenbeginn stehen für das Widget in der Zusammenfassung', (tester) async {
+    final l = l10n('de');
+    final app = await makeServices();
+    seedDemo(app.store, l);
+    final [first, second, ...] = app.store.categories;
+    app.store.updateCategory(first, name: first.name, color: first.color, offset: first.offset, listFrom: ListFrom.never);
+    app.store.updateCategory(second, name: second.name, color: second.color, offset: second.offset, listFrom: ListFrom.week);
+    weekFirstDay = 6;
+    addTearDown(() => weekFirstDay = 0);
+    final snap = jsonDecode(jsonEncode(buildWidgetSnapshot(app.store, l, themeId: 'himmel'))) as Map<String, dynamic>;
+    final cats = {for (final c in (snap['cats'] as List).cast<Map<String, dynamic>>()) c['id']: c['l']};
+    expect(cats[first.id], 'never');
+    expect(cats[second.id], 'week');
+    expect(cats.values.where((v) => v == 'always'), hasLength(app.store.categories.length - 2));
+    expect(ListFrom.values.map((f) => f.name), ['always', 'week', 'tomorrow', 'today', 'never'],
+        reason: 'diese Namen liest WidgetData.shownInList (Kotlin)');
+    expect(snap['wf'], 6);
     await finishApp(tester, app);
   });
 

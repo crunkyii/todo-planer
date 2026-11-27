@@ -141,7 +141,10 @@ int applyWidgetHabitToggles(Store store, String? json) {
 /// - `tasks`: offene Aufgaben, nach Fälligkeit sortiert (`t` Titel, `d` Abgabetag, `s` Tag, ab dem sie in der
 ///   Liste steht (Abgabe minus Vorlauf der Kategorie), `m` Minuten oder null, `c` Farbe,
 ///   `k` Kategorie)
-/// - `cats`: Kategorien (`id`, `n` Name, `c` Farbe) – jedes Widget kann auf einzelne davon eingestellt werden
+/// - `cats`: Kategorien (`id`, `n` Name, `c` Farbe, `l` „In Aufgaben zeigen“ als [ListFrom]-Name) –
+///   jedes Widget kann auf einzelne davon eingestellt werden; ohne Auswahl filtert es wie
+///   [shownInList] (`WidgetData.tasks` in Kotlin)
+/// - `wf`: erster Tag der Woche (0 = Montag) für den Abschnitt „Diese Woche“
 /// - `habits`: Gewohnheiten (`id`, `n` Name, `c` Farbe, `days` erledigte Tage der letzten 14 Tage)
 /// - `labels`: Texte in der Sprache der App (`until`/`untilDate` mit `{}` als Platz für Tag/Uhrzeit);
 ///   `wd` Wochentage Mo–So; `mon` Monate kurz (Jän.–Dez.); `lang` für das Datumsformat
@@ -176,8 +179,9 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
     'wd': [for (var i = 0; i < 7; i++) f.wd(i)],
     'mon': [for (var m = 1; m <= 12; m++) f.monShort(DateTime(2024, m))],
     'cats': [
-      for (final c in store.categories) {'id': c.id, 'n': c.name, 'c': c.color},
+      for (final c in store.categories) {'id': c.id, 'n': c.name, 'c': c.color, 'l': c.listFrom.name},
     ],
+    'wf': weekFirstDay,
     'tasks': [
       for (final t in open.take(HomeWidgets.maxTasks))
         {

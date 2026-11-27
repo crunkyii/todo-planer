@@ -33,7 +33,7 @@ Tägliche Gewohnheiten zum Abhaken, mit Serien-Flamme für aufeinanderfolgende T
 
 ## Startbildschirm-Widgets (Android)
 
-Vier Widgets: „Heute“, „Demnächst“, Zähler und Gewohnheiten zum Abhaken. Form, Farbe und Durchsichtigkeit sind einstellbar. In den Einstellungen eines Listen-Widgets (Widget gedrückt halten → „Einstellungen“) lässt sich unter **Inhalt** jederzeit umstellen, ob es *Heute*, *Demnächst* oder *Gewohnheiten* zeigt. Bei *Demnächst* legt der **Zeitraum** fest, wie weit es in die Zukunft schaut (*3 Tage*, *1 Woche*, *2 Wochen*, *1 Monat* oder *Alles*); Überfälliges steht immer drin, und die Zahl oben zählt nur, was im Widget steht.
+Vier Widgets: „Heute“, „Demnächst“, Zähler und Gewohnheiten zum Abhaken. Form, Farbe und Durchsichtigkeit sind einstellbar. In den Einstellungen eines Listen-Widgets (Widget gedrückt halten → „Einstellungen“) lässt sich unter **Inhalt** jederzeit umstellen, ob es *Heute*, *Demnächst* oder *Gewohnheiten* zeigt. Bei *Demnächst* legt der **Zeitraum** fest, wie weit es in die Zukunft schaut (*3 Tage*, *1 Woche*, *2 Wochen*, *1 Monat* oder *Alles*); Überfälliges steht immer drin, und die Zahl oben zählt nur, was im Widget steht. Ohne gewählte Kategorie gilt **In Aufgaben zeigen** wie in der Aufgabenliste (z. B. fehlen Kategorien mit *Nie*); ist eine Kategorie gewählt, zeigt das Widget wie der Chip der Kategorie alles daraus.
 
 ## Steuern über Flick (Windows)
 

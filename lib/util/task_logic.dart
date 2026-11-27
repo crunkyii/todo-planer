@@ -156,6 +156,7 @@ bool _hasText(Task t, String q) =>
 
 /// Ob eine Aufgabe in diesem Abschnitt in der Liste steht – laut „In Aufgaben zeigen“ ihrer
 /// Kategorie. Überfällige und erledigte zählen wie „Heute“: Die sieht man, außer bei „Nie“.
+/// Das Android-Widget hat dieselbe Regel: `WidgetData.shownInList` (Kotlin) – beide gleich halten.
 bool shownInList(ListFrom from, Section s) {
   if (from == ListFrom.never) return false;
   final last = switch (from) {

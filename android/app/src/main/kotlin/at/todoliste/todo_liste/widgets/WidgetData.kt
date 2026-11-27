@@ -20,8 +20,12 @@ data class WTask(
     val cat: String,
 )
 
-/** Eine Kategorie (für die Auswahl „nur diese Kategorien“ je Widget). */
-data class WCat(val id: String, val name: String)
+/**
+ * Eine Kategorie (für die Auswahl „nur diese Kategorien“ je Widget). [listFrom] ist ihre
+ * Einstellung „In Aufgaben zeigen“ (`ListFrom` in lib/data/models.dart: always, week, tomorrow,
+ * today, never).
+ */
+data class WCat(val id: String, val name: String, val listFrom: String = "always")
 
 /** Eine Gewohnheit mit den erledigten Tagen der letzten zwei Wochen. */
 data class WHabit(val id: String, val name: String, val color: Int, val days: Set<Int>)
@@ -44,6 +48,8 @@ class WidgetData private constructor(
     private val lang: String,
     private val accentLight: Int?,
     private val accentDark: Int?,
+    /** Erster Tag der Woche wie in der App (0 = Montag) – für „Diese Woche“. */
+    private val weekFirst: Int,
 ) {
     val today: Int = todayIndex()
     private val english = lang == "en"
@@ -56,10 +62,38 @@ class WidgetData private constructor(
     /** Die gewählten Kategorien, die es noch gibt (gelöschte zählen nicht mehr). */
     private fun chosen(cats: Set<String>): List<WCat> = categories.filter { it.id in cats }
 
-    /** Offene Aufgaben dieses Widgets: alle oder nur die gewählten Kategorien. */
+    /**
+     * Offene Aufgaben dieses Widgets: nur die gewählten Kategorien – oder, ohne Auswahl, alle,
+     * die auch in der Aufgabenliste der App stehen („In Aufgaben zeigen“ der Kategorie). Wie in
+     * der App gilt diese Einstellung nicht, wenn eine Kategorie ausdrücklich gewählt ist.
+     */
     fun tasks(cats: Set<String>): List<WTask> {
         val ids = chosen(cats).map { it.id }.toSet()
-        return if (ids.isEmpty()) allTasks else allTasks.filter { it.cat in ids }
+        if (ids.isNotEmpty()) return allTasks.filter { it.cat in ids }
+        val from = categories.associate { it.id to it.listFrom }
+        return allTasks.filter { shownInList(from[it.cat] ?: "always", section(it)) }
+    }
+
+    /** Abschnitt der Aufgabenliste: 0 überfällig, 1 heute, 2 morgen, 3 diese Woche, 4 später (wie `sectionOf`). */
+    private fun section(t: WTask): Int {
+        if (isLate(t)) return 0
+        val d = t.day - today
+        val weekPos = Math.floorMod(Math.floorMod(today + 3, 7) - weekFirst, 7)
+        return when {
+            d <= 0 -> 1
+            d == 1 -> 2
+            d <= 6 - weekPos -> 3
+            else -> 4
+        }
+    }
+
+    /** Wie `shownInList` in lib/util/task_logic.dart (beide gleich halten). */
+    private fun shownInList(from: String, section: Int): Boolean = when (from) {
+        "never" -> false
+        "week" -> section <= 3
+        "tomorrow" -> section <= 2
+        "today" -> section <= 1
+        else -> true
     }
 
     /** Letzter Tag, den „Demnächst“ mit diesem Zeitraum zeigt (null = alles). */
@@ -235,7 +269,7 @@ class WidgetData private constructor(
             o.optJSONArray("cats")?.let { a ->
                 for (i in 0 until a.length()) {
                     val c = a.getJSONObject(i)
-                    cats += WCat(c.optString("id"), c.optString("n"))
+                    cats += WCat(c.optString("id"), c.optString("n"), c.optString("l").ifEmpty { "always" })
                 }
             }
             val habits = ArrayList<WHabit>()
@@ -265,6 +299,7 @@ class WidgetData private constructor(
                 lang = o.optString("lang").ifEmpty { "de" },
                 accentLight = parseColor(o.optString("accent")),
                 accentDark = parseColor(o.optString("accentDark")),
+                weekFirst = o.optInt("wf", 0).coerceIn(0, 6),
             )
         }
 
