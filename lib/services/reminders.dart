@@ -204,7 +204,10 @@ class Reminders {
   /// hört sie auf – sonst legte sie nach dem Löschen hier noch Veraltetes an.
   Future<void> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) {
     final run = ++_run;
-    return _last = _last.then((_) => run == _run ? _reschedule(items, run, enabled: enabled, exact: exact) : null);
+    final next = _last.then((_) => run == _run ? _reschedule(items, run, enabled: enabled, exact: exact) : null);
+    // Die Kette darf an einem Fehler nicht hängen bleiben: sonst liefe keine spätere Planung mehr.
+    _last = next.then<void>((_) {}, onError: (Object e) => debugPrint('Planung fehlgeschlagen: ${e.runtimeType}'));
+    return next;
   }
 
   Future<void> _reschedule(List<Reminder> items, int run, {required bool enabled, required bool exact}) async {
