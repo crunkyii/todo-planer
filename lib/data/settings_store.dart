@@ -72,6 +72,10 @@ class SettingsStore extends ChangeNotifier {
 
   String lang = 'de';
   String theme = 'himmel';
+
+  /// Längste angenommene Theme-ID (die eigenen sind höchstens 8 Zeichen lang).
+  static const themeIdMax = 40;
+
   AppMode mode = AppMode.light;
   int raster = 15;
   int dayStart = 6;
@@ -321,7 +325,9 @@ class SettingsStore extends ChangeNotifier {
 
   void _apply(Map<String, Object?> s) {
     if (_supported(_as<String>(s['lang'])) case final v?) lang = v;
-    theme = _as<String>(s['theme']) ?? theme;
+    // Unbekannte IDs bleiben (eine neuere App-Version kann mehr Themes kennen, [themeOf] fällt
+    // zurück), aber nichts Leeres oder Überlanges, das bei jeder Änderung wieder hochginge.
+    if (_as<String>(s['theme']) case final v? when v.isNotEmpty && v.length <= themeIdMax) theme = v;
     mode = AppMode.values.asNameMap()[s['mode']] ?? mode;
     raster = _clampRaster(_as<num>(s['raster'])?.toInt() ?? raster);
     dayStart = (_as<num>(s['day_start'])?.toInt() ?? dayStart).clamp(dayStartMin, dayStartMax);

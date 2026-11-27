@@ -170,6 +170,19 @@ void main() {
       expect(s.theme, 'himmel');
     });
 
+    test('Leeres oder überlanges Theme vom Server wird nicht übernommen, unbekanntes schon', () async {
+      final s = await settingsWith({});
+      var at = 1;
+      bool merge(String theme) =>
+          s.mergeRemote({'theme': theme, 'updated_at': DateTime.utc(2030, 1, 1, 0, 0, at++).toIso8601String()});
+      expect(merge(''), isTrue);
+      expect(s.theme, 'himmel');
+      expect(merge('x' * (SettingsStore.themeIdMax + 1)), isTrue);
+      expect(s.theme, 'himmel');
+      expect(merge('neu-in-v9'), isTrue);
+      expect(s.theme, 'neu-in-v9');
+    });
+
     test('Unlesbare lokale Zeile: der Start geht weiter, die Zeile bleibt in der Datenbank', () async {
       final ok = store.addTask(title: 'ok', categoryId: cat(), dueDate: today(), dueTime: null, subs: const []);
       await store.flush();
