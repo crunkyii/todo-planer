@@ -20,7 +20,8 @@ param(
   [switch]$SkipChecks
 )
 $ErrorActionPreference = 'Stop'
-Set-Location (Resolve-Path "$PSScriptRoot/../..")
+Push-Location (Resolve-Path "$PSScriptRoot/../..")
+trap { Pop-Location; break }
 
 if (-not $AllowUserPath -and $env:USERPROFILE -and
     (Get-Location).Path.StartsWith($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase)) {
@@ -47,6 +48,20 @@ if (-not $SkipChecks) {
   Invoke-Step 'Tests' { flutter test }
 }
 
+# Die App aktualisiert sich nur, wenn sie mit dem Release-Schlüssel signiert ist – und Android nimmt
+# nur eine APK mit derselben Signatur an. Eine anders signierte APK darf also nie ins Release.
+# Vor den Builds geprüft, damit ein fehlendes Werkzeug nicht erst nach Minuten auffällt.
+$cert = Select-String -Path lib/services/update_manifest.dart -CaseSensitive -Pattern "releaseCertSha256 = '([0-9a-f]{64})'" | Select-Object -First 1
+if (-not $cert) { throw 'Kein releaseCertSha256 in lib/services/update_manifest.dart gefunden.' }
+$expected = $cert.Matches[0].Groups[1].Value
+$sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") |
+  Where-Object { $_ -and (Test-Path "$_\build-tools") } | Select-Object -First 1
+$apksigner = if ($sdk) {
+  Get-ChildItem "$sdk\build-tools\*\apksigner.bat" | Sort-Object { [version]($_.Directory.Name -replace '[^\d.]') } |
+    Select-Object -Last 1
+}
+if (-not $apksigner) { throw 'apksigner nicht gefunden (Android SDK Build-Tools).' }
+
 Invoke-Step 'Windows' { & "$PSScriptRoot/build-windows.ps1" }
 Invoke-Step 'Android-APK bauen' { flutter build apk --release }
 
@@ -55,16 +70,6 @@ $installer = Join-Path $dist "todo-planer-$version-setup.exe"
 $apk = Join-Path $dist "todo-planer-$version.apk"
 Copy-Item 'build/app/outputs/flutter-apk/app-release.apk' $apk -Force
 
-# Die App aktualisiert sich nur, wenn sie mit dem Release-Schlüssel signiert ist – und Android nimmt
-# nur eine APK mit derselben Signatur an. Eine anders signierte APK darf also nie ins Release.
-$expected = (Select-String -Path lib/services/update_manifest.dart -CaseSensitive -Pattern "releaseCertSha256 = '([0-9a-f]{64})'").Matches[0].Groups[1].Value
-$sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") |
-  Where-Object { $_ -and (Test-Path "$_\build-tools") } | Select-Object -First 1
-$apksigner = if ($sdk) {
-  Get-ChildItem "$sdk\build-tools\*\apksigner.bat" | Sort-Object { [version]($_.Directory.Name -replace '[^\d.]') } |
-    Select-Object -Last 1
-}
-if (-not $apksigner) { throw 'apksigner nicht gefunden (Android SDK Build-Tools).' }
 $certs = & $apksigner.FullName verify --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'Die APK hat keine gültige Signatur.' }
 $digests = @($certs | Select-String -CaseSensitive 'certificate SHA-256 digest: ([0-9a-f]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value })
@@ -82,3 +87,4 @@ if ($AllowUserPath -or $SkipChecks) {
 Write-Host "  $installer"
 Write-Host "  $apk"
 Write-Host "  $(Join-Path $dist 'latest.json')"
+Pop-Location

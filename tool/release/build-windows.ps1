@@ -5,7 +5,9 @@
 # Ergebnis: build/dist/todo-planer-<Version>-setup.exe (Installer ohne Admin-Rechte). Braucht Inno Setup 6.
 # Ein ganzes Release (Installer, APK und signierte latest.json) baut tool/release/build-release.ps1.
 $ErrorActionPreference = 'Stop'
-Set-Location (Resolve-Path "$PSScriptRoot/../..")
+# Push/Pop: eine offene Sitzung steht danach (auch nach einem Abbruch) wieder im alten Ordner.
+Push-Location (Resolve-Path "$PSScriptRoot/../..")
+trap { Pop-Location; break }
 
 $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\d+\.\d+\.\d+)' | Select-Object -First 1
 if (-not $line) { throw 'Keine Version in pubspec.yaml gefunden.' }
@@ -35,3 +37,4 @@ Invoke-Step 'Installer bauen' {
 }
 
 Write-Host "Fertig: $(Join-Path $dist.FullName "todo-planer-$version-setup.exe")"
+Pop-Location
