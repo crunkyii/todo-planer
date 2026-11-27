@@ -23,7 +23,9 @@ class HomeWidgets {
   static const prefsKey = 'widget.v1';
   static const _channel = MethodChannel('todo_liste/widgets');
 
-  /// Höchstens so viele offene Aufgaben wandern ins Widget (es zeigt ohnehin nur wenige).
+  /// Höchstens so viele künftige Aufgaben je Kategorie wandern ins Widget (es zeigt ohnehin nur
+  /// wenige). Was heute dran oder überfällig ist, kommt immer ganz mit – sonst stimmten die
+  /// Zahlen „heute“ und „überfällig“ nicht.
   static const maxTasks = 60;
 
   /// Wird aufgerufen, wenn im Widget auf „+“ getippt wurde.
@@ -138,12 +140,14 @@ int applyWidgetHabitToggles(Store store, String? json) {
 /// Alles, was die Widgets brauchen – ohne Datum von „heute“: Das rechnet das Widget selbst,
 /// damit es auch nach Mitternacht stimmt, wenn die App nicht läuft.
 ///
-/// - `tasks`: offene Aufgaben, nach Fälligkeit sortiert (`t` Titel, `d` Abgabetag, `s` Tag, ab dem sie in der
+/// - `tasks`: offene Aufgaben, nach Fälligkeit sortiert: alle, die heute dran oder überfällig sind,
+///   dazu je Kategorie höchstens [HomeWidgets.maxTasks] künftige (`t` Titel, `d` Abgabetag, `s` Tag, ab dem sie in der
 ///   Liste steht (Abgabe minus Vorlauf der Kategorie), `m` Minuten oder null, `c` Farbe,
 ///   `k` Kategorie)
 /// - `cats`: Kategorien (`id`, `n` Name, `c` Farbe, `l` „In Aufgaben zeigen“ als [ListFrom]-Name) –
 ///   jedes Widget kann auf einzelne davon eingestellt werden; ohne Auswahl filtert es wie
-///   [shownInList] (`WidgetData.tasks` in Kotlin)
+///   [shownInList] (`WidgetData.tasks` in Kotlin); `more` (nur wenn gekappt): Listen-Tag der ersten
+///   künftigen Aufgabe, die fehlt – ab da zeigt „Demnächst“ die Zahl mit „+“
 /// - `wf`: erster Tag der Woche (0 = Montag) für den Abschnitt „Diese Woche“
 /// - `habits`: Gewohnheiten (`id`, `n` Name, `c` Farbe, `days` erledigte Tage der letzten 14 Tage)
 /// - `labels`: Texte in der Sprache der App (`until`/`untilDate` mit `{}` als Platz für Tag/Uhrzeit);
@@ -155,6 +159,20 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
   // Gleiche Reihenfolge wie die Aufgabenliste der App.
   final open = openTasksByDo(store.tasks, offset);
   final t0 = today();
+  final sent = <Task>[];
+  final perCat = <String, int>{};
+  final more = <String, String>{};
+  for (final t in open) {
+    final s = doDate(t, offset(t));
+    if (!s.isAfter(t0)) {
+      sent.add(t);
+    } else if ((perCat[t.categoryId] ?? 0) < HomeWidgets.maxTasks) {
+      perCat.update(t.categoryId, (n) => n + 1, ifAbsent: () => 1);
+      sent.add(t);
+    } else {
+      more.putIfAbsent(t.categoryId, () => isoDate(s));
+    }
+  }
   final recent = [for (var i = 0; i < 14; i++) isoDate(addDays(t0, -i))];
   final th = themeOf(themeId);
   return {
@@ -179,11 +197,12 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
     'wd': [for (var i = 0; i < 7; i++) f.wd(i)],
     'mon': [for (var m = 1; m <= 12; m++) f.monShort(DateTime(2024, m))],
     'cats': [
-      for (final c in store.categories) {'id': c.id, 'n': c.name, 'c': c.color, 'l': c.listFrom.name},
+      for (final c in store.categories)
+        {'id': c.id, 'n': c.name, 'c': c.color, 'l': c.listFrom.name, 'more': ?more[c.id]},
     ],
     'wf': weekFirstDay,
     'tasks': [
-      for (final t in open.take(HomeWidgets.maxTasks))
+      for (final t in sent)
         {
           't': t.title,
           'd': isoDate(t.dueDate),

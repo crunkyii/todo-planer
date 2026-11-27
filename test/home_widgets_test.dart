@@ -66,21 +66,38 @@ void main() {
     }
   });
 
-  testWidgets('höchstens ${HomeWidgets.maxTasks} Aufgaben', (tester) async {
+  testWidgets('fällige Aufgaben alle, künftige höchstens ${HomeWidgets.maxTasks} je Kategorie', (tester) async {
+    useFixedClock();
     final l = l10n('de');
     final app = await makeServices();
     seedDemo(app.store, l);
-    for (var i = 0; i < 100; i++) {
-      app.store.addTask(
-        title: 'Viele $i',
-        categoryId: app.store.categories.first.id,
-        dueDate: addDays(today(), i),
-        dueTime: null,
-        subs: const [],
-      );
+    final [first, second, ...] = app.store.categories;
+    for (final c in [first, second]) {
+      app.store.updateCategory(c, name: c.name, color: c.color, offset: 0);
     }
+    for (var i = 0; i < 100; i++) {
+      app.store.addTask(title: 'Viele $i', categoryId: first.id, dueDate: addDays(today(), 1 + i), dueTime: null, subs: const []);
+    }
+    // Mehr als die Grenze heute fällig: Die Zahl „heute“ muss trotzdem stimmen.
+    for (var i = 0; i < 70; i++) {
+      app.store.addTask(title: 'Heute $i', categoryId: second.id, dueDate: today(), dueTime: null, subs: const []);
+    }
+    app.store.addTask(title: 'Später', categoryId: second.id, dueDate: addDays(today(), 50), dueTime: null, subs: const []);
     final snap = buildWidgetSnapshot(app.store, l, themeId: 'himmel');
-    expect(snap['tasks'], hasLength(HomeWidgets.maxTasks));
+    final tasks = (snap['tasks'] as List).cast<Map<String, dynamic>>();
+    final day = isoDate(today());
+    bool future(Map<String, dynamic> t) => (t['s'] as String).compareTo(day) > 0;
+    final due = app.store.tasks.where((t) => !t.done && !doDate(t, app.store.catOf(t.categoryId).offset).isAfter(today()));
+    expect(tasks.where((t) => !future(t)), hasLength(due.length), reason: 'alles Fällige und Überfällige');
+    expect(tasks.where((t) => (t['t'] as String).startsWith('Heute ')), hasLength(70));
+    expect(tasks.where((t) => t['k'] == first.id && future(t)), hasLength(HomeWidgets.maxTasks));
+    expect(tasks.map((t) => t['t']), contains('Später'), reason: 'die Grenze gilt je Kategorie');
+    final cats = {for (final c in (snap['cats'] as List).cast<Map<String, dynamic>>()) c['id']: c};
+    final shownFirst = tasks.where((t) => t['k'] == first.id && future(t)).map((t) => t['s'] as String).toList();
+    expect(cats[first.id]!['more'], isNotNull);
+    expect((cats[first.id]!['more'] as String).compareTo(shownFirst.last), greaterThanOrEqualTo(0),
+        reason: 'ab diesem Tag fehlen Aufgaben');
+    expect(cats[second.id]!.containsKey('more'), isFalse, reason: 'nichts gekappt');
     await finishApp(tester, app);
   });
 

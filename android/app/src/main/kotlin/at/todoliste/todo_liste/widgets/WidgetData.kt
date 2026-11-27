@@ -23,9 +23,10 @@ data class WTask(
 /**
  * Eine Kategorie (für die Auswahl „nur diese Kategorien“ je Widget). [listFrom] ist ihre
  * Einstellung „In Aufgaben zeigen“ (`ListFrom` in lib/data/models.dart: always, week, tomorrow,
- * today, never).
+ * today, never). [more]: Die App hat nicht alle künftigen Aufgaben mitgeschickt; die erste
+ * fehlende steht ab diesem Tag in der Liste (null = alle da).
  */
-data class WCat(val id: String, val name: String, val listFrom: String = "always")
+data class WCat(val id: String, val name: String, val listFrom: String = "always", val more: Int? = null)
 
 /** Eine Gewohnheit mit den erledigten Tagen der letzten zwei Wochen. */
 data class WHabit(val id: String, val name: String, val color: Int, val days: Set<Int>)
@@ -115,6 +116,20 @@ class WidgetData private constructor(
     fun upcoming(cats: Set<String>, range: WidgetRange): List<WTask> {
         val end = rangeEnd(range) ?: return tasks(cats)
         return tasks(cats).filter { it.due <= end }
+    }
+
+    /**
+     * Die Zahl oben in „Demnächst“. Fehlen für eine gezeigte Kategorie Aufgaben, die in den
+     * Zeitraum fallen könnten (die App schickt je Kategorie nur eine begrenzte Zahl künftiger
+     * Aufgaben mit), steht ein „+“ dahinter: „60+“ statt einer zu kleinen Zahl.
+     */
+    fun upcomingCount(cats: Set<String>, range: WidgetRange): String {
+        val n = upcoming(cats, range).size
+        val end = rangeEnd(range)
+        val shown = chosen(cats).ifEmpty { categories.filter { it.listFrom != "never" } }
+        // Fehlende Aufgaben stehen frühestens ab `more` in der Liste und sind frühestens dann fällig.
+        val missing = shown.any { c -> c.more != null && (end == null || c.more <= end) }
+        return if (missing) "$n+" else n.toString()
     }
 
     /** „bis Fr 27. Nov.“ für neben „Demnächst“ (leer bei „Alles“). */
@@ -269,7 +284,12 @@ class WidgetData private constructor(
             o.optJSONArray("cats")?.let { a ->
                 for (i in 0 until a.length()) {
                     val c = a.getJSONObject(i)
-                    cats += WCat(c.optString("id"), c.optString("n"), c.optString("l").ifEmpty { "always" })
+                    cats += WCat(
+                        c.optString("id"),
+                        c.optString("n"),
+                        c.optString("l").ifEmpty { "always" },
+                        parseDay(c.optString("more")),
+                    )
                 }
             }
             val habits = ArrayList<WHabit>()

@@ -138,7 +138,7 @@ object Widgets {
             )
             ListMode.UPCOMING -> Triple(
                 data.label("upcoming", "Demnächst"),
-                data.upcoming(cfg.cats, cfg.range).size.toString(),
+                data.upcomingCount(cfg.cats, cfg.range),
                 data.label("nothingDue", "Nichts fällig."),
             )
             ListMode.HABITS -> Triple(
