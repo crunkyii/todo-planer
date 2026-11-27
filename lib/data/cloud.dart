@@ -40,8 +40,10 @@ String? _jwtRole(String jwt) {
 /// Normalisiert die eingegebene URL (Leerzeichen und `/` am Ende weg).
 String normalizeUrl(String url) => url.trim().replaceAll(RegExp(r'/+$'), '');
 
-/// Echter Verbindungstest: fragt die Tabelle `categories` ab. Ohne Anmeldung liefert
-/// RLS eine leere Liste – ein Fehler heißt: falsche URL/Key oder SQL nicht ausgeführt.
+/// Verbindungstest: fragt die Tabelle `categories` ab. Ohne Anmeldung liefert RLS eine leere
+/// Liste – ein Fehler heißt: falsche URL/Key oder SQL nicht ausgeführt. Geprüft ist damit nur
+/// diese eine Tabelle, nicht die übrigen, die Trigger oder der Stand des Schemas (das meldet
+/// erst der Abgleich, siehe `SchemaOutdated`).
 Future<bool> testConnection(String url, String key) async {
   final client = SupabaseClient(url, key, authOptions: const AuthClientOptions(autoRefreshToken: false));
   try {
