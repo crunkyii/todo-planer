@@ -330,6 +330,13 @@ void main() {
       }
     });
 
+    test('unlesbare eigene Version: fehlgeschlagen statt still aktuell', () async {
+      // Befund SVC41-1
+      final t = _make(manifest: await _manifestBody(), current: 'kaputt');
+      await t.updater.check();
+      expect(t.updater.state, UpdateState.failed);
+    });
+
     test('offline, 404 oder kaputte Datei: fehlgeschlagen, kein Absturz', () async {
       for (final t in [_make(), _make(manifest: 'kein json'), _make(manifest: await _manifestBody(), status: 500)]) {
         await t.updater.check();

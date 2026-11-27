@@ -95,6 +95,8 @@ class Updater extends ChangeNotifier {
       final body = BytesBuilder(copy: false);
       await _get(_manifestUrl, maxManifestBytes).forEach(body.add);
       final m = UpdateManifest.parse(utf8.decode(body.takeBytes()));
+      // Sonst hieße „eigene Version unlesbar“ still „aktuell“.
+      if (parseVersion(currentVersion) == null) throw const FormatException('Eigene Version unlesbar');
       // Ein Release ohne Datei für dieses Gerät ist hier kein Update.
       if (isNewer(m.version, currentVersion) && _platform.fileOf(m) != null) {
         found = m;
