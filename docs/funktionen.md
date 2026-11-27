@@ -63,6 +63,10 @@ Die Vorlage mit Erklärungen liegt auch unter [`tool/flick/todo-planer.toml`](..
 - **Heutige Aufgaben:** Flick kann keine Daten von einem Programm abfragen. Ein Flick-Shortcut mit `pick` zeigt aber die Unterordner eines Ordners als Liste. Darum legt die App bei jeder Änderung (und um Mitternacht) in `%LOCALAPPDATA%\ToDo Planer\Flick\Heute` für jede Zeile einen leeren Ordner an – z. B. `14∶00 Max Mustermann anrufen`. Vorne steht unsichtbar eine Nummer, die die Reihenfolge hält (Flick sortiert nach Namen), Zeichen, die in Ordnernamen verboten sind, werden durch ähnlich aussehende ersetzt. Flick liest nur diese Ordner, nie die Datenbank oder Supabase. Schaltet man die Option aus, löscht die App die Ordner wieder (nur leere – eigene Dateien darin bleiben).
 - **Grenzen:** Die Liste ist so aktuell wie die App: Ist die App geschlossen, steht dort der letzte Stand (die Kopfzeile zeigt das Datum). Flick liest den Ordner beim Öffnen der Liste neu ein und sonst alle 5 Minuten – direkt nach einer Änderung kann einmal noch der alte Stand kommen. Höchstens 49 Aufgaben passen in die Liste.
 
+## Eigene SQL-Datenbank
+
+Statt Supabase geht auch eine eigene Datenbank – PostgreSQL, MySQL/MariaDB oder SQL Server. In der Einrichtung **Eigene Datenbank** wählen, Server, Port, Datenbank, Benutzer und Passwort eingeben; **Verbindung testen** legt die Tabellen an. Angemeldet wird mit dem Datenbank-Benutzer, TLS ist standardmäßig an. Ohne Realtime sieht die App alle 30 Sekunden und nach jeder Änderung nach; das Passwort liegt unverschlüsselt am Gerät. Einrichtung, Rechte und Grenzen in [eigene-datenbank.md](eigene-datenbank.md).
+
 ## Export
 
 Alle Daten als PDF, Text oder CSV (für Excel).

@@ -16,6 +16,9 @@ flutter test
 | `test/recurrence_test.dart` | Wiederholungen: nächster Termin (Monatsende, Schaltjahr), Abhaken, Umstieg von Version 10, Auswahl und Stichwort-Vorschlag im Formular |
 | `test/remind_test.dart` | Benachrichtigungen: Planung mit Vorlauf, Blöcke, Speichern, Umstieg von Version 7, Formulare |
 | `test/store_test.dart`, `test/sync_test.dart` | Store, Warteschlange und Abgleich (gegen das Supabase-Double): feldweises Zusammenführen, ältere erledigte Aufgaben nur online |
+| `test/sql_dialect_test.dart` | Eigene SQL-Datenbank: erzeugter SQL-Text und Platzhalter je Dialekt (PostgreSQL, MySQL/MariaDB, SQL Server), Datentypen, Tabellen-/Spaltennamen nur aus der festen Liste, `sql/*.sql` passt zum App-Text, Prüfung der Eingaben |
+| `test/sql_sync_test.dart` | Abgleich mit der eigenen SQL-Datenbank gegen ein Double ohne Server (`test/fake_sql.dart`), je Dialekt: dieselben Fälle wie `sync_test.dart` (Konflikte, feldweises Zusammenführen, abgelehnte Zeile, viele Seiten, Einstellungen), `guardMerge` wie `sync_guard`, Nachsehen alle 30 s und Stopp beim Abmelden, Tabellen anlegen |
+| `test/sql_setup_test.dart` | Einrichtung „Eigene Datenbank“: Felder und Standard-Ports, Prüfung, TLS-Warnung, Verbindung testen, Verbinden, Abmelden; verständliche Fehlermeldungen ohne Passwort |
 | `test/cloud_test.dart` | Start von Supabase mit dem echten Paket: ein Link mit `access_token`, der die App öffnet, meldet nicht an |
 | `test/behaviour_test.dart`, `test/widget_test.dart` | Die ganze App wird bedient: Formulare, Menüs, Tastatur, Schriftgrößen, Barrierefreiheit |
 | `test/screens_test.dart` | Bildvergleich jedes Tabs (Goldens in `test/goldens/`) |
