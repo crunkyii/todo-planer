@@ -1298,6 +1298,21 @@ void main() {
       expect(a.sync.rejected, 0);
     });
 
+    test('meldet der Server subtasks.task_id als unbekannt, geht keine Unteraufgabe ohne Aufgabe hoch', () async {
+      server.unknownColumns.add('task_id');
+      final a = await device();
+      a.store.addTask(
+        title: 'Referat',
+        categoryId: cat(a),
+        dueDate: today(),
+        dueTime: null,
+        subs: [(title: 'Teil 1', done: false)],
+      );
+      await a.sync.sync();
+      expect(server.tables['subtasks'] ?? const [], isEmpty);
+      expect(await a.pending(), greaterThan(0));
+    });
+
     test('Benachrichtigung kommt an und verträgt sich mit einem neuen Titel vom anderen Gerät', () async {
       final (a, b, ta, tb) = await pair();
       a.store.updateTask(

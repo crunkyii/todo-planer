@@ -320,6 +320,11 @@ class SyncService extends ChangeNotifier {
   /// `schema.sql` ist noch nicht ausgeführt), geht der Abgleich ohne sie weiter.
   static const _optionalColumns = {fieldTimesColumn, 'task_id', 'remind_min', 'recurrence'};
 
+  /// Ist [c] in [t] wirklich nachträglich dazugekommen? Pflichtspalten (lokal `NOT NULL`, etwa
+  /// `subtasks.task_id`) dürfen nie wegfallen – sonst kämen Zeilen ohne sie an.
+  static bool _optionalIn(TableSpec t, String c) =>
+      _optionalColumns.contains(c) && !(t.columns[c]?.contains('NOT NULL') ?? true);
+
   /// Die davon, die der Server abgelehnt hat (`tabelle.spalte`) – bis zum nächsten App-Start
   /// oder bis ein Abruf die Spalte bringt.
   final Set<String> _missing = {};
@@ -333,7 +338,10 @@ class SyncService extends ChangeNotifier {
     if (e is! PostgrestException || (e.code != 'PGRST204' && e.code != '42703')) return false;
     _schemaHint();
     final col = _optionalColumns
-        .where((c) => !_missing.contains('${t.name}.$c') && (e.message.contains("'$c'") || e.message.contains('"$c"')))
+        .where((c) =>
+            _optionalIn(t, c) &&
+            !_missing.contains('${t.name}.$c') &&
+            (e.message.contains("'$c'") || e.message.contains('"$c"')))
         .firstOrNull;
     if (col == null) return false;
     _missing.add('${t.name}.$col');
