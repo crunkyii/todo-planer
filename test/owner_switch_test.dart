@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_liste/app_services.dart';
@@ -145,6 +147,102 @@ void main() {
       expect(cloud.signedIn, isTrue);
       expect(app.store.tasks, isEmpty);
       expect(app.settings.owner, '${c.host}|user-1');
+      await close(app);
+    });
+  });
+
+  group('Supabase: Anmelden und Abmelden (AUTH-3)', () {
+    late FakeSupabase server;
+    HttpOverrides? before;
+    setUp(() async {
+      server = await FakeSupabase.start();
+      // Echte HTTP-Anfragen an den nachgebauten Server zulassen (die Test-Bindung sperrt sie sonst).
+      before = HttpOverrides.current;
+      HttpOverrides.global = null;
+    });
+    tearDown(() async {
+      HttpOverrides.global = before;
+      await server.stop();
+    });
+
+    SyncService supa(Store st, SettingsStore se, Cloud c) => SyncService(store: st, settings: se, cloud: c);
+    CloudConfig config() => CloudConfig(server.url, 'sb_publishable_test_key_123');
+
+    /// Lokale Daten von [owner] (`null` = „Nur auf diesem Gerät“) mit einer nicht hochgeladenen Aufgabe.
+    Future<(AppServices, FakeCloud)> device(String? owner) async {
+      final cloud = FakeCloud(server.url);
+      final app = owner == null
+          ? await makeServices(sync: supa, cloud: cloud)
+          : await servicesOfOther(supa, cloud: cloud);
+      if (owner == null) {
+        app.store.ensureDefaultCategories([(name: 'Aufgabe', color: '#34C38F', offset: 0)]);
+        app.store.addTask(
+          title: 'Noch nicht hochgeladen',
+          categoryId: app.store.categories.first.id,
+          dueDate: today(),
+          dueTime: null,
+          subs: const [],
+        );
+      } else {
+        await app.settings.adoptOwner(owner);
+      }
+      app.confirmDiscard = (_) async => fail('keine Rückfrage erwartet');
+      return (app, cloud);
+    }
+
+    test('Nur auf diesem Gerät, dann angemeldet: die Daten bleiben und gehen hoch', () async {
+      final (app, cloud) = await device(null);
+      final c = config();
+      await app.connectCloud(c);
+      expect(cloud.signedIn, isTrue);
+      expect(app.settings.owner, '${c.host}|user-1');
+      expect(app.store.tasks, hasLength(1));
+      // Der Abgleich nach dem Anmelden läuft ohne `await` an.
+      for (var i = 0; i < 100 && server.tables['tasks'] == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.tables['tasks']?.map((r) => r['title']), ['Noch nicht hochgeladen']);
+      await close(app);
+    });
+
+    test('Dasselbe Konto wieder angemeldet: keine Rückfrage, nichts gelöscht', () async {
+      final (app, cloud) = await device('${config().host}|user-1');
+      await app.connectCloud(config());
+      expect(cloud.signedIn, isTrue);
+      expect(app.store.tasks, hasLength(1));
+      await close(app);
+    });
+
+    test('Gleiche Benutzer-ID auf einem anderen Server: gilt als anderes Konto', () async {
+      final (app, cloud) = await device('anders.supabase.co|user-1');
+      int? asked;
+      app.confirmDiscard = (n) async {
+        asked = n;
+        return false;
+      };
+      await app.connectCloud(config());
+      expect(asked, greaterThan(0));
+      expect(cloud.signedIn, isFalse);
+      expect(app.store.tasks, hasLength(1));
+      expect(app.settings.owner, 'anders.supabase.co|user-1');
+      await close(app);
+    });
+
+    test('Abmelden: Daten und Besitzer bleiben; wieder angemeldet fragt nicht nach', () async {
+      final (app, cloud) = await device(null);
+      final c = config();
+      await app.connectCloud(c);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await app.signOut();
+      expect(cloud.signedIn, isFalse);
+      expect(app.signedIn, isFalse);
+      expect(app.store.tasks, hasLength(1));
+      expect(app.settings.owner, '${c.host}|user-1');
+
+      cloud.signedIn = true;
+      await app.connectCloud(c);
+      expect(app.signedIn, isTrue);
+      expect(app.store.tasks, hasLength(1));
       await close(app);
     });
   });
