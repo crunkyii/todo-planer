@@ -304,6 +304,33 @@ void main() {
     expect(store.habitDone(store.habits.first.id, k), isFalse);
   });
 
+  test('Gewohnheit löschen: Grabstein zum Hochladen, Abhak-Tage bleiben, Rückgängig holt sie zurück', () async {
+    store.addHabit(name: 'Lesen', color: '#F5B83D');
+    final h = store.habits.single;
+    final k = isoDate(today());
+    store.toggleHabitDay(h.id, k);
+    await store.refreshPending();
+    for (final r in await store.db.dirtyRows(habitsTable)) {
+      await store.db.markClean(habitsTable, r);
+    }
+
+    final undo = store.deleteHabit(h);
+    expect(store.habits, isEmpty);
+    await store.refreshPending();
+    final row = (await store.db.dirtyRows(habitsTable)).singleWhere((r) => r['id'] == h.id);
+    expect(row['deleted'], 1, reason: 'Grabstein, damit das Löschen auf andere Geräte kommt');
+
+    final again = Store(store.db);
+    await again.load();
+    expect(again.habits, isEmpty, reason: 'bleibt nach dem Neustart gelöscht');
+
+    undo();
+    expect(store.habits.single.id, h.id);
+    expect(store.habitDone(h.id, k), isTrue, reason: 'der Abhak-Eintrag geht beim Löschen nicht verloren');
+    await store.refreshPending();
+    expect((await store.db.dirtyRows(habitsTable)).singleWhere((r) => r['id'] == h.id)['deleted'], 0);
+  });
+
   test('Wochenblöcke: wiederholt oder nur diese Woche', () {
     final ws = monday(DateTime.now());
     store.addBlocks(name: 'Schule', color: '#3D9BE9', days: [0, 1], start: 480, end: 780, repeat: true, weekStart: ws);
