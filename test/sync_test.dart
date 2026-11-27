@@ -407,6 +407,17 @@ void main() {
     expect(b.settings.raster, 30);
   });
 
+  test('Gleiche Einstellung noch einmal wählen ist keine Änderung (DAT36-1)', () async {
+    final a = await device();
+    a.settings.update((s) => s.theme = 'ozean');
+    await a.sync.sync();
+    expect(a.settings.dirty, isFalse);
+    final at = a.settings.updatedAt;
+    a.settings.update((s) => s.theme = 'ozean');
+    expect(a.settings.dirty, isFalse);
+    expect(a.settings.updatedAt, at);
+  });
+
   group('Einstellungen beim Anmelden (DAT26-1, AUTH-6)', () {
     const owner = 'localhost|user-1';
 

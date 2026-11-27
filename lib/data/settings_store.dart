@@ -376,10 +376,13 @@ class SettingsStore extends ChangeNotifier {
   );
 
   /// Ändert Benutzer-Einstellungen und merkt sie für den Upload vor.
+  /// Ohne echte Änderung (z. B. das schon gewählte Theme) bleibt alles, wie es ist.
   void update(void Function(SettingsStore s) change) {
+    final before = toRow();
     change(this);
     raster = _clampRaster(raster);
     if (dayEnd - dayStart < minDayHours) dayEnd = (dayStart + minDayHours).clamp(dayEndMin, dayEndMax);
+    if (mapEquals(before, toRow())) return;
     updatedAt = nextStamp(nowUtc(), updatedAt);
     dirty = true;
     _saveSettings();
