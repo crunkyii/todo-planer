@@ -336,7 +336,8 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Legt die Standard-Kategorien an, falls es noch keine gibt.
+  /// Legt die Standard-Kategorien an, falls keine (nicht gelöschte) da ist – also auch, wenn alle
+  /// nur noch als gelöscht markiert sind (z. B. ein anderes Gerät hat offline die letzte gelöscht).
   void ensureDefaultCategories(List<DefaultCategory> defaults) {
     if (_cats.values.any((c) => !c.deleted)) return;
     var pos = 0;
