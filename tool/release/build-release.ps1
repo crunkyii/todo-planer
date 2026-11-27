@@ -57,7 +57,7 @@ Copy-Item 'build/app/outputs/flutter-apk/app-release.apk' $apk -Force
 
 # Die App aktualisiert sich nur, wenn sie mit dem Release-Schlüssel signiert ist – und Android nimmt
 # nur eine APK mit derselben Signatur an. Eine anders signierte APK darf also nie ins Release.
-$expected = (Select-String -Path lib/services/update_manifest.dart -Pattern "releaseCertSha256 = '([0-9a-f]{64})'").Matches[0].Groups[1].Value
+$expected = (Select-String -Path lib/services/update_manifest.dart -CaseSensitive -Pattern "releaseCertSha256 = '([0-9a-f]{64})'").Matches[0].Groups[1].Value
 $sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") |
   Where-Object { $_ -and (Test-Path "$_\build-tools") } | Select-Object -First 1
 $apksigner = if ($sdk) {
@@ -67,8 +67,8 @@ $apksigner = if ($sdk) {
 if (-not $apksigner) { throw 'apksigner nicht gefunden (Android SDK Build-Tools).' }
 $certs = & $apksigner.FullName verify --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'Die APK hat keine gültige Signatur.' }
-$digests = @($certs | Select-String 'certificate SHA-256 digest: ([0-9a-f]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value })
-if ($digests.Count -ne 1 -or $digests[0] -ne $expected) {
+$digests = @($certs | Select-String -CaseSensitive 'certificate SHA-256 digest: ([0-9a-f]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+if ($digests.Count -ne 1 -or $digests[0] -cne $expected) {
   throw 'Die APK ist nicht mit dem Release-Schlüssel signiert (releaseCertSha256 in lib/services/update_manifest.dart).'
 }
 
