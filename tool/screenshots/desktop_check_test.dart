@@ -26,8 +26,15 @@ final _shots = <_Shot>[
   (file: 'optionen', open: (t, l) => _tap(t, find.bySemanticsLabel(l.settings))),
 ];
 
-/// Maximiertes Fenster auf Full HD, kleiner Laptop, halber Bildschirm.
-const _sizes = {'1920': Size(1920, 1009), '1366': Size(1366, 705), '960': Size(960, 1009)};
+/// Maximiertes Fenster auf Full HD, kleiner Laptop, halber Bildschirm, knapp unter dem Umschaltpunkt
+/// auf das schmale Layout (`Sizes.wideWidth`) und der Laptop noch einmal dunkel.
+const _sizes = <String, ({Size size, String mode})>{
+  '1920': (size: Size(1920, 1009), mode: 'light'),
+  '1366': (size: Size(1366, 705), mode: 'light'),
+  '960': (size: Size(960, 1009), mode: 'light'),
+  '880': (size: Size(880, 1009), mode: 'light'),
+  '1366-dunkel': (size: Size(1366, 705), mode: 'dark'),
+};
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -41,9 +48,9 @@ void main() {
       testWidgets('PC ${size.key} ${s.file}', (tester) async {
         useFixedClock();
         final l = l10n('de');
-        final app = await makeServices();
+        final app = await makeServices(mode: size.value.mode);
         seedDemo(app.store, l);
-        await pumpApp(tester, app, size: size.value);
+        await pumpApp(tester, app, size: size.value.size);
         await s.open(tester, l);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../build/shots/${size.key}-${s.file}.png'));
         await finishApp(tester, app);
