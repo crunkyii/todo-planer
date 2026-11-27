@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/local_db.dart';
@@ -809,8 +810,18 @@ void main() {
       expect(await b.sync.loadOlderDone(), isFalse);
       b.sync.online = true;
       server.failReads = true;
-      expect(await b.sync.loadOlderDone(), isFalse);
-      expect(await b.sync.fetchOlderDone(), isNull);
+      final log = <String>[];
+      final original = debugPrint;
+      debugPrint = (m, {wrapWidth}) => log.add(m ?? '');
+      try {
+        expect(await b.sync.loadOlderDone(), isFalse);
+        expect(await b.sync.fetchOlderDone(), isNull);
+      } finally {
+        debugPrint = original;
+      }
+      // Mit Fehlercode, damit sich das Log auswerten lässt (Befund ERR-12).
+      expect(log, everyElement(startsWith('Nachladen fehlgeschlagen: PostgrestException code=')));
+      expect(log, hasLength(2));
       expect(b.store.olderWaiting(), 1);
       server.failReads = false;
       expect(await b.sync.loadOlderDone(), isTrue);

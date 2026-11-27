@@ -513,7 +513,14 @@ class SyncService extends ChangeNotifier {
       await idle();
       final run = _syncRuns;
       final db = backend!;
-      final rows = await (_rowsFor(db, tasksTable, 'id', ids), _rowsFor(db, subtasksTable, 'task_id', ids)).wait;
+      final (List<Map<String, Object?>>, List<Map<String, Object?>>) rows;
+      try {
+        rows = await (_rowsFor(db, tasksTable, 'id', ids), _rowsFor(db, subtasksTable, 'task_id', ids)).wait;
+      } on ParallelWaitError<Object?, (AsyncError?, AsyncError?)> catch (e) {
+        // Den eigentlichen Fehler weitergeben, nicht die Hülle – sonst fehlt im Log der Code.
+        final first = e.errors.$1 ?? e.errors.$2!;
+        Error.throwWithStackTrace(first.error, first.stackTrace);
+      }
       if (run == _syncRuns || attempt == 2) return rows;
     }
   }
@@ -542,7 +549,7 @@ class SyncService extends ChangeNotifier {
       store.addOlder(ids, tasks, subs);
       return true;
     } on Object catch (e) {
-      debugPrint('Nachladen fehlgeschlagen: ${e.runtimeType}');
+      debugPrint('Nachladen fehlgeschlagen: ${_logLine(e)}');
       return false;
     } finally {
       loadingOlder = false;
@@ -564,7 +571,7 @@ class SyncService extends ChangeNotifier {
       final list = store.readOlder(tasks, subs);
       return (tasks: list, missing: ids.length - list.length);
     } on Object catch (e) {
-      debugPrint('Nachladen fehlgeschlagen: ${e.runtimeType}');
+      debugPrint('Nachladen fehlgeschlagen: ${_logLine(e)}');
       return null;
     }
   }
