@@ -78,6 +78,10 @@ class Updater extends ChangeNotifier {
   /// Fortschritt des Downloads, 0–1.
   double progress = 0;
 
+  /// Ist der letzte Fehler eine abgelehnte Signatur (nicht Netz oder Speicher)? Dann hilft
+  /// Wiederholen nicht, die Oberfläche sagt es anders.
+  bool rejected = false;
+
   /// Bestätigt der Nutzer die Installation in einem Fenster des Systems (Android)?
   bool get asksUser => _platform.asksUser;
 
@@ -96,6 +100,7 @@ class Updater extends ChangeNotifier {
   /// bei [silent] (Prüfung von selbst beim Start) ohne Meldung wieder in [UpdateState.idle].
   Future<void> check({bool silent = false}) async {
     if (!supported || busy) return;
+    rejected = false;
     _set(UpdateState.checking);
     try {
       final body = BytesBuilder(copy: false);
@@ -125,6 +130,7 @@ class Updater extends ChangeNotifier {
     final source = m == null ? null : _platform.fileOf(m);
     if (!supported || m == null || source == null || state != UpdateState.available) return;
     progress = 0;
+    rejected = false;
     _set(UpdateState.downloading);
     File? file;
     var launched = false;
@@ -137,7 +143,10 @@ class Updater extends ChangeNotifier {
         _platform.message(m.version, hash),
         signature: Signature(source.signature, publicKey: _publicKey),
       );
-      if (!ok) throw const FormatException('Signatur passt nicht');
+      if (!ok) {
+        rejected = true;
+        throw const FormatException('Signatur passt nicht');
+      }
       _set(UpdateState.installing);
       launched = await _platform.launch(file);
       if (!launched) _set(UpdateState.available);

@@ -3274,6 +3274,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Die Daten auf diesem Gerät stammen von einer neueren Version der App. Installiere die neueste Version – die Daten bleiben bis dahin unverändert.'**
   String get startErrorTooNew;
+
+  /// Update: Signatur der geladenen Datei passt nicht – Wiederholen hilft nicht.
+  ///
+  /// In de, this message translates to:
+  /// **'Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.'**
+  String get updateRejected;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1855,4 +1855,8 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get startErrorTooNew =>
       'Les données de cet appareil proviennent d’une version plus récente de l’app. Installe la dernière version – d’ici là, tes données restent inchangées.';
+
+  @override
+  String get updateRejected =>
+      'Le fichier téléchargé n’est pas signé authentiquement et a été supprimé. Télécharge toi-même la nouvelle version depuis la page des versions.';
 }

@@ -431,6 +431,7 @@ void main() {
       await t.updater.check();
       await t.updater.install();
       expect(t.updater.state, UpdateState.failed);
+      expect(t.updater.rejected, isTrue, reason: 'Befund SVC49-1: eigener Hinweis statt „noch einmal versuchen“');
       expect(t.launched, isEmpty);
     });
 
@@ -456,6 +457,7 @@ void main() {
       broken.state = UpdateState.available;
       await broken.install();
       expect(broken.state, UpdateState.failed);
+      expect(broken.rejected, isFalse);
       expect(t.launched, isEmpty);
     });
 

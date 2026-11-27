@@ -273,7 +273,7 @@ class _UpdateRow extends StatelessWidget {
       UpdateState.available => l.updateAvailable(updater.found?.version ?? ''),
       UpdateState.downloading => l.updateDownloading((updater.progress * 100).floor()),
       UpdateState.installing => updater.asksUser ? l.updateConfirm : l.updateInstalling,
-      UpdateState.failed => l.updateFailed,
+      UpdateState.failed => updater.rejected ? l.updateRejected : l.updateFailed,
     };
     return Semantics(
       liveRegion: true,

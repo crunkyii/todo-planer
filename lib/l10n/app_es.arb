@@ -566,5 +566,6 @@
   "discardConfirm": "Borrar y cambiar",
   "startErrorTitle": "La app no pudo iniciarse",
   "startErrorBody": "Cierra la app y ábrela de nuevo. Si el error continúa, quizá ayude una actualización. Error: {error}",
-  "startErrorTooNew": "Los datos de este dispositivo provienen de una versión más reciente de la app. Instala la versión más reciente; hasta entonces, tus datos no cambian."
+  "startErrorTooNew": "Los datos de este dispositivo provienen de una versión más reciente de la app. Instala la versión más reciente; hasta entonces, tus datos no cambian.",
+  "updateRejected": "El archivo descargado no tiene una firma auténtica y se ha descartado. Descarga la nueva versión tú mismo desde la página de versiones."
 }

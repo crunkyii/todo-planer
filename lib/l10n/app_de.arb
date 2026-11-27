@@ -1198,5 +1198,9 @@
   "startErrorTooNew": "Die Daten auf diesem Gerät stammen von einer neueren Version der App. Installiere die neueste Version – die Daten bleiben bis dahin unverändert.",
   "@startErrorTooNew": {
     "description": "Startfehler: Die lokale Datenbank ist von einer neueren App-Version (z. B. nach dem Zurückgehen auf eine ältere Version)."
+  },
+  "updateRejected": "Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.",
+  "@updateRejected": {
+    "description": "Update: Signatur der geladenen Datei passt nicht – Wiederholen hilft nicht."
   }
 }
