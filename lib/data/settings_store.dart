@@ -365,20 +365,22 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Die Vermerke [unsent] gehören zum Server: Beim erneuten Verbinden mit demselben bleiben sie
+  /// (sonst gingen die Werte nie hoch), bei einem anderen fallen sie weg.
   Future<void> setCloud(CloudConfig c) async {
+    if (syncMode != SyncMode.cloud || cloud?.host != c.host) unsent = {};
     syncMode = SyncMode.cloud;
     cloud = c;
     pullCursor = {};
-    unsent = {};
     await _saveSync();
     notifyListeners();
   }
 
   Future<void> setSql(SqlConfig c) async {
+    if (syncMode != SyncMode.sql || sql?.owner != c.owner) unsent = {};
     syncMode = SyncMode.sql;
     sql = c;
     pullCursor = {};
-    unsent = {};
     await _saveSync();
     notifyListeners();
   }

@@ -243,6 +243,8 @@ class AppServices extends ChangeNotifier {
     if (settings.owner != owner) {
       if (settings.owner != null) {
         if (!asked && !await _mayDiscardFor(owner)) return false;
+        // Ein noch laufender Abgleich darf nicht in die verworfenen Daten hineinschreiben.
+        await sync.idle();
         await store.wipe();
       } else {
         await store.markAllDirty();

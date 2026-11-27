@@ -41,7 +41,11 @@ class SqlDevice {
   static Future<SqlDevice> create(FakeSqlServer server, {String password = 'geheim', Duration? poll}) async {
     SharedPreferences.resetStatic();
     SharedPreferences.setMockInitialValues({
-      'sync.v1': jsonEncode({'mode': 'sql', 'sql': _config(server.kind, password: password).toJson()}),
+      'sync.v1': jsonEncode({
+        'mode': 'sql',
+        'sql': _config(server.kind, password: password).toJson(),
+        'owner': _config(server.kind).owner,
+      }),
     });
     final settings = SettingsStore(await SharedPreferences.getInstance());
     final store = Store(LocalDb(NativeDatabase.memory()));

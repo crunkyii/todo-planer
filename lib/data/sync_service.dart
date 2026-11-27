@@ -96,7 +96,17 @@ class SyncService extends ChangeNotifier {
   /// bekommt am Server einen gemeinsamen `synced_at`, und der Abruf blättert nach `synced_at`.
   static const _pullPage = 500;
 
-  bool get _canSync => backend?.ready ?? false;
+  /// Nur abgleichen, wenn die lokalen Daten dem angemeldeten Konto bzw. der eingerichteten
+  /// Datenbank gehören – sonst landeten Zeilen eines Kontos im anderen (z. B. während des
+  /// Kontowechsels, bevor die alten Daten verworfen sind).
+  bool get _canSync => (backend?.ready ?? false) && settings.owner != null && settings.owner == backendOwner;
+
+  /// Wem die Daten am Ziel gehören, in der Form von [SettingsStore.owner].
+  String? get backendOwner => switch (settings.syncMode) {
+    SyncMode.cloud => cloud.user == null ? null : '${settings.cloud?.host}|${cloud.user!.id}',
+    SyncMode.sql => settings.sql?.owner,
+    SyncMode.none || SyncMode.local => null,
+  };
 
   Future<void> start() async {
     final c = connectivity ?? Connectivity();
@@ -166,9 +176,20 @@ class SyncService extends ChangeNotifier {
     }
   }
 
+  /// Nach dem Abmelden bzw. vor dem Wechsel der Datenbank: Was diese Sitzung über den Server
+  /// gelernt hat (fehlende Spalten, Hinweise, Fehler), gilt für den nächsten nicht mehr.
   Future<void> detach() async {
     active = false;
+    _debounce?.cancel();
     _retry?.cancel();
+    _failures = 0;
+    _again = false;
+    _missing.clear();
+    _schemaHintShown = false;
+    _sentWithoutLang = null;
+    rejected = 0;
+    rejectedCode = null;
+    lastError = null;
     await _stopListening();
   }
 
@@ -306,19 +327,21 @@ class SyncService extends ChangeNotifier {
   /// Bringt der Abruf eine Spalte, die bisher gefehlt hat (das neue `schema.sql` ist
   /// ausgeführt), gehen ihre Werte von diesem Gerät nachträglich hoch. Der Server hat die
   /// Zeilen schon, aber ohne den Wert – sonst gälte dort (und bald auch hier) der Standardwert.
-  /// Vor [Store.applyRemote] aufrufen. Gibt zurück, ob etwas hochzuladen ist.
-  Future<bool> _sendLater(TableSpec t, List<Map<String, Object?>> rows) async {
-    if (rows.isEmpty) return false;
-    var any = false;
+  /// Vor [Store.applyRemote] aufrufen. Gibt die Vermerke (`tabelle.spalte`) zurück, die nach
+  /// dem nächsten gelungenen Hochladen wegfallen dürfen – vorher nicht: Endet die App
+  /// dazwischen, gingen die Werte sonst nie hoch.
+  List<String> _sendLater(TableSpec t, List<Map<String, Object?>> rows) {
+    if (rows.isEmpty) return const [];
+    final done = <String>[];
     for (final c in _optionalColumns) {
       final key = '${t.name}.$c';
       if (!rows.first.containsKey(c)) continue;
       _missing.remove(key);
       if (!settings.unsent.contains(key)) continue;
-      any = store.resend(t, c) || any;
-      await settings.removeUnsent(key);
+      store.resend(t, c);
+      done.add(key);
     }
-    return any;
+    return done;
   }
 
   /// Kennt der Server die ganze Tabelle [t] noch nicht (älteres `schema.sql`)? Nur bei Tabellen,
@@ -417,25 +440,28 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> _pull(SyncBackend db) async {
-    var again = false;
+    final resent = <String>[];
     for (final t in syncTables) {
       try {
-        again = await _pullTable(db, t) || again;
+        resent.addAll(await _pullTable(db, t));
       } on Object catch (e) {
         if (!_unknownTable(t, e)) rethrow;
       }
     }
     final s = await _limit(db.fetchSettings());
     if (s != null) settings.mergeRemote(s);
-    if (again) {
+    if (resent.isNotEmpty) {
       await store.flush();
       await _push(db);
+      for (final key in resent) {
+        await settings.removeUnsent(key);
+      }
     }
   }
 
-  /// Holt das Neue aus [t]. Gibt zurück, ob danach noch etwas hochzuladen ist ([_sendLater]).
-  Future<bool> _pullTable(SyncBackend db, TableSpec t) async {
-    var again = false;
+  /// Holt das Neue aus [t]. Gibt die nachgesendeten Spalten zurück ([_sendLater]).
+  Future<List<String>> _pullTable(SyncBackend db, TableSpec t) async {
+    final resent = <String>[];
     final saved = settings.pullCursor[t.name];
     // Beim ersten Abruf etwas Überlappung, damit gleichzeitig gespeicherte Zeilen nicht fehlen
     // (doppelt geladene Zeilen schaden nicht: der neueste Stand gewinnt).
@@ -450,7 +476,7 @@ class SyncService extends ChangeNotifier {
       // scheitert das, wird die Seite beim nächsten Abgleich noch einmal geladen.
       final back = t.name == 'tasks' ? store.returningFromArchive(rows) : const <String>[];
       final subs = await _rowsFor(db, subtasksTable, 'task_id', back);
-      again = await _sendLater(t, rows) || again;
+      resent.addAll(_sendLater(t, rows));
       await store.applyRemote(t, rows);
       await store.applyRemote(subtasksTable, subs);
       if (rows.isEmpty) break;
@@ -458,7 +484,7 @@ class SyncService extends ChangeNotifier {
       await settings.setCursor(t.name, since);
       if (rows.length < _pullPage) break;
     }
-    return again;
+    return resent;
   }
 
   // ---------- Ältere erledigte Aufgaben nachladen ----------

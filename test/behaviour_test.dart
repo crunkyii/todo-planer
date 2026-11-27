@@ -2508,6 +2508,8 @@ void main() {
         sync: (store, settings, c) => SyncService(store: store, settings: settings, cloud: c, connectivity: conn),
       );
       await app.sync.start();
+      // Die lokalen Daten gehören dem angemeldeten Konto – sonst gleicht der Abgleich nichts ab.
+      await app.settings.adoptOwner(app.sync.backendOwner!);
       seedDemo(app.store, l);
       // Wie beim Abruf vom Server: eine vor zehn Tagen abgehakte Aufgabe, die nicht am Gerät liegt.
       final at = nowUtc().subtract(const Duration(days: 10));

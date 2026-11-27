@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/data/settings_store.dart';
+import 'package:todo_liste/data/sql/sql_config.dart';
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/data/sync_service.dart';
 import 'package:todo_liste/util/dates.dart';
@@ -27,9 +28,12 @@ class Device {
     LocalDb? db,
     String mode = 'cloud',
     Duration requestTimeout = const Duration(seconds: 30),
+    String? owner = testOwner,
   }) async {
     SharedPreferences.resetStatic();
-    SharedPreferences.setMockInitialValues({'sync.v1': '{"mode":"$mode","url":"${server.url}","key":"k"}'});
+    SharedPreferences.setMockInitialValues({
+      'sync.v1': jsonEncode({'mode': mode, 'url': server.url, 'key': 'k', 'owner': owner}),
+    });
     final settings = SettingsStore(await SharedPreferences.getInstance());
     final store = Store(db ?? LocalDb(NativeDatabase.memory()));
     await store.load();
@@ -47,6 +51,9 @@ class Device {
     await store.refreshPending();
     return store.pending;
   }
+
+  /// Besitzer der lokalen Daten: das Konto von [FakeCloud] am nachgebauten Server.
+  static const testOwner = 'localhost|user-1';
 }
 
 void main() {
@@ -58,8 +65,9 @@ void main() {
     LocalDb? db,
     String mode = 'cloud',
     Duration requestTimeout = const Duration(seconds: 30),
+    String? owner = Device.testOwner,
   }) async {
-    final d = await Device.create(server, db: db, mode: mode, requestTimeout: requestTimeout);
+    final d = await Device.create(server, db: db, mode: mode, requestTimeout: requestTimeout, owner: owner);
     devices.add(d);
     return d;
   }
@@ -233,10 +241,74 @@ void main() {
   });
 
   test('Nach einem Fehler: nächster Versuch mit wachsendem Abstand', () {
+    expect([for (var i = 1; i <= 7; i++) SyncService.retryDelay(i).inSeconds], [15, 30, 60, 120, 240, 300, 300]);
+  });
+
+  test('Lokale Daten eines anderen Kontos werden nicht abgeglichen', () async {
+    for (final owner in ['localhost|anderes-konto', null, SettingsStore.unknownOwner]) {
+      final a = await device(owner: owner);
+      a.store.addTask(title: 'fremd', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      await a.sync.sync();
+      expect(server.rows('tasks'), isEmpty, reason: 'Besitzer $owner');
+      expect(a.sync.canLoadOlder, isFalse);
+    }
+    final b = await device();
+    b.store.addTask(title: 'eigen', categoryId: cat(b), dueDate: today(), dueTime: null, subs: const []);
+    await b.sync.sync();
+    expect(server.rows('tasks').map((r) => r['title']), ['eigen']);
+  });
+
+  test('detach: was die Sitzung über den Server gelernt hat, gilt für die nächste nicht', () async {
+    server.unknownColumns.add('remind_min');
+    final a = await device();
+    final events = <SyncEvent>[];
+    final sub = a.sync.events.listen(events.add);
+    final c = a.store.categoryById(cat(a))!;
+    a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+    await a.sync.sync();
+    server
+      ..rejectCode = '42501'
+      ..reject = (table, row) => true;
+    a.store.updateCategory(c, name: 'neu', color: c.color, offset: c.offset);
+    await a.sync.sync();
+    await tick();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1));
+    expect(a.sync.lastError, isNotNull);
+
+    await a.sync.detach();
+    expect(a.sync.lastError, isNull);
+    expect(a.sync.rejected, 0);
+    server.reject = null;
+    final posts = server.calls['POST categories']!;
+    await a.sync.sync();
+    await tick();
+    await sub.cancel();
     expect(
-      [for (var i = 1; i <= 7; i++) SyncService.retryDelay(i).inSeconds],
-      [15, 30, 60, 120, 240, 300, 300],
+      server.calls['POST categories']! - posts,
+      greaterThanOrEqualTo(2),
+      reason: 'erst wieder mit remind_min versucht',
     );
+    expect(events.whereType<SchemaOutdated>(), hasLength(2), reason: 'Hinweis gilt wieder für die neue Sitzung');
+  });
+
+  test('Neu verbinden mit demselben Server behält die Vermerke fehlender Spalten, ein anderer nicht', () async {
+    final a = await device();
+    await a.settings.addUnsent('tasks.remind_min');
+    await a.settings.setCloud(CloudConfig(server.url, 'k'));
+    expect(a.settings.unsent, {'tasks.remind_min'});
+    await a.settings.setCloud(const CloudConfig('https://anders.supabase.co', 'k'));
+    expect(a.settings.unsent, isEmpty);
+
+    // Eigene SQL-Datenbank: dasselbe je Datenbank und Benutzer.
+    const db = SqlConfig(kind: SqlKind.postgres, host: 'h', port: 5432, database: 'd', user: 'max', password: 'p');
+    await a.settings.setSql(db);
+    await a.settings.addUnsent('tasks.remind_min');
+    await a.settings.setSql(db);
+    expect(a.settings.unsent, {'tasks.remind_min'});
+    await a.settings.setSql(
+      const SqlConfig(kind: SqlKind.postgres, host: 'h', port: 5432, database: 'd', user: 'eva', password: 'p'),
+    );
+    expect(a.settings.unsent, isEmpty);
   });
 
   test('Sehr viele Aufgaben: Abruf über mehrere Seiten verliert nichts', () async {
@@ -284,7 +356,7 @@ void main() {
 
     test('Sprache vor dem Anmelden gewählt: die Einstellungen des Kontos bleiben', () async {
       await accountHasSettings();
-      final b = await device();
+      final b = await device(owner: null);
       b.settings.update((s) => s.lang = 'en'); // Sprach-Knopf auf dem Willkommen-Bildschirm
       await b.settings.adoptOwner(owner);
       await b.sync.sync();
@@ -301,7 +373,7 @@ void main() {
 
     test('Kontowechsel: Einstellungen des alten Kontos gehen nicht ins neue', () async {
       await accountHasSettings();
-      final b = await device();
+      final b = await device(owner: null);
       await b.settings.adoptOwner('localhost|alt');
       b.settings.update((s) => s.raster = 5); // noch nicht hochgeladen (offline abgemeldet)
       await b.settings.adoptOwner(owner);
@@ -314,7 +386,7 @@ void main() {
     });
 
     test('Konto ohne Einstellungen: die am Gerät gewählten werden hochgeladen', () async {
-      final b = await device();
+      final b = await device(owner: null);
       b.settings.update((s) {
         s.lang = 'en';
         s.theme = 'ozean';
@@ -1129,6 +1201,33 @@ void main() {
       final b = await device();
       await b.sync.sync();
       expect(b.store.categoryById(c.id)!.remind, 45);
+    });
+
+    test('Vermerk „Spalte fehlt am Server“ fällt erst nach gelungenem Upload weg', () async {
+      server.unknownColumns.add('remind_min');
+      final a = await device();
+      final c = a.store.categoryById(cat(a))!;
+      a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+      await a.sync.sync();
+      expect(a.settings.unsent, {'categories.remind_min'});
+
+      server.unknownColumns.clear();
+      for (final r in server.rows('categories')) {
+        r['remind_min'] = 0;
+      }
+      // Der Abruf bringt die Spalte, das Nachsenden scheitert.
+      server
+        ..rejectCode = '42501'
+        ..reject = (table, row) => true;
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(a.settings.unsent, {'categories.remind_min'}, reason: 'sonst ginge der Wert nie hoch');
+
+      server.reject = null;
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(server.rows('categories').singleWhere((r) => r['id'] == c.id)['remind_min'], 45);
+      expect(a.settings.unsent, isEmpty);
     });
 
     test('Wiederholung kommt an, auch wenn schema.sql erst später läuft', () async {
