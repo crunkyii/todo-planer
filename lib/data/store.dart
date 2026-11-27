@@ -382,12 +382,10 @@ class Store extends ChangeNotifier {
         _adopt(x.id);
         _tasks[x.id] = x;
         _subsTouched.add(x.id);
-        pendingTaskIds.add(x.id);
       case Subtask s:
         _adopt(s.taskId);
         _subs[s.id] = s;
         _subsTouched.add(s.taskId);
-        pendingTaskIds.add(s.taskId);
       case Habit h:
         _habits[h.id] = h;
       case HabitLog l:
@@ -401,9 +399,19 @@ class Store extends ChangeNotifier {
     final json = toJson();
     if (t.groups.isNotEmpty) {
       final key = _savedKey(t, json['id']);
-      final at = stampLocalChange(t, json, _saved[key], now);
+      final previous = _saved[key];
+      final at = stampLocalChange(t, json, previous, now);
       if (at != now) setAt(at);
       _saved[key] = json;
+      // Nichts geändert (z. B. „Speichern“ ohne Änderung): nicht noch einmal in die Warteschlange.
+      final last = DateTime.tryParse('${previous?['updated_at']}');
+      if (last != null && at.isAtSameMomentAs(last)) return;
+    }
+    switch (model) {
+      case Task x:
+        pendingTaskIds.add(x.id);
+      case Subtask s:
+        pendingTaskIds.add(s.taskId);
     }
     _track(db.put(t, json, dirty: true));
   }
@@ -1074,7 +1082,8 @@ class Store extends ChangeNotifier {
     final hs = habits;
     final all = hs.isNotEmpty && hs.every((h) => habitDone(h.id, k));
     for (final h in hs) {
-      _setLog(h.id, k, !all);
+      // Schon im Zielzustand: nicht neu stempeln und nicht noch einmal hochladen.
+      if (habitDone(h.id, k) != !all) _setLog(h.id, k, !all);
     }
     _changed();
     return !all;

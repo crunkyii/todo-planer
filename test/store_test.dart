@@ -293,6 +293,40 @@ void main() {
     expect(t.categoryId, keep.first.id);
   });
 
+  Future<void> uploadAll() async {
+    await store.flush();
+    for (final t in syncTables) {
+      await store.markClean(t, await store.dirtyRows(t));
+    }
+    store.markSynced();
+    await store.refreshPending();
+  }
+
+  test('Speichern ohne Änderung legt nichts in die Warteschlange (DAT60-1, DAT49-3)', () async {
+    final t = add('Mathe');
+    await uploadAll();
+    expect(store.pending, 0);
+    store.updateTask(t, title: 'Mathe', categoryId: t.categoryId, dueDate: t.dueDate, dueTime: null, subs: []);
+    await store.refreshPending();
+    expect(store.pending, 0);
+    expect(store.pendingTaskIds, isEmpty);
+    store.updateTask(t, title: 'Mathe neu', categoryId: t.categoryId, dueDate: t.dueDate, dueTime: null, subs: []);
+    await store.refreshPending();
+    expect(store.pending, 1);
+    expect(store.pendingTaskIds, {t.id});
+  });
+
+  test('Alle abhaken stempelt schon erledigte Gewohnheiten nicht neu (DAT66-2)', () async {
+    store.addHabit(name: 'Wasser', color: '#3D9BE9');
+    store.addHabit(name: 'Lesen', color: '#F5B83D');
+    final k = isoDate(today());
+    store.toggleHabitDay(store.habits.first.id, k);
+    await uploadAll();
+    store.toggleAllHabitsToday();
+    await store.refreshPending();
+    expect(store.pending, 1, reason: 'nur der Haken der zweiten Gewohnheit');
+  });
+
   test('Gewohnheiten: alle abhaken und Serie', () {
     store.addHabit(name: 'Wasser', color: '#3D9BE9');
     store.addHabit(name: 'Lesen', color: '#F5B83D');
