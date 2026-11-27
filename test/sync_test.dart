@@ -1276,6 +1276,28 @@ void main() {
       expect(a.store.blocks.single.taskId, t.id);
     });
 
+    test('Fehlende Spalte von der Datenbank gemeldet (42703): Blöcke gehen ohne die Aufgabe hoch', () async {
+      // Befund DAT81-2: bisher galt nur PGRST204 als „Spalte fehlt“.
+      server.unknownColumns.add('task_id');
+      server.columnErrorFromPostgres = true;
+      final a = await device();
+      final t = add(a, 'Referat');
+      a.store.addBlocks(
+        name: 'Referat',
+        color: '#3D9BE9',
+        days: [0],
+        start: 480,
+        end: 540,
+        repeat: false,
+        weekStart: today(),
+        taskId: t.id,
+      );
+      await a.sync.sync();
+      expect(server.tables['week_blocks']!.single.containsKey('task_id'), isFalse);
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
+    });
+
     test('Benachrichtigung kommt an und verträgt sich mit einem neuen Titel vom anderen Gerät', () async {
       final (a, b, ta, tb) = await pair();
       a.store.updateTask(

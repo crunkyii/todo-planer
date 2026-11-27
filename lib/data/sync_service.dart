@@ -328,10 +328,12 @@ class SyncService extends ChangeNotifier {
   /// [_optionalColumns], geht es ohne sie weiter, statt die Warteschlange zu blockieren.
   /// Gibt zurück, ob es sich lohnt, das Hochladen gleich noch einmal zu versuchen.
   bool _unknownColumn(TableSpec t, Object e) {
-    if (e is! PostgrestException || e.code != 'PGRST204') return false; // „Spalte nicht gefunden“
+    // „Spalte nicht gefunden“ – von PostgREST (`'spalte'`) oder von der Datenbank selbst
+    // (`"spalte"`, etwa bei veraltetem Schema-Cache).
+    if (e is! PostgrestException || (e.code != 'PGRST204' && e.code != '42703')) return false;
     _schemaHint();
     final col = _optionalColumns
-        .where((c) => !_missing.contains('${t.name}.$c') && e.message.contains("'$c'"))
+        .where((c) => !_missing.contains('${t.name}.$c') && (e.message.contains("'$c'") || e.message.contains('"$c"')))
         .firstOrNull;
     if (col == null) return false;
     _missing.add('${t.name}.$col');

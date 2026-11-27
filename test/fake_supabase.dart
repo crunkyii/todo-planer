@@ -40,6 +40,10 @@ class FakeSupabase {
   /// Weitere Spalten, die dieser Server noch nicht kennt (älteres `schema.sql`).
   final Set<String> unknownColumns = {};
 
+  /// `true` = die Datenbank selbst meldet die fehlende Spalte (`42703`), nicht PostgREST
+  /// (`PGRST204`) – etwa bei veraltetem Schema-Cache.
+  bool columnErrorFromPostgres = false;
+
   /// Tabellen, die dieser Server noch nicht kennt (älteres `schema.sql`).
   final Set<String> unknownTables = {};
 
@@ -118,8 +122,10 @@ class FakeSupabase {
           case final col?) {
         status = 400;
         out = {
-          'code': 'PGRST204',
-          'message': "Could not find the '$col' column of '$table' in the schema cache",
+          'code': columnErrorFromPostgres ? '42703' : 'PGRST204',
+          'message': columnErrorFromPostgres
+              ? 'column "$col" of relation "$table" does not exist'
+              : "Could not find the '$col' column of '$table' in the schema cache",
           'details': null,
           'hint': null,
         };
