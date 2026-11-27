@@ -275,6 +275,15 @@ class WidgetData private constructor(
             return daysFromCivil(y, m, d)
         }
 
+        /** Fortlaufende Tagesnummer → „2026-11-18“. */
+        fun isoDay(day: Int): String {
+            val (y, m, d) = civilFromDays(day)
+            return "%04d-%02d-%02d".format(Locale.ROOT, y, m, d)
+        }
+
+        /** Der heutige Tag als „2026-11-18“ (Zeitzone des Geräts). */
+        fun todayIso(): String = isoDay(todayIndex())
+
         private fun todayIndex(): Int {
             val c = Calendar.getInstance()
             return daysFromCivil(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))

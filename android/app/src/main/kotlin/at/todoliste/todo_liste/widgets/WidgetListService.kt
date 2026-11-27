@@ -102,7 +102,10 @@ class WidgetListService : RemoteViewsService() {
             // Tippen auf die Zeile füllt die Vorlage des Widgets aus: Aufgaben öffnen die App,
             // Gewohnheiten werden abgehakt (dafür steht hier, welche gemeint ist).
             val fill = Intent()
-            if (mode == ListMode.HABITS) data.habits.getOrNull(position)?.let { fill.putExtra(Widgets.EXTRA_HABIT, it.id) }
+            // Mit dem Tag, den die Zeile zeigt: Nach Mitternacht kann sie noch „gestern“ zeigen.
+            if (mode == ListMode.HABITS) data.habits.getOrNull(position)?.let {
+                fill.putExtra(Widgets.EXTRA_HABIT, it.id).putExtra(Widgets.EXTRA_HABIT_DAY, WidgetData.isoDay(data.today))
+            }
             v.setOnClickFillInIntent(R.id.row, fill)
             return v
         }

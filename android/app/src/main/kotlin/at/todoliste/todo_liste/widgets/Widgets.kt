@@ -31,6 +31,7 @@ object Widgets {
     const val EXTRA_MODE = "mode"
     const val EXTRA_ID = "widget_id"
     const val EXTRA_HABIT = "habit_id"
+    const val EXTRA_HABIT_DAY = "habit_day"
     const val EXTRA_COUNT = "count_only"
 
     private val listWidgets = mapOf(

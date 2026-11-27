@@ -7,8 +7,6 @@ import at.todoliste.todo_liste.MainActivity
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.util.Calendar
-import java.util.Locale
 
 /**
  * Tipp auf eine Gewohnheit im Widget: für heute abhaken (oder wieder öffnen), ohne die App zu öffnen.
@@ -23,7 +21,15 @@ class HabitToggleReceiver : BroadcastReceiver() {
         // Leer: Zusammenfassung einer älteren App-Version ohne Kennung – dann lieber nichts tun.
         val habitId = intent.getStringExtra(Widgets.EXTRA_HABIT)?.takeIf { it.isNotEmpty() } ?: return
         val app = context.applicationContext
-        if (!HabitToggles.toggleToday(app, habitId)) return
+        // Die Zeile zeigt einen anderen Tag als heute (nach Mitternacht noch nicht neu gezeichnet,
+        // Uhrzeit oder Zeitzone geändert, Zeile ohne Tag von einer älteren Version): nicht
+        // umschalten, sondern erst den richtigen Stand zeigen – sonst träfe der Tipp den falschen Tag.
+        val day = intent.getStringExtra(Widgets.EXTRA_HABIT_DAY)
+        if (day != WidgetData.todayIso()) {
+            Widgets.updateAll(app)
+            return
+        }
+        if (!HabitToggles.toggle(app, habitId, day)) return
         Widgets.habitToggled(app)
         MainActivity.habitsChanged()
     }
@@ -33,9 +39,8 @@ object HabitToggles {
     private const val PREFS = "widget_actions"
     private const val KEY = "habit_toggles"
 
-    /** Dreht „heute erledigt“ für die Gewohnheit um. false, wenn es sie nicht (mehr) gibt. */
-    fun toggleToday(context: Context, habitId: String): Boolean {
-        val today = todayIso()
+    /** Dreht „erledigt“ an [today] für die Gewohnheit um. false, wenn es sie nicht (mehr) gibt. */
+    fun toggle(context: Context, habitId: String, today: String): Boolean {
         val done = try {
             val snap = JSONObject(WidgetData.raw(context) ?: return false)
             val habits = snap.optJSONArray("habits") ?: return false
@@ -78,10 +83,5 @@ object HabitToggles {
         val raw = prefs.getString(KEY, null) ?: return null
         prefs.edit().remove(KEY).commit()
         return raw
-    }
-
-    private fun todayIso(): String {
-        val c = Calendar.getInstance()
-        return "%04d-%02d-%02d".format(Locale.ROOT, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
     }
 }
