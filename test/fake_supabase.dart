@@ -146,6 +146,14 @@ class FakeSupabase {
       var result = List.of(rows(table));
       for (final MapEntry(key: column, value: filters) in req.uri.queryParametersAll.entries) {
         if (const {'select', 'order', 'limit'}.contains(column)) continue;
+        // `user_id` füllt am echten Server der Standardwert `auth.uid()`; hier gehört jede Zeile
+        // ohne die Spalte dem angemeldeten Konto (wie mit RLS).
+        if (column == 'user_id') {
+          result = result
+              .where((r) => !r.containsKey('user_id') || filters.every((f) => f == 'eq.${r['user_id']}'))
+              .toList();
+          continue;
+        }
         for (final filter in filters) {
           if (column == 'or') {
             result = result.where((r) => _logic('or', filter.substring(1, filter.length - 1), r)).toList();
