@@ -1,5 +1,7 @@
 // Migrationen der lokalen Datenbank gegen eine fest hingeschriebene Datei der Version 1 – nicht aus
 // den heutigen Tabellen-Beschreibungen gebaut. Ein vergessener Schritt in `onUpgrade` fällt so auf.
+import 'dart:io';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -113,5 +115,35 @@ void main() {
     expect(again.taskById('t1')!.notes, 'neu');
     expect(again.blockById('b1')!.name, 'Sport neu');
     expect(again.boardColumns.single.name, 'Schule');
+  });
+  test('Abgebrochenes Update: alle Schritte noch einmal über eine schon umgebaute Datei', () async {
+    // Spalten und Tabellen sind schon da, `user_version` steht aber noch auf 1 – so bleibt eine
+    // Datei zurück, wenn die App mitten im Umbau beendet wird. Ein zweiter Lauf darf nicht scheitern.
+    final dir = Directory.systemTemp.createTempSync('migration-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/todo.sqlite');
+    final first = LocalDb(
+      NativeDatabase(
+        file,
+        setup: (raw) {
+          for (final sql in _version1) {
+            raw.execute(sql);
+          }
+        },
+      ),
+    );
+    await Store(first).load();
+    await first.close();
+
+    final again = LocalDb(NativeDatabase(file, setup: (raw) => raw.execute('PRAGMA user_version = 1')));
+    addTearDown(again.close);
+    final s = Store(again);
+    await s.load();
+    expect(s.taskById('t1')!.title, 'Von früher');
+    final fresh = LocalDb(NativeDatabase.memory());
+    addTearDown(fresh.close);
+    expect(await _schema(again), await _schema(fresh));
+    final version = await again.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data['user_version'], again.schemaVersion);
   });
 }
