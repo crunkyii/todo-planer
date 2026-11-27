@@ -2,13 +2,16 @@
 -- Im Supabase-Dashboard unter "SQL Editor" komplett einfügen und auf "Run" klicken.
 -- Das Skript kann gefahrlos mehrfach ausgeführt werden.
 --
--- Jede Tabelle hat:
+-- Die Tabellen haben (Ausnahmen siehe unten):
 --   user_id    – wem die Zeile gehört (wird automatisch auf den angemeldeten User gesetzt)
 --   updated_at – Zeitpunkt der letzten Änderung am Gerät
 --   field_times – wann welches Feld zuletzt geändert wurde (JSON, z. B. {"title": "…", "due": "…"}).
 --                 Damit gewinnt bei Konflikten je Feld der neuere Wert statt der ganzen Zeile.
 --   synced_at  – wann die Zeile beim Server angekommen ist (die App lädt nur Neues herunter)
 --   deleted    – "Grabstein": gelöschte Einträge bleiben kurz da, damit andere Geräte es erfahren
+-- Ausnahmen: habit_logs und settings haben weder field_times noch deleted – dort gewinnt die
+-- ganze Zeile mit dem neueren updated_at; bei habit_logs ersetzt done = false das Löschen.
+-- settings hat keine id, sondern eine Zeile je user_id.
 -- Row Level Security: jeder sieht und ändert nur seine eigenen Zeilen.
 
 -- 1) Tabellen -----------------------------------------------------------------
