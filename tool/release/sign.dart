@@ -36,6 +36,16 @@ Future<void> _keygen() async {
   }
   final pair = await _ed.newKeyPair();
   file.parent.createSync(recursive: true);
+  // Unter Linux/macOS wäre die Datei sonst für alle lesbar: erst leer anlegen, nur für den Besitzer
+  // freigeben, dann den Schlüssel schreiben. Unter Windows schützt das Benutzerprofil.
+  file.createSync();
+  if (!Platform.isWindows) {
+    final chmod = Process.runSync('chmod', ['600', file.path]);
+    if (chmod.exitCode != 0) {
+      file.deleteSync();
+      throw StateError('Dateirechte für ${file.path} ließen sich nicht setzen: ${chmod.stderr}');
+    }
+  }
   file.writeAsStringSync(base64Encode(await pair.extractPrivateKeyBytes()), flush: true);
   stdout.writeln('Privater Schlüssel gespeichert: ${file.path}');
   stdout.writeln(
