@@ -72,9 +72,8 @@ class SqlBackend implements SyncBackend {
     final c = config();
     if (c == null || !c.hasPassword) return Future.error(StateError('Keine Datenbank eingerichtet'));
     final result = _queue.then((_) async {
-      final db = await _connection(
-        c,
-      ).timeout(requestTimeout, onTimeout: () => throw SqlConnectError(TimeoutException(null)));
+      final db = await _connection(c)
+          .timeout(requestTimeout, onTimeout: () => throw SqlConnectError(TimeoutException(null)));
       try {
         return await fn(db, SqlDialect.of(c.kind)).timeout(requestTimeout);
       } on Object catch (e) {
@@ -215,12 +214,16 @@ class SqlBackend implements SyncBackend {
   }
 
   @override
-  Future<List<Map<String, Object?>>> pullSince(TableSpec t, String? since, int limit) => _run((db, d) async {
-    final rows = await db.query(d.selectSince(t, since: since != null, limit: limit), [
-      if (since != null) d.tsValue(since),
-    ]);
-    return [for (final r in rows) fromDb(t, r)];
-  });
+  Future<List<Map<String, Object?>>> pullSince(TableSpec t, String? since, int limit, {List<Object?>? after}) =>
+      _run((db, d) async {
+        final withAfter = since != null && after != null;
+        final rows = await db.query(
+          d.selectSince(t, since: since != null, after: withAfter, limit: limit),
+          // Schlüssel sind Text: Sie gehen unverändert als Parameter mit.
+          withAfter ? d.sinceParams(t, since, after) : [if (since != null) d.tsValue(since)],
+        );
+        return [for (final r in rows) fromDb(t, r)];
+      });
 
   @override
   Future<List<Map<String, Object?>>> rowsWhereIn(TableSpec t, String column, List<String> ids) async {

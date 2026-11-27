@@ -16,6 +16,19 @@ import 'package:todo_liste/util/dates.dart';
 
 import 'fake_supabase.dart';
 
+/// Lokale Datenbank, bei der das Speichern vom Server in [failOnce] einmal scheitert.
+class FlakyDb extends LocalDb {
+  FlakyDb() : super(NativeDatabase.memory());
+  String? failOnce;
+
+  @override
+  Future<void> putAll(TableSpec t, Iterable<Map<String, Object?>> rows, {required bool dirty}) {
+    if (t.name != failOnce) return super.putAll(t, rows, dirty: dirty);
+    failOnce = null;
+    return Future.error(StateError('Datenbank gesperrt'));
+  }
+}
+
 /// Ein „Gerät“: eigene lokale Datenbank, eigene Einstellungen, eigener Sync.
 class Device {
   Device(this.store, this.settings, this.sync);
@@ -324,6 +337,42 @@ void main() {
     await b.sync.sync();
     expect(b.store.tasks, hasLength(620));
     expect(server.calls['GET tasks'], greaterThan(1), reason: 'mehr als eine Seite');
+  });
+
+  test('Mehr als eine Seite mit demselben synced_at (Sammel-Änderung): alles kommt an, der Abruf endet', () async {
+    final now = nowUtc();
+    final c = newId();
+    server.seed('tasks', [
+      for (var i = 0; i < 1200; i++)
+        Task(
+          id: newId(),
+          title: 'Aufgabe $i',
+          categoryId: c,
+          dueDate: today(),
+          dueTime: null,
+          done: false,
+          doneAt: null,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+    ], oneStamp: true);
+    server.seed('habit_logs', [
+      for (var i = 0; i < 700; i++)
+        {
+          'habit_id': 'h${i % 3}',
+          'day': isoDate(addDays(today(), -i)),
+          'done': true,
+          'updated_at': now.toIso8601String(),
+        },
+    ], oneStamp: true);
+    final b = await device();
+    await b.sync.sync().timeout(const Duration(seconds: 30));
+    expect(b.sync.lastError, isNull);
+    expect(b.store.tasks, hasLength(1200));
+    expect(server.calls['GET tasks'], 3);
+    for (var i = 0; i < 3; i++) {
+      expect(b.store.habitDoneDays('h$i'), hasLength(i == 0 ? 234 : 233));
+    }
   });
 
   test('Einstellungen werden abgeglichen', () async {
@@ -659,8 +708,10 @@ void main() {
       expect(b.store.olderWaiting(), 620 - SyncService.olderPage);
       expect(await localIds(b, tasksTable), hasLength(1));
       // Für den Export: alle übrigen, ohne sie in die Liste zu laden.
-      final rest = (await b.sync.fetchOlderDone())!;
+      final older = (await b.sync.fetchOlderDone())!;
+      final rest = older.tasks;
       expect(rest, hasLength(620 - SyncService.olderPage));
+      expect(older.missing, 0);
       expect(b.store.tasksWithOlder, hasLength(1 + SyncService.olderPage));
       expect([...b.store.tasksWithOlder, ...rest].where((t) => t.subs.isNotEmpty), hasLength(3));
       expect(b.store.olderWaiting(), 620 - SyncService.olderPage);
@@ -801,6 +852,64 @@ void main() {
       await again.load();
       expect(again.olderWaiting(), 0);
       expect(again.tasks.single.subs, hasLength(1));
+    });
+
+    test('Zurückkehrende Aufgabe: scheitert das Speichern ihrer Unteraufgaben, kommen sie beim nächsten Mal', () async {
+      final db = FlakyDb();
+      final a = await device(db: db);
+      final old = oldDone(a, 'alt', subs: [(title: 'Teil', done: true)]);
+      await a.sync.sync();
+      expect(await localIds(a, tasksTable), isEmpty);
+      // Später ändert sich eine andere Unteraufgabe: Der Abruf der Unteraufgaben ist danach
+      // weit über die alte hinaus und bringt sie nicht von selbst noch einmal.
+      server.advance(const Duration(minutes: 1));
+      a.store.addTask(
+        title: 'neu',
+        categoryId: cat(a),
+        dueDate: today(),
+        dueTime: null,
+        subs: [(title: 'x', done: false)],
+      );
+      await a.sync.sync();
+      server.advance(const Duration(minutes: 1));
+      final b = await device();
+      await b.sync.sync();
+      await b.sync.loadOlderDone();
+      await tick();
+      b.store.toggleTask(b.store.taskById(old.id)!);
+      await b.sync.sync();
+
+      db.failOnce = 'subtasks';
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      await a.sync.sync();
+      expect(a.sync.lastError, isNull);
+      expect(a.store.taskById(old.id)!.subs.single.title, 'Teil');
+      expect(await localIds(a, subtasksTable), hasLength(2));
+    });
+
+    test('Nachladen mit „Max Rows“ am Server: alle Unteraufgaben kommen', () async {
+      final a = await device();
+      final old = oldDone(a, 'alt', subs: [for (var i = 0; i < 25; i++) (title: 'Teil $i', done: true)]);
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.maxRows = 10;
+      expect(await b.sync.loadOlderDone(), isTrue);
+      expect(b.store.taskById(old.id)!.subs, hasLength(25));
+    });
+
+    test('Export: ältere Aufgaben, die der Server nicht mehr liefert, werden gezählt', () async {
+      final a = await device();
+      final one = oldDone(a, 'eins');
+      oldDone(a, 'zwei');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.rows('tasks').removeWhere((r) => r['id'] == one.id);
+      final older = (await b.sync.fetchOlderDone())!;
+      expect(older.tasks.map((t) => t.title), ['zwei']);
+      expect(older.missing, 1);
     });
 
     test('Bearbeiten und Löschen einer nachgeladenen Aufgabe kommen am Server an', () async {

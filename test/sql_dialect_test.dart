@@ -95,21 +95,44 @@ void main() {
         pg.selectSince(habitLogsTable, since: true, limit: 500),
         'SELECT "habit_id", "day", "done", "updated_at", '
         "to_char(\"synced_at\" AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') AS \"synced_at\" "
-        'FROM "habit_logs" WHERE "synced_at" >= @p0 ORDER BY "synced_at" LIMIT 500',
+        'FROM "habit_logs" WHERE "synced_at" >= @p0 ORDER BY "synced_at", "habit_id", "day" LIMIT 500',
       );
       expect(
         my.selectSince(habitLogsTable, since: true, limit: 500),
         'SELECT `habit_id`, `day`, `done`, `updated_at`, '
         "DATE_FORMAT(`synced_at`, '%Y-%m-%d %H:%i:%s.%f') AS `synced_at` "
-        'FROM `habit_logs` WHERE `synced_at` >= CAST(? AS DATETIME(6)) ORDER BY `synced_at` LIMIT 500',
+        'FROM `habit_logs` WHERE `synced_at` >= CAST(? AS DATETIME(6)) ORDER BY `synced_at`, `habit_id`, `day` LIMIT 500',
       );
       expect(
         ms.selectSince(habitLogsTable, since: true, limit: 500),
         'SELECT TOP (500) [habit_id], [day], [done], [updated_at], '
         'CONVERT(VARCHAR(26), [synced_at], 121) AS [synced_at] '
-        'FROM [habit_logs] WHERE [synced_at] >= CAST(@p0 AS DATETIME2(6)) ORDER BY [synced_at]',
+        'FROM [habit_logs] WHERE [synced_at] >= CAST(@p0 AS DATETIME2(6)) ORDER BY [synced_at], [habit_id], [day]',
       );
       expect(pg.selectSince(habitLogsTable, since: false, limit: 10), isNot(contains('WHERE')));
+    });
+
+    test('Weiterblättern nach (synced_at, Schlüssel) – auch bei zwei Schlüsseln', () {
+      expect(
+        pg.selectSince(tasksTable, since: true, after: true, limit: 500),
+        endsWith(
+          'WHERE ("synced_at" > @p0 OR ("synced_at" = @p1 AND "id" > @p2)) ORDER BY "synced_at", "id" LIMIT 500',
+        ),
+      );
+      expect(
+        ms.selectSince(habitLogsTable, since: true, after: true, limit: 500),
+        endsWith(
+          'WHERE ([synced_at] > CAST(@p0 AS DATETIME2(6)) OR ([synced_at] = CAST(@p1 AS DATETIME2(6)) AND '
+          '([habit_id] > @p2 OR ([habit_id] = @p3 AND [day] > @p4)))) ORDER BY [synced_at], [habit_id], [day]',
+        ),
+      );
+      expect(my.sinceParams(habitLogsTable, '2026-11-18T12:00:00.000Z', ['h', '2026-11-18']), [
+        '2026-11-18 12:00:00.000000',
+        '2026-11-18 12:00:00.000000',
+        'h',
+        'h',
+        '2026-11-18',
+      ]);
     });
 
     test('Sperrendes Lesen je Zeile', () {

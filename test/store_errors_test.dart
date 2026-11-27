@@ -52,7 +52,13 @@ void main() {
 
   group('Schreibfehler der lokalen Datenbank', () {
     test('Scheitert das Speichern, wird es gemeldet und der Speicher zeigt den gespeicherten Stand', () async {
-      final keep = store.addTask(title: 'gespeichert', categoryId: cat(), dueDate: today(), dueTime: null, subs: const []);
+      final keep = store.addTask(
+        title: 'gespeichert',
+        categoryId: cat(),
+        dueDate: today(),
+        dueTime: null,
+        subs: const [],
+      );
       await store.flush();
       final failures = <void>[];
       final sub = store.writeFailures.listen(failures.add);
@@ -125,7 +131,8 @@ void main() {
     test('Einstellungen mit falschen Typen: Standardwerte statt Absturz', () async {
       final s = await settingsWith({
         'settings.v1': '{"lang":7,"theme":3,"raster":"15","day_start":"x","updated_at":"kein Datum","dirty":"ja"}',
-        'sync.v1': '{"mode":"cloud","url":1,"key":"k","owner":"h|u","cursor":{"tasks":3,"habits":"2026-01-01"},"unsent":"x"}',
+        'sync.v1':
+            '{"mode":"cloud","url":1,"key":"k","owner":"h|u","cursor":{"tasks":3,"habits":"2026-01-01"},"unsent":"x"}',
         'device.v1': '{"week_first":"x","board_visible":[1],"board_hidden":"a"}',
       });
       expect(s.theme, 'himmel');
@@ -199,7 +206,12 @@ void main() {
         {'habit_id': 3, 'day': '2026-11-18', 'done': true, 'updated_at': now.toIso8601String()},
       ]);
       expect(store.skippedRemote, 3);
-      expect(store.returningFromArchive([{'id': 'x', 'title': 1}]), isEmpty);
+      expect(
+        store.returningFromArchive([
+          {'id': 'x', 'title': 1},
+        ]),
+        isEmpty,
+      );
     });
 
     test('Eigene SQL-Datenbank: unbrauchbare Werte lassen die Seite nicht scheitern', () {

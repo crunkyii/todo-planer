@@ -18,11 +18,17 @@ abstract class SyncBackend {
   /// Lädt [rows] in [t] hoch – als ein Paket: Alle oder keine.
   Future<void> upsert(TableSpec t, List<Map<String, Object?>> rows);
 
-  /// Zeilen von [t] mit `synced_at` ab [since] (alle, wenn `null`), nach `synced_at`
-  /// aufsteigend, höchstens [limit].
-  Future<List<Map<String, Object?>>> pullSince(TableSpec t, String? since, int limit);
+  /// Zeilen von [t] mit `synced_at` ab [since] (alle, wenn `null`), nach `synced_at` und dann
+  /// nach den Schlüsseln aufsteigend, höchstens [limit].
+  ///
+  /// Mit [after] (die Schlüssel der letzten Zeile der vorigen Seite, die `synced_at` = [since]
+  /// hatte) nur die Zeilen danach: `synced_at` > [since] oder gleich und Schlüssel > [after].
+  /// So geht es auch weiter, wenn mehr als eine Seite denselben `synced_at` hat (eine
+  /// Sammel-Änderung im SQL-Editor bekommt ein einziges `now()`).
+  Future<List<Map<String, Object?>>> pullSince(TableSpec t, String? since, int limit, {List<Object?>? after});
 
-  /// Alle Zeilen von [t], deren [column] einen der Werte [ids] hat.
+  /// Alle Zeilen von [t], deren [column] einen der Werte [ids] hat – vollständig, auch wenn
+  /// der Server je Anfrage nur eine begrenzte Zahl Zeilen liefert.
   Future<List<Map<String, Object?>>> rowsWhereIn(TableSpec t, String column, List<String> ids);
 
   /// Die Einstellungen am Server – oder `null`, wenn es noch keine gibt.
@@ -72,15 +78,50 @@ class SupabaseBackend implements SyncBackend {
       _db.from(t.name).upsert(rows.length == 1 ? rows.single : rows, onConflict: t.keys.join(','));
 
   @override
-  Future<List<Map<String, Object?>>> pullSince(TableSpec t, String? since, int limit) async {
+  Future<List<Map<String, Object?>>> pullSince(TableSpec t, String? since, int limit, {List<Object?>? after}) async {
     var q = _db.from(t.name).select();
-    if (since != null) q = q.gte('synced_at', since);
-    return (await q.order('synced_at', ascending: true).limit(limit)).cast<Map<String, Object?>>();
+    if (since != null) {
+      final s = _quote(since);
+      q = after == null
+          ? q.gte('synced_at', since)
+          : q.or('synced_at.gt.$s,and(synced_at.eq.$s,${_keysAfter(t.keys, after)})');
+    }
+    var o = q.order('synced_at', ascending: true);
+    for (final k in t.keys) {
+      o = o.order(k, ascending: true);
+    }
+    return (await o.limit(limit)).cast<Map<String, Object?>>();
   }
 
+  /// Bedingung „Schlüssel nach [values]“ für einen Filter von PostgREST (auch bei zwei Spalten).
+  static String _keysAfter(List<String> keys, List<Object?> values, [int i = 0]) {
+    final k = keys[i], v = _quote(values[i]);
+    if (i == keys.length - 1) return '$k.gt.$v';
+    return 'or($k.gt.$v,and($k.eq.$v,${_keysAfter(keys, values, i + 1)}))';
+  }
+
+  /// Wert in einem Filter von PostgREST: in Anführungszeichen (Punkt, Doppelpunkt, Komma).
+  static String _quote(Object? v) => '"${'$v'.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+  /// So viele Zeilen je Anfrage beim Nachladen – wie die Voreinstellung „Max Rows“ von Supabase.
+  /// Mehr liefert der Server ohnehin nicht; darüber wird nach `id` weitergeblättert.
+  static const _rowsPage = 1000;
+
   @override
-  Future<List<Map<String, Object?>>> rowsWhereIn(TableSpec t, String column, List<String> ids) async =>
-      (await _db.from(t.name).select().inFilter(column, ids)).cast<Map<String, Object?>>();
+  Future<List<Map<String, Object?>>> rowsWhereIn(TableSpec t, String column, List<String> ids) async {
+    final out = <Map<String, Object?>>[];
+    String? after;
+    while (true) {
+      var q = _db.from(t.name).select().inFilter(column, ids);
+      if (after != null) q = q.gt('id', after);
+      final page = (await q.order('id', ascending: true).limit(_rowsPage)).cast<Map<String, Object?>>();
+      out.addAll(page);
+      // Je ID höchstens eine Zeile: Die erste Seite ist schon alles. Sonst weiter bis zu einer
+      // leeren Seite – „Max Rows“ kann auch kleiner eingestellt sein als [_rowsPage].
+      if (page.isEmpty || column == 'id') return out;
+      after = page.last['id'] as String;
+    }
+  }
 
   @override
   Future<Map<String, Object?>?> fetchSettings() => _db.from('settings').select().maybeSingle();

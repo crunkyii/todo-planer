@@ -51,6 +51,11 @@ void main() {
     await store.db.close();
   });
 
+  test('Hinweis, wenn der Server ältere erledigte Aufgaben nicht geliefert hat', () {
+    expect(buildExport(store, l, f, older: const []).note, isNull);
+    expect(buildExport(store, l, f, older: const [], olderMissing: 2).note, l.exportOlderMissing(2));
+  });
+
   test('Daten: offene Aufgaben zuerst, Gewohnheiten mit Tagen', () {
     final data = buildExport(store, l, f);
     expect(data.stamp, 'Stand: 18.11.2026');

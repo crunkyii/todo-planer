@@ -13,6 +13,7 @@ import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/data/settings_store.dart';
 import 'package:todo_liste/data/sql/sql_backend.dart';
 import 'package:todo_liste/data/sql/sql_config.dart';
+import 'package:todo_liste/data/sql/sql_dialect.dart' show syncedAtColumn;
 import 'package:todo_liste/data/sql/sql_merge.dart';
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/data/sync_service.dart';
@@ -237,6 +238,24 @@ void main() {
         await b.sync.sync();
         expect(b.store.tasks, hasLength(620));
         expect(server.calls['select tasks'], greaterThan(2), reason: 'mehr als eine Seite');
+      });
+
+      test('Mehr als eine Seite mit demselben synced_at: alles kommt an, der Abruf endet', () async {
+        final a = await device();
+        final c = cat(a);
+        for (var i = 0; i < 1100; i++) {
+          a.store.addTask(title: 'Aufgabe $i', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+        }
+        await a.sync.sync();
+        // Wie eine Sammel-Änderung im SQL-Editor: ein einziges now() für alle Zeilen.
+        final at = server.tables['tasks']!.first[syncedAtColumn];
+        for (final r in server.tables['tasks']!) {
+          r[syncedAtColumn] = at;
+        }
+        final b = await device();
+        await b.sync.sync().timeout(const Duration(seconds: 30));
+        expect(b.sync.lastError, isNull);
+        expect(b.store.tasks, hasLength(1100));
       });
 
       test('Einstellungen werden abgeglichen – eine Zeile ohne user_id', () async {

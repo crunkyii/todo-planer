@@ -55,12 +55,12 @@ class ExportData {
 /// Gewohnheiten, Wochenplan und Kategorien.
 ///
 /// Ältere erledigte Aufgaben liegen im Modus „Auf allen Geräten“ nur online: Der Aufrufer
-/// holt sie vorher und gibt sie als [older] mit. Ohne sie (offline) steht im Export ein
-/// Hinweis, wie viele fehlen.
-ExportData buildExport(Store store, AppLocalizations l, Fmt f, {List<Task>? older}) {
+/// holt sie vorher und gibt sie als [older] mit, dazu wie viele der Server nicht geliefert hat
+/// ([olderMissing]). Ohne sie (offline) steht im Export ein Hinweis, wie viele fehlen.
+ExportData buildExport(Store store, AppLocalizations l, Fmt f, {List<Task>? older, int olderMissing = 0}) {
   String yesNo(bool v) => v ? l.yes : l.no;
 
-  final missing = older == null ? store.olderWaiting() : 0;
+  final missing = older == null ? store.olderWaiting() : olderMissing;
   final tasks = [...store.tasksWithOlder, ...?older]..sort((a, b) => doneLast(a, b) ?? a.due.compareTo(b.due));
   final blocks = store.blocks..sort((a, b) => a.day != b.day ? a.day.compareTo(b.day) : a.start.compareTo(b.start));
 

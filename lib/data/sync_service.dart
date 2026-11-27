@@ -363,7 +363,8 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Fürs Log nur Art und Code, nie die Meldung (sie kann Werte aus den Zeilen enthalten).
-  static String _logLine(Object e) => e is PostgrestException ? 'PostgrestException code=${e.code}' : '${e.runtimeType}';
+  static String _logLine(Object e) =>
+      e is PostgrestException ? 'PostgrestException code=${e.code}' : '${e.runtimeType}';
 
   /// Eine Anfrage an den Server mit Zeitgrenze ([requestTimeout]).
   Future<T> _limit<T>(Future<T> request) => request.timeout(requestTimeout);
@@ -466,21 +467,23 @@ class SyncService extends ChangeNotifier {
     // Beim ersten Abruf etwas Überlappung, damit gleichzeitig gespeicherte Zeilen nicht fehlen
     // (doppelt geladene Zeilen schaden nicht: der neueste Stand gewinnt).
     String? since = saved == null ? null : DateTime.parse(saved).subtract(_overlap).toUtc().toIso8601String();
+    // Die Schlüssel der letzten Zeile: Ab der zweiten Seite geht es genau nach ihr weiter, auch
+    // wenn viele Zeilen denselben `synced_at` haben (siehe [SyncBackend.pullSince]).
+    List<Object?>? after;
     while (true) {
-      // `gte` statt `gt`: Ein Paket (höchstens [_pushChunk] Zeilen) hat beim Server dasselbe
-      // `synced_at`. Fällt eine Seitengrenze mitten hinein, kommt der Rest so auf der nächsten
-      // Seite. Doppelt geladene Zeilen schaden nicht; weil ein Paket kleiner als eine Seite
-      // ist, geht es immer weiter.
-      final rows = await _limit(db.pullSince(t, since, _pullPage));
-      // Kommt eine ausgelagerte Aufgabe verändert zurück, zuerst ihre Unteraufgaben holen –
-      // scheitert das, wird die Seite beim nächsten Abgleich noch einmal geladen.
+      final rows = await _limit(db.pullSince(t, since, _pullPage, after: after));
+      // Kommt eine ausgelagerte Aufgabe verändert zurück, zuerst ihre Unteraufgaben holen und
+      // übernehmen, dann die Aufgabe – scheitert etwas dazwischen, liegt sie beim nächsten
+      // Abruf derselben Seite noch nur online, und die Unteraufgaben werden wieder geholt.
       final back = t.name == 'tasks' ? store.returningFromArchive(rows) : const <String>[];
       final subs = await _rowsFor(db, subtasksTable, 'task_id', back);
       resent.addAll(_sendLater(t, rows));
+      await store.applyRemote(subtasksTable, subs, returning: back.toSet());
       await store.applyRemote(t, rows);
-      await store.applyRemote(subtasksTable, subs);
       if (rows.isEmpty) break;
-      since = rows.last['synced_at'] as String;
+      final last = rows.last;
+      since = last['synced_at'] as String;
+      after = [for (final k in t.keys) last[k]];
       await settings.setCursor(t.name, since);
       if (rows.length < _pullPage) break;
     }
@@ -547,14 +550,16 @@ class SyncService extends ChangeNotifier {
 
   /// Für den Export: alle älteren erledigten Aufgaben, die noch nicht nachgeladen sind – nur als
   /// Liste. Sie kommen nicht in die Aufgabenliste (sonst träfe „Erledigte löschen“ danach alle).
+  /// [missing] = angefragte, zu denen der Server keine Zeile geliefert hat.
   /// `null`, wenn es nicht geklappt hat (offline, Server nicht erreichbar).
-  Future<List<Task>?> fetchOlderDone() async {
+  Future<({List<Task> tasks, int missing})?> fetchOlderDone() async {
     final ids = store.olderIdsToLoad(limit: store.olderWaiting());
-    if (ids.isEmpty) return const [];
+    if (ids.isEmpty) return (tasks: const <Task>[], missing: 0);
     if (!canLoadOlder) return null;
     try {
       final (tasks, subs) = await _olderRows(ids);
-      return store.readOlder(tasks, subs);
+      final got = {for (final r in tasks) r['id']};
+      return (tasks: store.readOlder(tasks, subs), missing: ids.where((id) => !got.contains(id)).length);
     } on Object catch (e) {
       debugPrint('Nachladen fehlgeschlagen: ${e.runtimeType}');
       return null;

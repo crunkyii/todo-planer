@@ -31,6 +31,9 @@ class FakeSupabase {
   /// Antwortet erst nach dieser Zeit (Server hängt).
   Duration? stall;
 
+  /// Wie „Max Rows“ in Supabase: höchstens so viele Zeilen je Abruf, egal welches `limit`.
+  int? maxRows;
+
   /// `false` = Server mit älterem `schema.sql`: Er kennt die Spalte `field_times` nicht.
   bool knowsFieldTimes = true;
 
@@ -61,14 +64,19 @@ class FakeSupabase {
   List<Map<String, Object?>> rows(String table) => tables[table] ??= [];
 
   /// Legt Zeilen direkt am Server ab – als hätte sie ein anderes Gerät hochgeladen.
-  void seed(String table, List<Map<String, Object?>> list) {
+  /// [oneStamp] = alle mit demselben `synced_at` (eine Sammel-Änderung im SQL-Editor).
+  void seed(String table, List<Map<String, Object?>> list, {bool oneStamp = false}) {
     var at = '';
     for (final (i, row) in list.indexed) {
       // Wie echte Uploads in Paketen: höchstens 200 Zeilen teilen sich ein `synced_at`.
-      if (i % 200 == 0) at = _now();
+      if (i == 0 || (!oneStamp && i % 200 == 0)) at = _now();
       rows(table).add({...row, 'synced_at': at});
     }
   }
+
+  /// Lässt die Uhr des Servers vorgehen (z. B. damit ein früherer Abruf außerhalb der
+  /// Überlappung des nächsten liegt).
+  void advance(Duration d) => _clock = _clock.add(d);
 
   /// Ein Zeitstempel je Anfrage – wie `now()` in einer Transaktion.
   String _now() {
@@ -130,14 +138,34 @@ class FakeSupabase {
         return;
       }
       var result = List.of(rows(table));
-      for (final MapEntry(key: column, value: filter) in req.uri.queryParameters.entries) {
+      for (final MapEntry(key: column, value: filters) in req.uri.queryParametersAll.entries) {
         if (const {'select', 'order', 'limit'}.contains(column)) continue;
-        final op = filter.substring(0, filter.indexOf('.'));
-        final value = filter.substring(op.length + 1);
-        result = result.where((r) => _matches(r[column], op, value)).toList();
+        for (final filter in filters) {
+          if (column == 'or') {
+            result = result.where((r) => _logic('or', filter.substring(1, filter.length - 1), r)).toList();
+            continue;
+          }
+          final op = filter.substring(0, filter.indexOf('.'));
+          final value = filter.substring(op.length + 1);
+          result = result.where((r) => _matches(r[column], op, value)).toList();
+        }
       }
-      result.sort((a, b) => (a['synced_at'] as String).compareTo(b['synced_at'] as String));
-      final limit = int.tryParse(req.uri.queryParameters['limit'] ?? '');
+      // Sortiert wie angefragt (`order=synced_at.asc,id.asc`), sonst nach `synced_at`.
+      final order = [
+        for (final o in (req.uri.queryParameters['order'] ?? 'synced_at.asc').split(','))
+          o.substring(0, o.indexOf('.')),
+      ];
+      result.sort((a, b) {
+        for (final c in order) {
+          final x = '${a[c]}'.compareTo('${b[c]}');
+          if (x != 0) return x;
+        }
+        return 0;
+      });
+      final limit = [
+        ?int.tryParse(req.uri.queryParameters['limit'] ?? ''),
+        ?maxRows,
+      ].fold<int?>(null, (m, v) => m == null || v < m ? v : m);
       if (limit != null && result.length > limit) result = result.sublist(0, limit);
       if ((req.headers.value('accept') ?? '').contains('vnd.pgrst.object')) {
         if (result.length == 1) {
@@ -157,14 +185,52 @@ class FakeSupabase {
     await req.response.close();
   }
 
-  /// Die Filter, die die App benutzt: `gte`/`gt` (Zeitstempel), `eq` und `in.(a,b)`.
+  /// Eine Bedingung `a.op.wert,and(…),or(…)` aus einem Filter `or=(…)`.
+  static bool _logic(String op, String body, Map<String, Object?> row) {
+    final parts = <String>[];
+    var depth = 0, quoted = false, start = 0;
+    for (var i = 0; i < body.length; i++) {
+      final ch = body[i];
+      if (ch == '"' && (i == 0 || body[i - 1] != r'')) quoted = !quoted;
+      if (quoted) continue;
+      if (ch == '(') depth++;
+      if (ch == ')') depth--;
+      if (ch == ',' && depth == 0) {
+        parts.add(body.substring(start, i));
+        start = i + 1;
+      }
+    }
+    parts.add(body.substring(start));
+    bool eval(String p) {
+      for (final l in const ['and', 'or']) {
+        if (p.startsWith('$l(')) return _logic(l, p.substring(l.length + 1, p.length - 1), row);
+      }
+      final column = p.substring(0, p.indexOf('.'));
+      final rest = p.substring(column.length + 1);
+      final o = rest.substring(0, rest.indexOf('.'));
+      var value = rest.substring(o.length + 1);
+      if (value.startsWith('"')) value = value.substring(1, value.length - 1).replaceAll(r'\"', '"');
+      return _matches(row[column], o, value);
+    }
+
+    return op == 'and' ? parts.every(eval) : parts.any(eval);
+  }
+
+  /// Vergleicht Zeitstempel als Zeitpunkt, alles andere als Text (wie die Sortierung oben).
+  static int _compare(Object? cell, String value) {
+    final a = cell is String && cell.contains('T') ? DateTime.tryParse(cell) : null;
+    final b = a == null ? null : DateTime.tryParse(value);
+    return a != null && b != null ? a.compareTo(b) : '$cell'.compareTo(value);
+  }
+
+  /// Die Filter, die die App benutzt: `gte`/`gt`, `eq`, `in.(a,b)` und `or=(…)` (siehe [_logic]).
   static bool _matches(Object? cell, String op, String value) {
     switch (op) {
       case 'gte' || 'gt':
-        final c = DateTime.parse(cell as String).compareTo(DateTime.parse(value));
+        final c = _compare(cell, value);
         return op == 'gte' ? c >= 0 : c > 0;
       case 'eq':
-        return '$cell' == value;
+        return _compare(cell, value) == 0;
       case 'in':
         final list = value.substring(1, value.length - 1).split(',').map((v) => v.replaceAll('"', ''));
         return list.contains('$cell');

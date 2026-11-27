@@ -129,13 +129,34 @@ class FakeSqlServer {
         return const [];
       }
       final limit = int.tryParse(RegExp(r'LIMIT (\d+)$|TOP \((\d+)\)').firstMatch(sql)?.let((m) => m[1] ?? m[2]) ?? '');
-      if (limit != null && sql == d.selectSince(t, since: p.isNotEmpty, limit: limit)) {
+      final after = limit != null && sql == d.selectSince(t, since: true, after: true, limit: limit);
+      if (limit != null && (after || sql == d.selectSince(t, since: p.isNotEmpty, limit: limit))) {
         count('select');
-        final since = p.isEmpty ? null : DateTime.parse(syncedAtToIso(p.single));
-        final list = [
-          for (final r in _table(t.name))
-            if (since == null || !(r[syncedAtColumn] as DateTime).isBefore(since)) r,
-        ]..sort((a, b) => (a[syncedAtColumn] as DateTime).compareTo(b[syncedAtColumn] as DateTime));
+        final since = p.isEmpty ? null : DateTime.parse(syncedAtToIso(p.first));
+        // Mit `after`: Platzhalter 2, 4 … sind die Schlüssel der letzten Zeile (siehe sinceParams).
+        final last = after ? [for (var k = 0; k < t.keys.length; k++) '${p[2 + 2 * k]}'] : null;
+        int keyOrder(Map<String, Object?> r, List<String> to) {
+          for (final (k, c) in t.keys.indexed) {
+            final x = '${r[c]}'.compareTo(to[k]);
+            if (x != 0) return x;
+          }
+          return 0;
+        }
+
+        bool wanted(Map<String, Object?> r) {
+          if (since == null) return true;
+          final c = (r[syncedAtColumn] as DateTime).compareTo(since);
+          return last == null ? c >= 0 : c > 0 || (c == 0 && keyOrder(r, last) > 0);
+        }
+
+        final list =
+            [
+              for (final r in _table(t.name))
+                if (wanted(r)) r,
+            ]..sort((a, b) {
+              final c = (a[syncedAtColumn] as DateTime).compareTo(b[syncedAtColumn] as DateTime);
+              return c != 0 ? c : keyOrder(a, [for (final k in t.keys) '${b[k]}']);
+            });
         return [for (final r in list.take(limit)) _out(r)];
       }
       for (final c in t.columns.keys) {

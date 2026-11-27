@@ -122,7 +122,36 @@ abstract class SqlDialect {
       [for (final c in t.columns.keys) q(c), '${syncedAtText()} AS ${q(syncedAtColumn)}'].join(', ');
 
   /// Zeilen ab einem Zeitpunkt ([since] = Platzhalter 0), nach `synced_at`, höchstens [limit].
-  String selectSince(TableSpec t, {required bool since, required int limit});
+  ///
+  /// Mit [after]: nur Zeilen nach (`synced_at`, Schlüssel) – Platzhalter 0 und 1 der Zeitpunkt,
+  /// dann je Schlüssel einer (bzw. bei zwei Schlüsseln: erster, erster, zweiter), siehe
+  /// [sinceParams]. Sortiert wird nach `synced_at` und den Schlüsseln.
+  String selectSince(TableSpec t, {required bool since, bool after = false, required int limit});
+
+  /// Die Bedingung zu [selectSince].
+  String _sinceWhere(TableSpec t, {required bool since, required bool after}) {
+    if (!since) return '';
+    final s = q(syncedAtColumn);
+    if (!after) return ' WHERE $s >= ${tsPh(0)}';
+    var i = 2;
+    String keys(int k) {
+      final c = q(t.keys[k]);
+      if (k == t.keys.length - 1) return '$c > ${ph(i++)}';
+      final gt = '$c > ${ph(i++)}', eq = '$c = ${ph(i++)}';
+      return '($gt OR ($eq AND ${keys(k + 1)}))';
+    }
+
+    return ' WHERE ($s > ${tsPh(0)} OR ($s = ${tsPh(1)} AND ${keys(0)}))';
+  }
+
+  String _sinceOrder(TableSpec t) => ' ORDER BY ${[syncedAtColumn, ...t.keys].map(q).join(', ')}';
+
+  /// Die Werte zu den Platzhaltern von [selectSince] mit [after].
+  List<Object?> sinceParams(TableSpec t, String since, List<Object?> after) => [
+    tsValue(since),
+    tsValue(since),
+    for (var k = 0; k < t.keys.length; k++) ...[after[k], if (k < t.keys.length - 1) after[k]],
+  ];
 
   /// Zeilen, deren [column] einen von [n] Werten hat (Platzhalter 0 … n-1).
   String selectIn(TableSpec t, String column, int n) =>
@@ -198,10 +227,9 @@ class PostgresDialect extends SqlDialect {
   ];
 
   @override
-  String selectSince(TableSpec t, {required bool since, required int limit}) =>
+  String selectSince(TableSpec t, {required bool since, bool after = false, required int limit}) =>
       'SELECT ${selectList(t)} FROM ${q(t.name)}'
-      '${since ? ' WHERE ${q(syncedAtColumn)} >= ${tsPh(0)}' : ''}'
-      ' ORDER BY ${q(syncedAtColumn)} LIMIT $limit';
+      '${_sinceWhere(t, since: since, after: after)}${_sinceOrder(t)} LIMIT $limit';
 
   @override
   String selectForUpdate(TableSpec t) =>
@@ -250,10 +278,9 @@ class MysqlDialect extends SqlDialect {
   ];
 
   @override
-  String selectSince(TableSpec t, {required bool since, required int limit}) =>
+  String selectSince(TableSpec t, {required bool since, bool after = false, required int limit}) =>
       'SELECT ${selectList(t)} FROM ${q(t.name)}'
-      '${since ? ' WHERE ${q(syncedAtColumn)} >= ${tsPh(0)}' : ''}'
-      ' ORDER BY ${q(syncedAtColumn)} LIMIT $limit';
+      '${_sinceWhere(t, since: since, after: after)}${_sinceOrder(t)} LIMIT $limit';
 
   @override
   String selectForUpdate(TableSpec t) =>
@@ -310,10 +337,9 @@ class MssqlDialect extends SqlDialect {
   ];
 
   @override
-  String selectSince(TableSpec t, {required bool since, required int limit}) =>
+  String selectSince(TableSpec t, {required bool since, bool after = false, required int limit}) =>
       'SELECT TOP ($limit) ${selectList(t)} FROM ${q(t.name)}'
-      '${since ? ' WHERE ${q(syncedAtColumn)} >= ${tsPh(0)}' : ''}'
-      ' ORDER BY ${q(syncedAtColumn)}';
+      '${_sinceWhere(t, since: since, after: after)}${_sinceOrder(t)}';
 
   @override
   String selectForUpdate(TableSpec t) =>

@@ -1060,10 +1060,7 @@ class Store extends ChangeNotifier {
   List<Task> plannedLast(List<Task> tasks, DateTime date) {
     final planned = plannedOn(date);
     if (planned.isEmpty) return tasks;
-    return [
-      ...tasks.where((t) => !planned.contains(t.id)),
-      ...tasks.where((t) => planned.contains(t.id)),
-    ];
+    return [...tasks.where((t) => !planned.contains(t.id)), ...tasks.where((t) => planned.contains(t.id))];
   }
 
   /// Blöcke eines Wochentags (0 = Montag) in der Woche ab dem Montag [weekStart].
@@ -1085,7 +1082,10 @@ class Store extends ChangeNotifier {
   /// eine ausgelagerte Aufgabe kommt beim nächsten Abruf nicht zurück. Hat ein anderes Gerät
   /// sie verändert (z. B. wieder geöffnet), ist sie nicht mehr „alt erledigt“ und kommt
   /// normal an.
-  Future<void> applyRemote(TableSpec t, List<Map<String, Object?>> rows) async {
+  ///
+  /// [returning] (nur bei Unteraufgaben): Aufgaben, die gerade aus dem Archiv zurückkommen –
+  /// ihre Unteraufgaben werden übernommen, obwohl die Aufgabe selbst noch nur online liegt.
+  Future<void> applyRemote(TableSpec t, List<Map<String, Object?>> rows, {Set<String> returning = const {}}) async {
     if (rows.isEmpty) return;
     final now = nowUtc();
     final accepted = <Map<String, Object?>>[];
@@ -1125,7 +1125,7 @@ class Store extends ChangeNotifier {
           }
         }
         // Unteraufgaben einer ausgelagerten Aufgabe bleiben ebenfalls online.
-        if (t.name == 'subtasks' && _onlyOnline(r['task_id'])) continue;
+        if (t.name == 'subtasks' && _onlyOnline(r['task_id']) && !returning.contains(r['task_id'])) continue;
         final merged = _merge(t, r);
         if (merged == null) continue;
         _ingest(t, merged.row);
