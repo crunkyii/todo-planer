@@ -155,8 +155,14 @@ class SyncService extends ChangeNotifier {
     final b = backend;
     if (b == null || !b.ready) return;
     await _stopListening();
+    // In der Lücke abgemeldet: nichts mehr abonnieren.
+    if (!active) return;
     _listening = b;
     await b.listen(onChange: _onRemoteChange, onPoll: () => schedule(remote: true));
+    // Abgemeldet, während das Abo aufgebaut wurde: [detach] kam dafür zu früh, also hier beenden.
+    if (!active) return b.stopListening();
+    // Neu angehängt, während das Abo aufgebaut wurde: das spätere gilt.
+    if (_listening != b) return;
     await sync();
   }
 

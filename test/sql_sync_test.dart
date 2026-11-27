@@ -429,6 +429,15 @@ void main() {
         expect(server.calls['select tasks'], selects, reason: 'nach dem Abmelden kein Abgleich mehr');
       });
 
+      test('Abmelden, während das Anmelden noch läuft: kein Zeitgeber bleibt übrig', () async {
+        final a = await device(poll: const Duration(milliseconds: 700));
+        final attaching = a.sync.attach();
+        await a.sync.detach();
+        await attaching;
+        expect(a.sync.active, isFalse);
+        expect(a.sync.sql.polling, isFalse);
+      });
+
       test('Verbindung testen legt die Tabellen an – beliebig oft', () async {
         final empty = FakeSqlServer(kind);
         final backend = SqlBackend(config: () => null, open: empty.connect);
