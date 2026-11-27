@@ -125,4 +125,37 @@ void main() {
       expect(s.updatedAt.isAfter(later), isTrue);
     });
   });
+
+  test('validFieldTimes: falsche Typen und kaputte Texte gelten als ohne Zeitstempel', () {
+    final at = iso(t0);
+    expect(
+      validFieldTimes({
+        'updated_at': at,
+        fieldTimesColumn: {'title': 5},
+      }),
+      isNull,
+    );
+    expect(
+      validFieldTimes({
+        'updated_at': at,
+        fieldTimesColumn: {'title': 'kaputt'},
+      }),
+      isNull,
+    );
+    expect(validFieldTimes({'updated_at': at, fieldTimesColumn: '{nicht json'}), isNull);
+    expect(
+      validFieldTimes({
+        'updated_at': null,
+        fieldTimesColumn: {'title': at},
+      }),
+      isNull,
+    );
+    expect(
+      validFieldTimes({
+        'updated_at': at,
+        fieldTimesColumn: {'title': at},
+      }),
+      {'title': t0},
+    );
+  });
 }

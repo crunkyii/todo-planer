@@ -23,6 +23,9 @@ DateTime nextStamp(DateTime now, DateTime before) =>
 
 DateTime _time(Object? v) => DateTime.parse(v as String).toUtc();
 
+/// Wie [_time], aber `null` statt eines Wurfs, wenn der Wert kein Text ist.
+DateTime? _timeOrNull(Object? v) => v is String ? _time(v) : null;
+
 /// Die Zeitstempel je Gruppe einer Zeile – oder `null`, wenn sie keine brauchbaren hat. Dann
 /// gilt für diese Zeile wie früher: Die ganze Zeile mit dem neueren `updated_at` gewinnt.
 ///
@@ -34,10 +37,17 @@ Map<String, DateTime>? validFieldTimes(Map<String, Object?> row) {
   try {
     final raw = decodeFieldTimes(row[fieldTimesColumn]);
     if (raw is! Map || raw.isEmpty) return null;
-    final times = {for (final e in raw.entries) e.key as String: _time(e.value)};
+    final times = <String, DateTime>{};
+    for (final e in raw.entries) {
+      final (key, time) = (e.key, _timeOrNull(e.value));
+      if (key is! String || time == null) return null;
+      times[key] = time;
+    }
+    final updated = _timeOrNull(row['updated_at']);
+    if (updated == null) return null;
     final latest = times.values.reduce((a, b) => a.isAfter(b) ? a : b);
-    return latest.isAtSameMomentAs(_time(row['updated_at'])) ? times : null;
-  } on Object {
+    return latest.isAtSameMomentAs(updated) ? times : null;
+  } on FormatException {
     return null; // unlesbar: wie eine Zeile ohne Zeitstempel behandeln
   }
 }
