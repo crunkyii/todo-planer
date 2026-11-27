@@ -66,6 +66,11 @@ class Updater extends ChangeNotifier {
   final bool supported;
 
   final UpdatePlatform _platform;
+
+  /// Läuft direkt vor dem Start des Installers – unter Windows endet die App danach sofort.
+  /// Die App hängt hier das Wegschreiben offener Änderungen an.
+  Future<void> Function()? beforeLaunch;
+
   final http.Client _client;
   final Uri _manifestUrl;
   final SimplePublicKey _publicKey;
@@ -155,6 +160,7 @@ class Updater extends ChangeNotifier {
       // Nach dem Schließen der App nichts mehr starten (Windows beendete sie sonst noch einmal).
       if (_disposed) return;
       _set(UpdateState.installing);
+      await beforeLaunch?.call();
       launched = await _platform.launch(file);
       if (!launched) end = UpdateState.available;
     } on Object catch (e) {

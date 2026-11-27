@@ -83,7 +83,8 @@ class WindowsUpdate implements UpdatePlatform {
   }
 
   /// Startet den Installer ohne Fragen (nur ein Fortschrittsfenster) und beendet die App,
-  /// damit ihre Dateien ersetzt werden können. Der Installer startet danach die neue Version.
+  /// damit ihre Dateien ersetzt werden können (offene Änderungen schreibt vorher
+  /// `Updater.beforeLaunch` weg). Der Installer startet danach die neue Version.
   static Future<void> _runInstaller(String installer) async {
     await Process.start(installer, const ['/SILENT', '/NORESTART'], mode: ProcessStartMode.detached);
     exit(0);

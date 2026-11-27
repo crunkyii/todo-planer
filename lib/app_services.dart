@@ -38,6 +38,7 @@ class AppServices extends ChangeNotifier {
        flick = flick ?? FlickExport() {
     _adoptFlickPlugin();
     updater?.addListener(_announceUpdate);
+    updater?.beforeLaunch = store.flush;
     store.onLocalChange = _onLocalChange;
     store.addListener(_refreshRemindersAndWidgets);
     settings.addListener(_onSettingsChanged);

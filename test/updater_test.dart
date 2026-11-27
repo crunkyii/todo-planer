@@ -434,6 +434,19 @@ void main() {
       expect(t.requests.last.toString(), _installerUrl);
     });
 
+    test('vor dem Start des Installers werden offene Änderungen weggeschrieben', () async {
+      final t = _make(manifest: await _manifestBody());
+      final order = <String>[];
+      t.updater.beforeLaunch = () async {
+        await Future<void>.delayed(Duration.zero);
+        order.add('flush:${t.launched.length}');
+      };
+      await t.updater.check();
+      await t.updater.install();
+      expect(order, ['flush:0'], reason: 'vor dem Start, nicht danach');
+      expect(t.launched, hasLength(1));
+    });
+
     test('veränderte Datei wird nicht gestartet', () async {
       final t = _make(manifest: await _manifestBody(), installer: utf8.encode('Das ist ein anderer Installer'));
       await t.updater.check();
