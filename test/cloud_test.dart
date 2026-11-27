@@ -1,4 +1,5 @@
 // Start von Supabase über [Cloud.init] – mit dem echten Paket, aber gegen den nachgebauten Server.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -46,5 +47,66 @@ void main() {
     expect(listened, isFalse, reason: 'die App braucht keinen Anmelde-Rückruf über Links');
     expect(server.calls['GET user'], isNull, reason: 'der Token aus dem Link darf nicht geprüft werden');
     expect(cloud.user, isNull);
+  });
+
+  group('Einrichtung prüfen (validateSetup)', () {
+    const url = 'https://abcdefgh.supabase.co';
+    String jwt(String payload) =>
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${base64Url.encode(utf8.encode(payload)).replaceAll('=', '')}'
+        '.c2lnbmF0dXItc2lnbmF0dXItc2lnbmF0dXI';
+
+    test('Alter anon-Schlüssel (JWT) wird angenommen', () {
+      expect(validateSetup(url, jwt('{"iss":"supabase","role":"anon","exp":1999999999}')), isNull);
+    });
+
+    test('Geheimer service_role-Schlüssel (JWT) wird abgelehnt – auch ohne Klartext im Schlüssel', () {
+      final key = jwt('{"iss":"supabase","role" : "service_role","exp":1999999999}');
+      expect(key.contains('service_role'), isFalse, reason: 'steckt nur Base64-kodiert darin');
+      expect(validateSetup(url, key), SetupError.secretKey);
+    });
+
+    test('JWT mit unlesbarem Mittelteil: kein Absturz, nur das Format zählt', () {
+      expect(validateSetup(url, 'eyJ${'x' * 40}.%%%.sig'), isNull);
+      expect(validateSetup(url, 'eyJ${'x' * 40}'), isNull);
+      expect(validateSetup(url, 'eyJkurz'), SetupError.keyFormat);
+    });
+  });
+
+  group('Verbindung und Start', () {
+    late FakeSupabase server;
+    setUp(() async {
+      server = await FakeSupabase.start();
+      SharedPreferences.setMockInitialValues({});
+    });
+    tearDown(() => server.stop());
+
+    test('testConnection: erreichbarer Server ja, keiner nein', () async {
+      expect(await testConnection(server.url, 'sb_publishable_test_key_123'), isTrue);
+      expect(server.calls.keys.where((k) => k.contains('categories')), isNotEmpty);
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = closed.port;
+      await closed.close();
+      expect(await testConnection('http://127.0.0.1:$port', 'sb_publishable_test_key_123'), isFalse);
+    });
+
+    test('Cloud.init: einmal starten, gleiche Daten nicht neu, andere Datenbank wechseln', () async {
+      final cloud = Cloud();
+      expect(cloud.ready, isFalse);
+      expect(cloud.user, isNull);
+      await cloud.signOut(); // ohne Start: nichts zu tun
+      final c = CloudConfig(server.url, 'sb_publishable_test_key_123');
+      await cloud.init(c);
+      addTearDown(Supabase.instance.dispose);
+      expect(cloud.ready, isTrue);
+      final first = cloud.client;
+      await cloud.init(CloudConfig(server.url, 'sb_publishable_test_key_123'));
+      expect(identical(cloud.client, first), isTrue, reason: 'dieselbe Datenbank: kein Neustart');
+
+      final other = await FakeSupabase.start();
+      addTearDown(other.stop);
+      await cloud.init(CloudConfig(other.url, 'sb_publishable_test_key_123'));
+      expect(identical(cloud.client, first), isFalse);
+      expect(cloud.client.rest.url, startsWith(other.url));
+    });
   });
 }
