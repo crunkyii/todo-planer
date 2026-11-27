@@ -144,6 +144,42 @@ void main() {
     expect(ascii.decode(pdf.sublist(0, 5)), '%PDF-');
   });
 
+  test('PDF: Notiz mit 200 kurzen Zeilen und sehr lange Kategorie ergeben ein Dokument', () async {
+    store.addCategory(name: 'Kategorie ${'sehr lang ' * 30}', color: '#3D9BE9', offset: 0);
+    final cat = store.categories.last.id;
+    store.addTask(
+      title: 'Notizen',
+      categoryId: cat,
+      dueDate: today(),
+      dueTime: null,
+      subs: const [],
+      notes: [for (var i = 0; i < 200; i++) 'Zeile $i'].join('\n'),
+    );
+    final pdf = await exportBytes(buildExport(store, l, f), ExportFormat.pdf);
+    expect(ascii.decode(pdf.sublist(0, 5)), '%PDF-');
+  });
+
+  test('PDF-Zeilen: langer Text geht in Fortsetzungszeilen weiter, nichts wird gekürzt', () {
+    final notes = [for (var i = 0; i < 200; i++) 'Zeile $i'].join('\n');
+    final long = 'Wort ' * 500;
+    final category = 'Kategorie ${'x' * 60}';
+    final rows = pdfRows(['Titel', category, notes, long], (i) => i != 1);
+    expect(rows.length, greaterThan(1));
+    expect(rows.first.first, 'Titel');
+    expect(rows.skip(1).map((r) => r.first), everyElement(''), reason: 'der Name steht nur einmal');
+    for (final r in rows) {
+      for (final c in r) {
+        expect(c.length, lessThanOrEqualTo(pdfCellMax + pdfCellLines));
+        expect('\n'.allMatches(c).length, lessThan(pdfCellLines));
+      }
+      expect(r[1].split('\n').map((x) => x.length), everyElement(lessThanOrEqualTo(pdfNarrowWidth)));
+    }
+    String joined(int i) => [for (final r in rows) r[i]].where((c) => c.isNotEmpty).join('\n');
+    expect(joined(2), notes);
+    expect(joined(3).replaceAll('\n', ' ').trim(), long.trim());
+    expect(joined(1).replaceAll('\n', ''), category.replaceAll(' ', ''));
+  });
+
   test('PDF-Schrift: Umlaute bleiben, Emojis und Sonderzeichen werden ersetzt', () {
     expect(pdfSafe('Jänner „Größe“ – 5 € 🎂'), 'Jänner "Größe" - 5 EUR ?');
   });

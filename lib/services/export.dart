@@ -206,26 +206,63 @@ String pdfSafe(String s) {
   return out.toString();
 }
 
-/// Längster Text einer Zelle im PDF. Eine Tabellenzeile kann nicht über zwei Seiten gehen –
-/// wäre sie höher als eine Seite, würde die PDF-Bibliothek endlos neue Seiten anlegen.
+/// Höchstens so viel Text steht im PDF in einer Zelle einer Tabellenzeile. Eine Tabellenzeile
+/// kann nicht über zwei Seiten gehen – wäre sie höher als eine Seite, legte die PDF-Bibliothek
+/// endlos neue Seiten an. Längeres (Notiz, viele Unteraufgaben) geht in Fortsetzungszeilen
+/// weiter; gekürzt wird nichts.
 const pdfCellMax = 400;
 
-/// In den schmalen Spalten (Datum, Kategorie …) passt weniger Text in eine Seitenhöhe.
-const pdfNarrowCellMax = 120;
+/// Höchstens so viele Zeilen je Zelle – auch kurze Zeilen brauchen jede ihre Höhe.
+const pdfCellLines = 15;
 
-String _pdfCell(String v, {required bool wide}) {
-  final max = wide ? pdfCellMax : pdfNarrowCellMax;
-  return pdfSafe(v.length > max ? '${v.substring(0, max)}...' : v);
+/// Schmale Spalten (Datum, Kategorie …) sind so breit wie ihr Inhalt: Längere Texte brechen nach
+/// so vielen Zeichen um, sonst nähme eine sehr lange Kategorie Titel und Notiz den Platz weg.
+const pdfNarrowWidth = 20;
+
+/// Teilt eine Zeile der Tabelle auf eine oder mehrere Zeilen im PDF auf: Jede Zelle hat höchstens
+/// [pdfCellMax] Zeichen und [pdfCellLines] Zeilen, der Rest steht in den Zeilen darunter.
+/// [wide] = breite Spalte (Name, Unteraufgaben, Notiz); schmale brechen nach [pdfNarrowWidth] um.
+List<List<String>> pdfRows(List<String> row, bool Function(int column) wide) {
+  final cells = [for (final (i, v) in row.indexed) _pdfChunks(pdfSafe(v), wide(i) ? pdfCellMax : pdfNarrowWidth)];
+  final n = cells.fold(1, (m, c) => c.length > m ? c.length : m);
+  return [
+    for (var k = 0; k < n; k++) [for (final c in cells) k < c.length ? c[k] : ''],
+  ];
+}
+
+/// [text] in Stücke für je eine Zelle; jede Zeile höchstens [width] Zeichen (an Leerzeichen
+/// umgebrochen, wo es geht).
+List<String> _pdfChunks(String text, int width) {
+  final lines = <String>[];
+  for (var line in text.split('\n')) {
+    while (line.length > width) {
+      final cut = line.lastIndexOf(' ', width);
+      final at = cut > 0 ? cut : width;
+      lines.add(line.substring(0, at));
+      line = line.substring(cut > 0 ? at + 1 : at);
+    }
+    lines.add(line);
+  }
+  final out = <String>[];
+  var chunk = <String>[];
+  var chars = 0;
+  for (final line in lines) {
+    if (chunk.isNotEmpty && (chunk.length >= pdfCellLines || chars + line.length > pdfCellMax)) {
+      out.add(chunk.join('\n'));
+      chunk = [];
+      chars = 0;
+    }
+    chunk.add(line);
+    chars += line.length;
+  }
+  out.add(chunk.join('\n'));
+  return out;
 }
 
 /// PDF zum Lesen und Drucken: Titel, Stand und je Bereich eine Tabelle.
 Future<Uint8List> exportPdf(ExportData data) {
   final doc = pw.Document(title: pdfSafe(data.title), creator: pdfSafe(data.title));
-  const ink = PdfColor.fromInt(0xFF1F2933);
   const soft = PdfColor.fromInt(0xFF6B7785);
-  const head = PdfColor.fromInt(0xFF2F6FB0);
-  const stripe = PdfColor.fromInt(0xFFF2F6FA);
-  const line = PdfColor.fromInt(0xFFD5DDE5);
 
   doc.addPage(
     pw.MultiPage(
@@ -240,7 +277,7 @@ Future<Uint8List> exportPdf(ExportData data) {
       build: (c) => [
         pw.Text(
           pdfSafe(data.title),
-          style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold, color: ink),
+          style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold, color: _ink),
         ),
         pw.SizedBox(height: 2),
         pw.Text(pdfSafe(data.stamp), style: const pw.TextStyle(fontSize: 10, color: soft)),
@@ -249,42 +286,53 @@ Future<Uint8List> exportPdf(ExportData data) {
           pw.SizedBox(height: 18),
           pw.Text(
             pdfSafe('${t.title} (${t.rows.length})'),
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: ink),
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: _ink),
           ),
           pw.SizedBox(height: 6),
-          if (t.rows.isEmpty)
-            pw.Text('-', style: const pw.TextStyle(fontSize: 10, color: soft))
-          else
-            pw.TableHelper.fromTextArray(
-              headers: [for (final h in t.head) pdfSafe(h)],
-              data: [
-                for (final r in t.rows)
-                  [for (final (i, v) in r.indexed) _pdfCell(v, wide: i == t.main || t.wide.contains(i))],
-              ],
-              border: const pw.TableBorder(
-                horizontalInside: pw.BorderSide(color: line, width: 0.5),
-                bottom: pw.BorderSide(color: line, width: 0.5),
-              ),
-              headerStyle: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
-              headerDecoration: const pw.BoxDecoration(color: head),
-              headerAlignment: pw.Alignment.centerLeft,
-              cellStyle: const pw.TextStyle(fontSize: 9.5, color: ink),
-              cellAlignment: pw.Alignment.topLeft,
-              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              oddRowDecoration: const pw.BoxDecoration(color: stripe),
-              // Schmale Spalten (Datum, Ja/Nein …) so breit wie ihr Inhalt; Name, Unteraufgaben und
-              // Notiz teilen sich den Rest.
-              columnWidths: {
-                t.main: const pw.FlexColumnWidth(3),
-                for (final w in t.wide) w: const pw.FlexColumnWidth(2),
-              },
-              defaultColumnWidth: const pw.IntrinsicColumnWidth(),
-            ),
+          if (t.rows.isEmpty) pw.Text('-', style: const pw.TextStyle(fontSize: 10, color: soft)) else _pdfTable(t),
         ],
       ],
     ),
   );
   return doc.save();
+}
+
+/// Schriftfarbe im PDF.
+const _ink = PdfColor.fromInt(0xFF1F2933);
+
+pw.Widget _pdfTable(ExportTable t) {
+  const head = PdfColor.fromInt(0xFF2F6FB0);
+  const stripe = PdfColor.fromInt(0xFFF2F6FA);
+  const line = PdfColor.fromInt(0xFFD5DDE5);
+  // Fortsetzungszeilen bekommen den Streifen ihrer Zeile, damit man sieht, was zusammengehört.
+  final rows = <List<String>>[], odd = <bool>[];
+  for (final (n, r) in t.rows.indexed) {
+    for (final part in pdfRows(r, (i) => i == t.main || t.wide.contains(i))) {
+      rows.add(part);
+      odd.add(n.isOdd);
+    }
+  }
+  return pw.TableHelper.fromTextArray(
+    headers: [for (final h in t.head) pdfSafe(h)],
+    data: rows,
+    border: const pw.TableBorder(
+      horizontalInside: pw.BorderSide(color: line, width: 0.5),
+      bottom: pw.BorderSide(color: line, width: 0.5),
+    ),
+    headerStyle: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+    headerDecoration: const pw.BoxDecoration(color: head),
+    headerAlignment: pw.Alignment.centerLeft,
+    cellStyle: const pw.TextStyle(fontSize: 9.5, color: _ink),
+    cellAlignment: pw.Alignment.topLeft,
+    cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+    // `rowNum` zählt die Kopfzeile mit.
+    cellDecoration: (_, _, rowNum) =>
+        odd[rowNum - 1] ? const pw.BoxDecoration(color: stripe) : const pw.BoxDecoration(),
+    // Schmale Spalten (Datum, Ja/Nein …) so breit wie ihr Inhalt (umgebrochen, siehe
+    // [pdfNarrowWidth]); Name, Unteraufgaben und Notiz teilen sich den Rest.
+    columnWidths: {t.main: const pw.FlexColumnWidth(3), for (final w in t.wide) w: const pw.FlexColumnWidth(2)},
+    defaultColumnWidth: const pw.IntrinsicColumnWidth(),
+  );
 }
 
 /// Öffnet „Speichern unter“ und schreibt die Datei. `false`, wenn abgebrochen wurde.
