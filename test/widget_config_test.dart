@@ -140,6 +140,9 @@ void main() {
       expect(WidgetRange.weeks2.end(d), DateTime(2026, 12, 4));
       expect(WidgetRange.month.end(d), DateTime(2026, 12, 20));
       expect(WidgetRange.month.end(DateTime(2027, 1, 31)), DateTime(2027, 2, 28), reason: 'kein 31. Februar');
+      for (final r in [WidgetRange.days3, WidgetRange.week, WidgetRange.month]) {
+        expect(r.end(DateTime(2026, 11, 20, 15, 30)), r.end(d), reason: '\$r: Uhrzeit zählt nicht');
+      }
       expect(WidgetRange.month.end(DateTime(2026, 12, 15)), DateTime(2027, 1, 15));
       expect(WidgetRange.all.end(d), isNull);
     });

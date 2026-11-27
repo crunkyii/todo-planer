@@ -27,14 +27,18 @@ enum WidgetRange {
   all;
 
   /// Letzter Tag, der noch gezeigt wird (null = alles). Gleiche Rechnung wie `WidgetData.rangeEnd`
-  /// in Kotlin: ein Monat ist derselbe Tag im nächsten Monat (oder dessen letzter).
-  DateTime? end(DateTime today) => switch (this) {
-    days3 => addDays(today, 3),
-    week => addDays(today, 7),
-    weeks2 => addDays(today, 14),
-    month => DateTime(today.year, today.month + 1, today.day.clamp(1, DateTime(today.year, today.month + 2, 0).day)),
-    all => null,
-  };
+  /// in Kotlin: ein Monat ist derselbe Tag im nächsten Monat (oder dessen letzter). Immer
+  /// Mitternacht – die Uhrzeit von [today] zählt nicht.
+  DateTime? end(DateTime today) {
+    final d = sod(today);
+    return switch (this) {
+      days3 => addDays(d, 3),
+      week => addDays(d, 7),
+      weeks2 => addDays(d, 14),
+      month => DateTime(d.year, d.month + 1, d.day.clamp(1, DateTime(d.year, d.month + 2, 0).day)),
+      all => null,
+    };
+  }
 }
 
 /// Form des Hintergrunds: rund wie die Samsung-/System-Widgets, leicht rund oder eckig.
