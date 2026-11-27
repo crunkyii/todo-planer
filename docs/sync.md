@@ -7,6 +7,10 @@ Die App zeigt diese Schritte auch selbst an („Datenbank verbinden“).
 3. Unter **Project Settings → API Keys** die **Project URL** (`https://….supabase.co`) und den **Publishable Key** (`sb_publishable_…`, bei älteren Projekten der `anon`-Key `eyJ…`) kopieren und in der App einfügen.
    **Niemals den Secret Key (`sb_secret_…` / `service_role`) eingeben** – die App lehnt ihn ab.
 4. In der App ein Konto erstellen (einmalig, danach bleibt man angemeldet).
+   Ist in Supabase **„Confirm email“** an (Standard), kommt zuerst eine Mail. Der Link darin führt nach dem Bestätigen
+   auf die **„Site URL“** des Projekts (ohne Änderung `http://localhost:3000`, also eine Fehlerseite) – das ist egal,
+   die Bestätigung gilt trotzdem. Danach in der App anmelden. Wer die Mail nicht will: unter
+   **Authentication → Sign In / Providers → Email** „Confirm email“ ausschalten, bevor das Konto angelegt wird.
 5. Danach in Supabase unter **Authentication → Sign In / Providers** die Option **„Allow new users to sign up“** ausschalten. Dann kann sich niemand sonst ein Konto in deiner Datenbank anlegen.
 
 Auf weiteren Geräten: beim ersten Start **„Ich habe schon ein Konto“** wählen, gleiche URL und gleichen Key eingeben und mit demselben Konto **anmelden**.
