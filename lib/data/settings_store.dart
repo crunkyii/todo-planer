@@ -90,8 +90,13 @@ class SettingsStore extends ChangeNotifier {
   /// Wird gerade abgeglichen (Supabase oder eigene SQL-Datenbank)?
   bool get syncs => syncMode == SyncMode.cloud || syncMode == SyncMode.sql;
 
-  /// Zu wem die lokalen Daten gehören („host|userId“). `null` = lokale Daten ohne Konto.
+  /// Zu wem die lokalen Daten gehören („host|userId“). `null` = lokale Daten ohne Konto,
+  /// [unknownOwner] = unbekannt (die gespeicherten Angaben waren unlesbar).
   String? owner;
+
+  /// Besitzer der lokalen Daten, wenn `sync.v1` unlesbar war: Sie gelten dann wie die eines
+  /// anderen Kontos – beim Anmelden wird nichts davon ungefragt in das Konto hochgeladen.
+  static const unknownOwner = '?';
 
   /// Zeitstempel des letzten Downloads je Tabelle (Server-Zeit `synced_at`).
   Map<String, String> pullCursor = {};
@@ -204,20 +209,26 @@ class SettingsStore extends ChangeNotifier {
     final sync = _decode(_kSync);
     if (sync != null) {
       syncMode = SyncMode.values.asNameMap()[sync['mode']] ?? SyncMode.none;
-      final url = sync['url'] as String?, key = sync['key'] as String?;
+      final url = _as<String>(sync['url']), key = _as<String>(sync['key']);
       if (url != null && key != null) cloud = CloudConfig(url, key);
       sql = SqlConfig.fromJson(sync['sql']);
-      owner = sync['owner'] as String?;
-      pullCursor = Map<String, String>.from((sync['cursor'] as Map?) ?? const {});
-      unsent = {...?(sync['unsent'] as List?)?.whereType<String>()};
+      final o = sync['owner'];
+      owner = o == null || o is String ? o as String? : unknownOwner;
+      pullCursor = {
+        for (final e in (_as<Map>(sync['cursor']) ?? const {}).entries)
+          if (e.key is String && e.value is String) e.key as String: e.value as String,
+      };
+      unsent = {...?_as<List>(sync['unsent'])?.whereType<String>()};
+    } else if (_prefs.containsKey(_kSync)) {
+      owner = unknownOwner;
     }
     final d = _decode(_kDevice);
     if (d != null) {
-      weekFirstDay = ((d['week_first'] as num?)?.toInt() ?? 0).clamp(0, 6);
-      boardVisible = ((d['board_visible'] as num?)?.toInt() ?? 3).clamp(boardVisibleMin, boardVisibleMax);
-      boardHidden = {...?(d['board_hidden'] as List?)?.whereType<String>()};
-      boardCats = [...?(d['board_cats'] as List?)?.whereType<String>()];
-      boardOrder = [...?(d['board_order'] as List?)?.whereType<String>()];
+      weekFirstDay = (_as<num>(d['week_first'])?.toInt() ?? 0).clamp(0, 6);
+      boardVisible = (_as<num>(d['board_visible'])?.toInt() ?? 3).clamp(boardVisibleMin, boardVisibleMax);
+      boardHidden = {...?_as<List>(d['board_hidden'])?.whereType<String>()};
+      boardCats = [...?_as<List>(d['board_cats'])?.whereType<String>()];
+      boardOrder = [...?_as<List>(d['board_order'])?.whereType<String>()];
       flick = d['flick'] == true;
       if (d['ext'] case final Map ext) {
         extensionsKnown = true;
@@ -232,33 +243,41 @@ class SettingsStore extends ChangeNotifier {
     dates.weekFirstDay = weekFirstDay;
   }
 
+  static T? _as<T>(Object? v) => v is T ? v : null;
+
+  /// Der gespeicherte Wert als JSON-Objekt – `null`, wenn nichts oder etwas Unlesbares
+  /// gespeichert ist (kein JSON, kein Objekt, falscher Typ). Ein beschädigter Wert darf den
+  /// Start nicht verhindern: Es gelten dann die Standardwerte.
   Map<String, Object?>? _decode(String key) {
-    final raw = _prefs.getString(key);
-    if (raw == null) return null;
     try {
-      return (jsonDecode(raw) as Map).cast<String, Object?>();
-    } on FormatException {
-      return null;
+      final raw = _prefs.getString(key);
+      if (raw == null) return null;
+      final v = jsonDecode(raw);
+      if (v is Map) return {for (final e in v.entries) '${e.key}': e.value};
+    } on Object catch (e) {
+      debugPrint('Einstellung $key unlesbar: ${e.runtimeType}');
     }
+    return null;
   }
 
   void _apply(Map<String, Object?> s) {
-    if (_supported(s['lang'] as String?) case final v?) lang = v;
-    theme = (s['theme'] as String?) ?? theme;
+    if (_supported(_as<String>(s['lang'])) case final v?) lang = v;
+    theme = _as<String>(s['theme']) ?? theme;
     mode = AppMode.values.asNameMap()[s['mode']] ?? mode;
-    raster = _clampRaster((s['raster'] as num?)?.toInt() ?? raster);
-    dayStart = ((s['day_start'] as num?)?.toInt() ?? dayStart).clamp(dayStartMin, dayStartMax);
-    dayEnd = ((s['day_end'] as num?)?.toInt() ?? dayEnd).clamp(dayEndMin, dayEndMax);
+    raster = _clampRaster(_as<num>(s['raster'])?.toInt() ?? raster);
+    dayStart = (_as<num>(s['day_start'])?.toInt() ?? dayStart).clamp(dayStartMin, dayStartMax);
+    dayEnd = (_as<num>(s['day_end'])?.toInt() ?? dayEnd).clamp(dayEndMin, dayEndMax);
     remind = switch (s['remind']) {
       final bool b => b,
       1 => true,
       0 => false,
       _ => remind,
     };
-    final u = s['updated_at'] as String?;
-    if (u != null) updatedAt = DateTime.parse(u).toUtc();
+    if (_time(s['updated_at']) case final u?) updatedAt = u;
     if (s['dirty'] is bool) dirty = s['dirty'] as bool;
   }
+
+  static DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v)?.toUtc() : null;
 
   static int _clampRaster(int r) => rasterChoices.contains(r) ? r : 15;
 
@@ -302,8 +321,8 @@ class SettingsStore extends ChangeNotifier {
 
   /// Übernimmt Einstellungen von Supabase, wenn sie neuer sind.
   bool mergeRemote(Map<String, Object?> row) {
-    final remoteAt = DateTime.parse(row['updated_at'] as String).toUtc();
-    if (!remoteAt.isAfter(updatedAt)) return false;
+    final remoteAt = _time(row['updated_at']);
+    if (remoteAt == null || !remoteAt.isAfter(updatedAt)) return false;
     _apply(row);
     dirty = false;
     _saveSettings();

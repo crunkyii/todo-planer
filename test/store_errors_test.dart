@@ -1,8 +1,11 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
+import 'package:todo_liste/data/settings_store.dart';
+import 'package:todo_liste/data/sql/sql_backend.dart';
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/util/dates.dart';
 
@@ -109,6 +112,105 @@ void main() {
       db.failArchive = false;
       expect(store.tasks.map((x) => x.id), contains(t.id));
       expect(store.olderWaiting(), 0);
+    });
+  });
+
+  group('Kaputte Zeilen überspringen', () {
+    Future<SettingsStore> settingsWith(Map<String, Object> prefs) async {
+      SharedPreferences.resetStatic();
+      SharedPreferences.setMockInitialValues(prefs);
+      return SettingsStore(await SharedPreferences.getInstance());
+    }
+
+    test('Einstellungen mit falschen Typen: Standardwerte statt Absturz', () async {
+      final s = await settingsWith({
+        'settings.v1': '{"lang":7,"theme":3,"raster":"15","day_start":"x","updated_at":"kein Datum","dirty":"ja"}',
+        'sync.v1': '{"mode":"cloud","url":1,"key":"k","owner":"h|u","cursor":{"tasks":3,"habits":"2026-01-01"},"unsent":"x"}',
+        'device.v1': '{"week_first":"x","board_visible":[1],"board_hidden":"a"}',
+      });
+      expect(s.theme, 'himmel');
+      expect(s.raster, 15);
+      expect(s.dayStart, 6);
+      expect(s.updatedAt, DateTime.fromMillisecondsSinceEpoch(0, isUtc: true));
+      expect(s.dirty, isFalse);
+      expect(s.syncMode, SyncMode.cloud);
+      expect(s.cloud, isNull);
+      expect(s.owner, 'h|u');
+      expect(s.pullCursor, {'habits': '2026-01-01'});
+      expect(s.unsent, isEmpty);
+      expect(s.weekFirstDay, 0);
+      expect(s.boardHidden, isEmpty);
+    });
+
+    test('Gültiges JSON, aber kein Objekt: kein Absturz', () async {
+      final s = await settingsWith({'settings.v1': '[1,2]', 'device.v1': '"text"', 'sync.v1': '{"mode":"local"}'});
+      expect(s.theme, 'himmel');
+      expect(s.syncMode, SyncMode.local);
+      expect(s.owner, isNull, reason: 'gültig gespeichert, nur ohne Konto');
+    });
+
+    test('Unlesbares sync.v1: Besitzer unbekannt, nicht „ohne Konto“', () async {
+      for (final raw in ['kaputt', '[]', '{"owner":5}']) {
+        final s = await settingsWith({'sync.v1': raw});
+        expect(s.owner, SettingsStore.unknownOwner, reason: raw);
+      }
+      expect((await settingsWith({})).owner, isNull);
+    });
+
+    test('Einstellungen vom Server mit unlesbarem Zeitstempel werden nicht übernommen', () async {
+      final s = await settingsWith({});
+      expect(s.mergeRemote({'theme': 'wald', 'updated_at': 12}), isFalse);
+      expect(s.theme, 'himmel');
+    });
+
+    test('Unlesbare lokale Zeile: der Start geht weiter, die Zeile bleibt in der Datenbank', () async {
+      final ok = store.addTask(title: 'ok', categoryId: cat(), dueDate: today(), dueTime: null, subs: const []);
+      await store.flush();
+      await db.put(tasksTable, {...ok.toJson(), 'id': 'kaputt', 'due_date': 'kein Datum'}, dirty: false);
+      await store.load();
+      expect(store.tasks.map((t) => t.title), ['ok']);
+      expect(store.skippedLocal, 1);
+      expect((await db.all(tasksTable)).map((r) => r['id']), contains('kaputt'));
+    });
+
+    test('Unlesbare Server-Zeile: wird übersprungen, die übrigen kommen an', () async {
+      final now = nowUtc();
+      Map<String, Object?> row(String id) => Task(
+        id: id,
+        title: id,
+        categoryId: cat(),
+        dueDate: today(),
+        dueTime: null,
+        done: false,
+        doneAt: null,
+        createdAt: now,
+        updatedAt: now,
+      ).toJson();
+      await store.applyRemote(tasksTable, [
+        row('a'),
+        {...row('kaputt'), 'title': null},
+        {...row('ohne-datum'), 'due_date': 7},
+        row('b'),
+      ]);
+      expect(store.tasks.map((t) => t.id), containsAll(['a', 'b']));
+      expect(store.taskById('kaputt'), isNull);
+      expect(store.skippedRemote, 2);
+      await store.applyRemote(habitLogsTable, [
+        {'habit_id': 3, 'day': '2026-11-18', 'done': true, 'updated_at': now.toIso8601String()},
+      ]);
+      expect(store.skippedRemote, 3);
+      expect(store.returningFromArchive([{'id': 'x', 'title': 1}]), isEmpty);
+    });
+
+    test('Eigene SQL-Datenbank: unbrauchbare Werte lassen die Seite nicht scheitern', () {
+      final r = SqlBackend.fromDb(tasksTable, {
+        'id': 'x',
+        'remind_min': 'viel',
+        'field_times': '{kaputt',
+        'updated_at': '2026-11-18T10:00:00.000Z',
+      });
+      expect(r['remind_min'], 'viel');
+      expect(r['field_times'], isNull);
     });
   });
 }

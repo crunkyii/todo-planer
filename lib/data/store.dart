@@ -182,9 +182,18 @@ class Store extends ChangeNotifier {
     final archived = await db.archived();
     final waiting = await db.pendingCount();
     _clearMemory();
+    var skipped = 0;
     for (final MapEntry(key: t, value: list) in rows.entries) {
       for (final r in list) {
-        _ingest(t, r);
+        // Eine Zeile, die das Modell nicht lesen kann, darf den Start nicht verhindern: Sie wird
+        // übersprungen und gezählt, aber nicht gelöscht.
+        try {
+          _ingest(t, r);
+        } on Object catch (e) {
+          skipped++;
+          debugPrint('Lokale Zeile in ${t.name} unlesbar: ${e.runtimeType}');
+          continue;
+        }
         if (r['dirty'] != 1) continue;
         // Wolken-Symbol: Aufgaben, deren eigene Zeile oder eine Unteraufgabe noch wartet.
         if (t == tasksTable) pendingTaskIds.add(r['id'] as String);
@@ -196,8 +205,15 @@ class Store extends ChangeNotifier {
     }
     _attachSubs();
     pending = waiting;
+    skippedLocal = skipped;
     notifyListeners();
   }
+
+  /// Lokale Zeilen, die beim letzten [load] unlesbar waren (übersprungen, nicht gelöscht).
+  int skippedLocal = 0;
+
+  /// Server-Zeilen, die [applyRemote] in dieser Sitzung nicht lesen konnte (übersprungen).
+  int skippedRemote = 0;
 
   /// Legt eine Zeile – aus der lokalen Datenbank oder vom Server – als Modell im Speicher ab.
   void _ingest(TableSpec t, Map<String, Object?> row) {
@@ -1069,41 +1085,48 @@ class Store extends ChangeNotifier {
     final notes = <ArchivedDone>[];
     var olderChanged = false;
     for (final r in rows) {
-      if (t.name == 'tasks' && !_tasks.containsKey(r['id'])) {
-        final x = Task.fromJson(r);
-        final loaded = _older[x.id];
-        olderChanged = olderChanged || loaded != null;
-        final stays = x.isOldDone(now) && !x.deleted;
-        if (loaded != null && stays) {
-          // Gerade nachgeladen und angezeigt: den neuen Stand zeigen. Die Unteraufgaben und
-          // ihr gemerkter Stand bleiben – sonst bekäme eine Änderung daran keinen Zeitstempel.
-          _older[x.id] = x..subs = loaded.subs;
-          _remember(t, x.toJson(), r, older: true);
-        } else if (loaded != null) {
-          // Gelöscht oder nicht mehr „alt erledigt“: Sie ist keine Nachgeladene mehr.
-          _older.remove(x.id);
-          _olderSaved.remove(_savedKey(tasksTable, x.id));
-          for (final s in loaded.subs) {
-            _olderSaved.remove(_savedKey(subtasksTable, s.id));
+      // Eine unlesbare Zeile (z. B. direkt in der Datenbank geändert) überspringen und zählen –
+      // sonst bliebe der Abruf dieser und aller folgenden Tabellen für immer hängen.
+      try {
+        if (t.name == 'tasks' && !_tasks.containsKey(r['id'])) {
+          final x = Task.fromJson(r);
+          final loaded = _older[x.id];
+          olderChanged = olderChanged || loaded != null;
+          final stays = x.isOldDone(now) && !x.deleted;
+          if (loaded != null && stays) {
+            // Gerade nachgeladen und angezeigt: den neuen Stand zeigen. Die Unteraufgaben und
+            // ihr gemerkter Stand bleiben – sonst bekäme eine Änderung daran keinen Zeitstempel.
+            _older[x.id] = x..subs = loaded.subs;
+            _remember(t, x.toJson(), r, older: true);
+          } else if (loaded != null) {
+            // Gelöscht oder nicht mehr „alt erledigt“: Sie ist keine Nachgeladene mehr.
+            _older.remove(x.id);
+            _olderSaved.remove(_savedKey(tasksTable, x.id));
+            for (final s in loaded.subs) {
+              _olderSaved.remove(_savedKey(subtasksTable, s.id));
+            }
+          }
+          if (x.isOldDone(now)) {
+            final a = x.archived;
+            if (_archived[x.id] != a) {
+              _archived[x.id] = a;
+              notes.add(a);
+              olderChanged = true;
+            }
+            continue;
           }
         }
-        if (x.isOldDone(now)) {
-          final a = x.archived;
-          if (_archived[x.id] != a) {
-            _archived[x.id] = a;
-            notes.add(a);
-            olderChanged = true;
-          }
-          continue;
-        }
+        // Unteraufgaben einer ausgelagerten Aufgabe bleiben ebenfalls online.
+        if (t.name == 'subtasks' && _onlyOnline(r['task_id'])) continue;
+        final merged = _merge(t, r);
+        if (merged == null) continue;
+        _ingest(t, merged.row);
+        (merged.ahead ? ahead : accepted).add(merged.row);
+        if (t.name == 'tasks') _unarchive(merged.row['id'] as String);
+      } on Object catch (e) {
+        skippedRemote++;
+        debugPrint('Zeile in ${t.name} vom Server unlesbar: ${e.runtimeType}');
       }
-      // Unteraufgaben einer ausgelagerten Aufgabe bleiben ebenfalls online.
-      if (t.name == 'subtasks' && _onlyOnline(r['task_id'])) continue;
-      final merged = _merge(t, r);
-      if (merged == null) continue;
-      (merged.ahead ? ahead : accepted).add(merged.row);
-      _ingest(t, merged.row);
-      if (t.name == 'tasks') _unarchive(merged.row['id'] as String);
     }
     // Alle Schreibvorgänge sofort abschicken (ohne `await` dazwischen): Ändert der Nutzer
     // währenddessen eine dieser Zeilen, landet seine Änderung sicher danach in der Datenbank.
@@ -1134,8 +1157,18 @@ class Store extends ChangeNotifier {
     final now = nowUtc();
     return [
       for (final r in rows)
-        if (_onlyOnline(r['id']) && !Task.fromJson(r).isOldDone(now)) r['id'] as String,
+        if (_onlyOnline(r['id']))
+          if (_read(() => Task.fromJson(r)) case final x? when !x.isOldDone(now)) x.id,
     ];
+  }
+
+  /// Liest ein Modell aus einer Server-Zeile – `null`, wenn sie unlesbar ist.
+  static T? _read<T>(T Function() read) {
+    try {
+      return read();
+    } on Object {
+      return null;
+    }
   }
 
   // ---------- Ältere erledigte Aufgaben: nur online ----------
@@ -1210,12 +1243,12 @@ class Store extends ChangeNotifier {
     final now = nowUtc();
     final subsOf = <String, List<Subtask>>{};
     for (final r in subs) {
-      final s = Subtask.fromJson(r);
-      if (!s.deleted) (subsOf[s.taskId] ??= []).add(s);
+      final s = _read(() => Subtask.fromJson(r));
+      if (s != null && !s.deleted) (subsOf[s.taskId] ??= []).add(s);
     }
     return [
       for (final r in tasks)
-        if (Task.fromJson(r) case final x when !x.deleted && x.isOldDone(now) && _onlyOnline(x.id))
+        if (_read(() => Task.fromJson(r)) case final x? when !x.deleted && x.isOldDone(now) && _onlyOnline(x.id))
           x..subs = ((subsOf[x.id] ?? [])..sort((a, b) => a.position.compareTo(b.position))),
     ];
   }

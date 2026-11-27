@@ -154,16 +154,26 @@ class SqlBackend implements SyncBackend {
     };
   }
 
+  /// Wirft nie: Einen unbrauchbaren Wert lässt sie stehen – die Zeile überspringt dann der Store
+  /// beim Übernehmen, statt dass die ganze Seite des Abrufs scheitert.
   static Object? _fromDbValue(TableSpec t, String column, Object? v) {
     if (v == null) return null;
     if (t.bools.contains(column)) return v == true || v == 1 || v == '1' || (v is BigInt && v == BigInt.one);
-    if (column == fieldTimesColumn) return v is String ? (v.isEmpty ? null : jsonDecode(v)) : v;
+    if (column == fieldTimesColumn) {
+      if (v is! String) return v;
+      if (v.isEmpty) return null;
+      try {
+        return jsonDecode(v);
+      } on FormatException {
+        return null; // unlesbar: wie eine Zeile ohne Zeitstempel je Feld
+      }
+    }
     if (t.columns[column]!.startsWith('INTEGER')) {
       return switch (v) {
         final int i => i,
         final BigInt b => b.toInt(),
         final num n => n.toInt(),
-        _ => int.parse('$v'),
+        _ => int.tryParse('$v') ?? v,
       };
     }
     return v is String ? v : '$v';
