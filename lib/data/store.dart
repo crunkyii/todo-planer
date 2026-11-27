@@ -296,6 +296,7 @@ class Store extends ChangeNotifier {
     _older.clear();
     _olderMissing.clear();
     pendingTaskIds.clear();
+    _subsTouched.clear();
   }
 
   void _attachSubs() {
@@ -1468,7 +1469,8 @@ class Store extends ChangeNotifier {
       'habits' => Habit.fromJson(r).toJson(),
       'week_blocks' => WeekBlock.fromJson(r).toJson(),
       'board_columns' => BoardColumn.fromJson(r).toJson(),
-      _ => r,
+      // Neue Tabelle mit Feld-Gruppen hier ergänzen, sonst liefe die rohe Server-Zeile weiter.
+      _ => throw StateError('_merge: ${t.name} fehlt'),
     };
     return mergeRemote(t, local, {...same, fieldTimesColumn: r[fieldTimesColumn]});
   }
