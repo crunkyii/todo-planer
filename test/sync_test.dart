@@ -822,6 +822,7 @@ void main() {
       // Mit Fehlercode, damit sich das Log auswerten lässt (Befund ERR-12).
       expect(log, everyElement(startsWith('Nachladen fehlgeschlagen: PostgrestException code=')));
       expect(log, hasLength(2));
+      expect(log.where((l) => l.contains('ParallelWaitError')), isEmpty);
       expect(b.store.olderWaiting(), 1);
       server.failReads = false;
       expect(await b.sync.loadOlderDone(), isTrue);

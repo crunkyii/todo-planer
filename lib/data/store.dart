@@ -1275,11 +1275,16 @@ class Store extends ChangeNotifier {
         // in der Warteschlange.
         if (ahead.isNotEmpty) db.putAll(t, ahead, dirty: true),
       ].wait;
-    } on Object {
+    } on Object catch (e) {
       // Der Speicher ist schon geändert, die Datenbank nicht: neu laden, sonst hielte der
       // nächste Abruf diese Zeilen für bekannt. Der Fehler bricht den Abgleich ab, der Zeiger
       // des Abrufs rückt nicht weiter.
       await _reload();
+      // Die eigentliche Ursache weiterreichen, nicht die Hülle von `.wait` (fürs Log).
+      if (e is ParallelWaitError<Object?, List<AsyncError?>>) {
+        final first = e.errors.nonNulls.first;
+        Error.throwWithStackTrace(first.error, first.stackTrace);
+      }
       rethrow;
     }
     if (changed) notifyListeners();
