@@ -53,6 +53,9 @@ void main() {
       expect(labels['upcoming'], l.widgetUpcoming);
       // „bis: {}“ – das Widget setzt Tag/Uhrzeit selbst ein
       expect(labels['until'], lang == 'en' ? 'by: {}' : 'bis: {}');
+      // Bildschirmleser im Gewohnheiten-Widget: Name und Zustand (das Widget setzt den Namen ein)
+      expect(labels['habitDone'], lang == 'en' ? '{}, done today' : '{}, heute erledigt');
+      expect(labels['habitOpen'], lang == 'en' ? '{}, not done today' : '{}, heute offen');
       // Monate für das Datum neben „Heute“ (das Widget rechnet den Tag selbst)
       expect(again['mon'], hasLength(12));
       expect((again['mon'] as List)[10], lang == 'en' ? 'Nov' : 'Nov.');

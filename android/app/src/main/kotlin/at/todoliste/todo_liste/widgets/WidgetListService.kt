@@ -86,6 +86,9 @@ class WidgetListService : RemoteViewsService() {
                 v.setInt(R.id.row, "setBackgroundResource", 0)
                 v.setImageViewResource(R.id.mark, if (done) R.drawable.widget_check else R.drawable.widget_circle)
                 look.tint(v, R.id.mark) { if (done) h.color else it.sub }
+                // Der Zustand steht nur im Symbol (für den Bildschirmleser ausgeblendet): darum hier sagen.
+                val state = if (done) data.label("habitDone", "{}, heute erledigt") else data.label("habitOpen", "{}, heute offen")
+                v.setContentDescription(R.id.row, state.replace("{}", h.name))
             } else {
                 val t = tasks.getOrNull(position) ?: return v
                 val sub = data.subLabel(t, withDay = mode == ListMode.UPCOMING)
@@ -98,6 +101,8 @@ class WidgetListService : RemoteViewsService() {
                 v.setViewVisibility(R.id.mark, View.GONE)
                 // Aufgaben öffnen die App: Splash über die ganze Zeile.
                 v.setInt(R.id.row, "setBackgroundResource", R.drawable.widget_row_ripple)
+                // Zeilen werden wiederverwendet: keine Beschreibung einer Gewohnheit stehen lassen.
+                v.setContentDescription(R.id.row, null)
             }
             // Tippen auf die Zeile füllt die Vorlage des Widgets aus: Aufgaben öffnen die App,
             // Gewohnheiten werden abgehakt (dafür steht hier, welche gemeint ist).

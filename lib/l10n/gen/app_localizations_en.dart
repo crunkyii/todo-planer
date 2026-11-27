@@ -337,6 +337,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get widgetNoHabits => 'No habits yet.';
 
   @override
+  String widgetHabitDone(String name) {
+    return '$name, done today';
+  }
+
+  @override
+  String widgetHabitOpen(String name) {
+    return '$name, not done today';
+  }
+
+  @override
   String get widgetSettings => 'Widget settings';
 
   @override

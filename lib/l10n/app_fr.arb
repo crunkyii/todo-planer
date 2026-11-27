@@ -104,6 +104,8 @@
   "widgetUpcoming": "À venir",
   "widgetUntil": "pour : {when}",
   "widgetNoHabits": "Pas encore d'habitudes.",
+  "widgetHabitDone": "{name}, fait aujourd'hui",
+  "widgetHabitOpen": "{name}, pas encore fait aujourd'hui",
   "widgetSettings": "Réglages du widget",
   "widgetContent": "Contenu",
   "widgetContentHint": "Ce que le widget affiche",

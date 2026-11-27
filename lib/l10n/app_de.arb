@@ -142,6 +142,24 @@
     }
   },
   "widgetNoHabits": "Noch keine Gewohnheiten.",
+  "widgetHabitDone": "{name}, heute erledigt",
+  "@widgetHabitDone": {
+    "description": "Bildschirmleser: Gewohnheit im Widget, heute erledigt",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetHabitOpen": "{name}, heute offen",
+  "@widgetHabitOpen": {
+    "description": "Bildschirmleser: Gewohnheit im Widget, heute noch offen",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "widgetSettings": "Widget einstellen",
   "widgetContent": "Inhalt",
   "widgetContentHint": "Was das Widget zeigt",

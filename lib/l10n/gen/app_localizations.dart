@@ -725,6 +725,18 @@ abstract class AppLocalizations {
   /// **'Noch keine Gewohnheiten.'**
   String get widgetNoHabits;
 
+  /// Bildschirmleser: Gewohnheit im Widget, heute erledigt
+  ///
+  /// In de, this message translates to:
+  /// **'{name}, heute erledigt'**
+  String widgetHabitDone(String name);
+
+  /// Bildschirmleser: Gewohnheit im Widget, heute noch offen
+  ///
+  /// In de, this message translates to:
+  /// **'{name}, heute offen'**
+  String widgetHabitOpen(String name);
+
   /// No description provided for @widgetSettings.
   ///
   /// In de, this message translates to:
