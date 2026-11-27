@@ -35,6 +35,10 @@ dependencies:
   http: 1.6.0
   cryptography: 2.9.0
   package_info_plus: 10.2.2
+  # Abgleich mit einer eigenen SQL-Datenbank (siehe docs/eigene-datenbank.md)
+  postgres: 3.7.0
+  mysql_client_plus: 0.2.0
+  mssql: 0.2.0
 
 dev_dependencies:
   flutter_test:

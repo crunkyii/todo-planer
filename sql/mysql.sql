@@ -1,0 +1,19 @@
+-- ToDo Planer: Tabellen für den Abgleich mit einer eigenen MySQL · MariaDB-Datenbank.
+-- Legt die App beim Einrichten („Verbindung testen“) auch selbst an. Beliebig oft ausführbar.
+-- Erzeugt aus lib/data/sql/sql_dialect.dart – nicht von Hand ändern (test/sql_dialect_test.dart prüft das).
+
+CREATE TABLE IF NOT EXISTS `categories` (`id` VARCHAR(100) NOT NULL, `name` MEDIUMTEXT NOT NULL, `color` MEDIUMTEXT NOT NULL, `offset_days` BIGINT NOT NULL, `list_from` MEDIUMTEXT, `remind_min` BIGINT, `position` BIGINT NOT NULL, `updated_at` MEDIUMTEXT NOT NULL, `deleted` SMALLINT NOT NULL, `field_times` MEDIUMTEXT, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`id`), INDEX `categories_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `habits` (`id` VARCHAR(100) NOT NULL, `name` MEDIUMTEXT NOT NULL, `color` MEDIUMTEXT NOT NULL, `position` BIGINT NOT NULL, `created_at` MEDIUMTEXT NOT NULL, `updated_at` MEDIUMTEXT NOT NULL, `deleted` SMALLINT NOT NULL, `field_times` MEDIUMTEXT, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`id`), INDEX `habits_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `tasks` (`id` VARCHAR(100) NOT NULL, `title` MEDIUMTEXT NOT NULL, `notes` MEDIUMTEXT, `category_id` MEDIUMTEXT NOT NULL, `due_date` MEDIUMTEXT NOT NULL, `due_time` MEDIUMTEXT, `remind_min` BIGINT, `recurrence` MEDIUMTEXT, `done` SMALLINT NOT NULL, `done_at` MEDIUMTEXT, `created_at` MEDIUMTEXT NOT NULL, `updated_at` MEDIUMTEXT NOT NULL, `deleted` SMALLINT NOT NULL, `field_times` MEDIUMTEXT, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`id`), INDEX `tasks_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `subtasks` (`id` VARCHAR(100) NOT NULL, `task_id` MEDIUMTEXT NOT NULL, `title` MEDIUMTEXT NOT NULL, `done` SMALLINT NOT NULL, `position` BIGINT NOT NULL, `updated_at` MEDIUMTEXT NOT NULL, `deleted` SMALLINT NOT NULL, `field_times` MEDIUMTEXT, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`id`), INDEX `subtasks_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `habit_logs` (`habit_id` VARCHAR(100) NOT NULL, `day` VARCHAR(100) NOT NULL, `done` SMALLINT NOT NULL, `updated_at` MEDIUMTEXT NOT NULL, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`habit_id`, `day`), INDEX `habit_logs_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `week_blocks` (`id` VARCHAR(100) NOT NULL, `name` MEDIUMTEXT NOT NULL, `color` MEDIUMTEXT NOT NULL, `day` BIGINT NOT NULL, `start_min` BIGINT NOT NULL, `end_min` BIGINT NOT NULL, `repeat` SMALLINT NOT NULL, `week_start` MEDIUMTEXT, `task_id` MEDIUMTEXT, `remind_min` BIGINT, `updated_at` MEDIUMTEXT NOT NULL, `deleted` SMALLINT NOT NULL, `field_times` MEDIUMTEXT, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`id`), INDEX `week_blocks_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `board_columns` (`id` VARCHAR(100) NOT NULL, `name` MEDIUMTEXT NOT NULL, `color` MEDIUMTEXT NOT NULL, `category_ids` MEDIUMTEXT NOT NULL, `periods` MEDIUMTEXT NOT NULL, `status` MEDIUMTEXT NOT NULL, `query` MEDIUMTEXT NOT NULL, `position` BIGINT NOT NULL, `updated_at` MEDIUMTEXT NOT NULL, `deleted` SMALLINT NOT NULL, `field_times` MEDIUMTEXT, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`id`), INDEX `board_columns_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `settings` (`id` BIGINT NOT NULL, `lang` MEDIUMTEXT NOT NULL, `theme` MEDIUMTEXT NOT NULL, `mode` MEDIUMTEXT NOT NULL, `raster` BIGINT NOT NULL, `day_start` BIGINT NOT NULL, `day_end` BIGINT NOT NULL, `remind` SMALLINT NOT NULL, `updated_at` MEDIUMTEXT NOT NULL, `synced_at` DATETIME(6) NOT NULL, PRIMARY KEY (`id`), INDEX `settings_synced_at` (`synced_at`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
