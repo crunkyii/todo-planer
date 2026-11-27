@@ -23,6 +23,8 @@ class Updater extends ChangeNotifier {
     http.Client? client,
     Uri? manifestUrl,
     String publicKey = updatePublicKey,
+    this.manifestTimeLimit = const Duration(minutes: 1),
+    this.downloadTimeLimit = const Duration(minutes: 30),
   }) : _client = client ?? http.Client(),
        _manifestUrl = manifestUrl ?? latestManifestUrl,
        _publicKey = SimplePublicKey(base64Decode(publicKey), type: KeyPairType.ed25519);
@@ -53,6 +55,10 @@ class Updater extends ChangeNotifier {
   static const maxManifestBytes = 64 * 1024;
   static const maxInstallerBytes = 300 * 1024 * 1024;
   static const _timeout = Duration(seconds: 20);
+
+  /// Gesamtzeit für `latest.json` bzw. die Datei: [_timeout] greift nur bei einer Pause, eine
+  /// tröpfelnde Verbindung hielte sonst „Prüfen“ oder „Laden“ ohne Ende fest.
+  final Duration manifestTimeLimit, downloadTimeLimit;
 
   final String currentVersion;
 
@@ -93,7 +99,7 @@ class Updater extends ChangeNotifier {
     _set(UpdateState.checking);
     try {
       final body = BytesBuilder(copy: false);
-      await _get(_manifestUrl, maxManifestBytes).forEach(body.add);
+      await _get(_manifestUrl, maxManifestBytes, manifestTimeLimit).forEach(body.add);
       final m = UpdateManifest.parse(utf8.decode(body.takeBytes()));
       // Sonst hieße „eigene Version unlesbar“ still „aktuell“.
       if (parseVersion(currentVersion) == null) throw const FormatException('Eigene Version unlesbar');
@@ -165,7 +171,7 @@ class Updater extends ChangeNotifier {
     final out = await file.open(mode: FileMode.write);
     final sha = Sha256().newHashSink();
     try {
-      await for (final chunk in _get(url, maxInstallerBytes, onProgress: _onProgress)) {
+      await for (final chunk in _get(url, maxInstallerBytes, downloadTimeLimit, onProgress: _onProgress)) {
         await out.writeFrom(chunk);
         sha.add(chunk);
       }
@@ -177,8 +183,10 @@ class Updater extends ChangeNotifier {
     return (await sha.hash()).bytes;
   }
 
-  /// Lädt [url] und bricht ab, sobald mehr als [limit] Bytes kommen oder länger nichts kommt.
-  Stream<List<int>> _get(Uri url, int limit, {void Function(double)? onProgress}) async* {
+  /// Lädt [url] und bricht ab, sobald mehr als [limit] Bytes kommen, länger nichts kommt oder alles
+  /// zusammen länger als [maxTime] dauert.
+  Stream<List<int>> _get(Uri url, int limit, Duration maxTime, {void Function(double)? onProgress}) async* {
+    final clock = Stopwatch()..start();
     final res = await _client.send(http.Request('GET', url)).timeout(_timeout);
     if (res.statusCode != 200) {
       unawaited(res.stream.drain<void>().catchError((_) {}));
@@ -188,6 +196,7 @@ class Updater extends ChangeNotifier {
     if (total != null && total > limit) throw const HttpException('Datei zu groß');
     var got = 0;
     await for (final chunk in res.stream.timeout(_timeout)) {
+      if (clock.elapsed > maxTime) throw TimeoutException('Laden dauert zu lange', maxTime);
       got += chunk.length;
       if (got > limit) throw const HttpException('Datei zu groß');
       if (total != null && total > 0) onProgress?.call(got / total);

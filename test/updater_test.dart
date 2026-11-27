@@ -330,6 +330,28 @@ void main() {
       }
     });
 
+    test('tröpfelnde latest.json: nach der Gesamtzeit fehlgeschlagen, nicht ewig „prüfen“', () async {
+      // Befund INFRA-7: die Pausen-Grenze allein reicht nicht, wenn alle paar Millisekunden ein Byte kommt.
+      final client = MockClient.streaming(
+        (req, _) async => http.StreamedResponse(
+          Stream.periodic(const Duration(milliseconds: 10), (_) => [0x20]).take(1000),
+          200,
+        ),
+      );
+      final updater = Updater(
+        currentVersion: '1.0.0',
+        supported: true,
+        client: client,
+        manifestUrl: Uri.parse(_manifest),
+        publicKey: _publicKey,
+        manifestTimeLimit: const Duration(milliseconds: 100),
+      );
+      final watch = Stopwatch()..start();
+      await updater.check();
+      expect(updater.state, UpdateState.failed);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
     test('unlesbare eigene Version: fehlgeschlagen statt still aktuell', () async {
       // Befund SVC41-1
       final t = _make(manifest: await _manifestBody(), current: 'kaputt');
