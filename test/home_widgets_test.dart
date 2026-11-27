@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/services/home_widgets.dart';
 import 'package:todo_liste/util/dates.dart';
@@ -79,18 +80,32 @@ void main() {
       app.store.updateCategory(c, name: c.name, color: c.color, offset: 0);
     }
     for (var i = 0; i < 100; i++) {
-      app.store.addTask(title: 'Viele $i', categoryId: first.id, dueDate: addDays(today(), 1 + i), dueTime: null, subs: const []);
+      app.store.addTask(
+        title: 'Viele $i',
+        categoryId: first.id,
+        dueDate: addDays(today(), 1 + i),
+        dueTime: null,
+        subs: const [],
+      );
     }
     // Mehr als die Grenze heute fällig: Die Zahl „heute“ muss trotzdem stimmen.
     for (var i = 0; i < 70; i++) {
       app.store.addTask(title: 'Heute $i', categoryId: second.id, dueDate: today(), dueTime: null, subs: const []);
     }
-    app.store.addTask(title: 'Später', categoryId: second.id, dueDate: addDays(today(), 50), dueTime: null, subs: const []);
+    app.store.addTask(
+      title: 'Später',
+      categoryId: second.id,
+      dueDate: addDays(today(), 50),
+      dueTime: null,
+      subs: const [],
+    );
     final snap = buildWidgetSnapshot(app.store, l, themeId: 'himmel');
     final tasks = (snap['tasks'] as List).cast<Map<String, dynamic>>();
     final day = isoDate(today());
     bool future(Map<String, dynamic> t) => (t['s'] as String).compareTo(day) > 0;
-    final due = app.store.tasks.where((t) => !t.done && !doDate(t, app.store.catOf(t.categoryId).offset).isAfter(today()));
+    final due = app.store.tasks.where(
+      (t) => !t.done && !doDate(t, app.store.catOf(t.categoryId).offset).isAfter(today()),
+    );
     expect(tasks.where((t) => !future(t)), hasLength(due.length), reason: 'alles Fällige und Überfällige');
     expect(tasks.where((t) => (t['t'] as String).startsWith('Heute ')), hasLength(70));
     expect(tasks.where((t) => t['k'] == first.id && future(t)), hasLength(HomeWidgets.maxTasks));
@@ -98,8 +113,11 @@ void main() {
     final cats = {for (final c in (snap['cats'] as List).cast<Map<String, dynamic>>()) c['id']: c};
     final shownFirst = tasks.where((t) => t['k'] == first.id && future(t)).map((t) => t['s'] as String).toList();
     expect(cats[first.id]!['more'], isNotNull);
-    expect((cats[first.id]!['more'] as String).compareTo(shownFirst.last), greaterThanOrEqualTo(0),
-        reason: 'ab diesem Tag fehlen Aufgaben');
+    expect(
+      (cats[first.id]!['more'] as String).compareTo(shownFirst.last),
+      greaterThanOrEqualTo(0),
+      reason: 'ab diesem Tag fehlen Aufgaben',
+    );
     expect(cats[second.id]!.containsKey('more'), isFalse, reason: 'nichts gekappt');
     await finishApp(tester, app);
   });
@@ -139,13 +157,56 @@ void main() {
     await finishApp(tester, app);
   });
 
+  testWidgets('Tipp im Widget mit Zeitpunkt: ein späterer Stand eines anderen Geräts gewinnt', (tester) async {
+    useFixedClock();
+    final l = l10n('de');
+    final app = await makeServices();
+    seedDemo(app.store, l);
+    final day = isoDate(today());
+    final [wasser, _, sport] = app.store.habits;
+    final tap = nowUtc().subtract(const Duration(minutes: 5));
+    Map<String, Object> entry(bool done, DateTime at) => {'d': done, 't': at.millisecondsSinceEpoch};
+
+    // Am anderen Gerät nach dem Tipp wieder geöffnet (kam schon über den Abgleich): bleibt offen.
+    await tester.runAsync(
+      () => app.store.applyRemote(habitLogsTable, [
+        {'habit_id': sport.id, 'day': day, 'done': false, 'updated_at': nowUtc().toIso8601String()},
+      ]),
+    );
+    expect(applyWidgetHabitToggles(app.store, jsonEncode({'${sport.id}|$day': entry(true, tap)})), 0);
+    expect(app.store.habitDone(sport.id, day), isFalse);
+
+    // Ohne neueren Stand zählt der Tipp – mit seinem eigenen Zeitpunkt, nicht dem des Übernehmens.
+    final before = app.store.habitDone(wasser.id, day);
+    final wasserTap = nowUtc().add(const Duration(minutes: 1));
+    expect(applyWidgetHabitToggles(app.store, jsonEncode({'${wasser.id}|$day': entry(!before, wasserTap)})), 1);
+    expect(app.store.habitDone(wasser.id, day), !before);
+    await tester.runAsync(app.store.flush);
+    final rows = await tester.runAsync(() => app.store.db.all(habitLogsTable));
+    final row = rows!.firstWhere((r) => r['habit_id'] == wasser.id && r['day'] == day);
+    expect(DateTime.parse(row['updated_at'] as String).toUtc(), wasserTap);
+    await finishApp(tester, app);
+  });
+
   testWidgets('„In Aufgaben zeigen“ und Wochenbeginn stehen für das Widget in der Zusammenfassung', (tester) async {
     final l = l10n('de');
     final app = await makeServices();
     seedDemo(app.store, l);
     final [first, second, ...] = app.store.categories;
-    app.store.updateCategory(first, name: first.name, color: first.color, offset: first.offset, listFrom: ListFrom.never);
-    app.store.updateCategory(second, name: second.name, color: second.color, offset: second.offset, listFrom: ListFrom.week);
+    app.store.updateCategory(
+      first,
+      name: first.name,
+      color: first.color,
+      offset: first.offset,
+      listFrom: ListFrom.never,
+    );
+    app.store.updateCategory(
+      second,
+      name: second.name,
+      color: second.color,
+      offset: second.offset,
+      listFrom: ListFrom.week,
+    );
     weekFirstDay = 6;
     addTearDown(() => weekFirstDay = 0);
     final snap = jsonDecode(jsonEncode(buildWidgetSnapshot(app.store, l, themeId: 'himmel'))) as Map<String, dynamic>;
@@ -153,8 +214,13 @@ void main() {
     expect(cats[first.id], 'never');
     expect(cats[second.id], 'week');
     expect(cats.values.where((v) => v == 'always'), hasLength(app.store.categories.length - 2));
-    expect(ListFrom.values.map((f) => f.name), ['always', 'week', 'tomorrow', 'today', 'never'],
-        reason: 'diese Namen liest WidgetData.shownInList (Kotlin)');
+    expect(ListFrom.values.map((f) => f.name), [
+      'always',
+      'week',
+      'tomorrow',
+      'today',
+      'never',
+    ], reason: 'diese Namen liest WidgetData.shownInList (Kotlin)');
     expect(snap['wf'], 6);
     await finishApp(tester, app);
   });

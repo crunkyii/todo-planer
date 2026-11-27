@@ -499,4 +499,148 @@ void main() {
       expect((y.name, y.start, y.end, y.weekStart), ('Sport neu', 600, 660, week));
     });
   });
+
+  group('Mehrere Geräte: Randfälle', () {
+    String later([int minutes = 1]) => nowUtc().add(Duration(minutes: minutes)).toIso8601String();
+
+    test('Abruf einer Aufgabe: Unteraufgaben hängen schon vor dem Speichern wieder dran', () async {
+      final t = add('alt', subs: [(title: 'x', done: false)]);
+      await store.flush();
+      final running = store.applyRemote(tasksTable, [
+        {...t.toJson(), 'title': 'neu', 'updated_at': later()},
+      ]);
+      // In diesem Fenster gespeichertes Formular: findet die Unteraufgabe, legt keine zweite an.
+      final x = store.taskById(t.id)!;
+      expect(x.subs.map((s) => s.title), ['x']);
+      store.updateTask(x, subs: [(id: x.subs.single.id, title: null)]);
+      await running;
+      expect(store.taskById(t.id)!.subs, hasLength(1));
+    });
+
+    test('Am anderen Gerät gelöschte Unteraufgabe kommt beim Speichern nicht als Kopie zurück', () async {
+      final t = add('Aufgabe', subs: [(title: 'weg', done: false)]);
+      final sub = t.subs.single;
+      await store.applyRemote(subtasksTable, [
+        {...sub.toJson(), 'deleted': true, 'updated_at': later()},
+      ]);
+      store.updateTask(store.taskById(t.id)!, subs: [(id: sub.id, title: 'umbenannt')]);
+      expect(store.taskById(t.id)!.subs, isEmpty);
+      await store.flush();
+      expect((await store.db.all(subtasksTable)).where((r) => r['deleted'] != 1), isEmpty);
+    });
+
+    // Eine alte erledigte Aufgabe, die nur online liegt (Merkzettel), samt Unteraufgabe.
+    Future<(Map<String, Object?>, Map<String, Object?>)> onlineOnly() async {
+      final at = nowUtc().subtract(const Duration(days: 20));
+      final task = Task(
+        id: newId(),
+        title: 'alt',
+        categoryId: store.categories.first.id,
+        dueDate: today(),
+        dueTime: null,
+        done: true,
+        doneAt: at,
+        createdAt: at,
+        updatedAt: at,
+      ).toJson();
+      final sub = Subtask(
+        id: newId(),
+        taskId: task['id'] as String,
+        title: 'Teil',
+        done: false,
+        position: 0,
+        updatedAt: at,
+      ).toJson();
+      await store.applyRemote(tasksTable, [task]);
+      expect(store.olderWaiting(), 1);
+      return (task, sub);
+    }
+
+    test('Nachgeladene ältere Aufgabe: Änderung an der Unteraufgabe vom anderen Gerät kommt an', () async {
+      final (task, sub) = await onlineOnly();
+      final id = task['id'] as String;
+      store.addOlder([id], [task], [sub]);
+      expect(store.taskById(id)!.subs.single.title, 'Teil');
+      await store.applyRemote(subtasksTable, [
+        {...sub, 'title': 'Teil neu', 'updated_at': later()},
+      ]);
+      expect(store.taskById(id)!.subs.single.title, 'Teil neu');
+      // Bleibt nur im Speicher: am Gerät liegt weiter nur der Merkzettel.
+      await store.flush();
+      expect(await store.db.all(subtasksTable), isEmpty);
+      // Ein neuer Abruf mit dem alten Stand ändert nichts mehr.
+      await store.applyRemote(subtasksTable, [sub]);
+      expect(store.taskById(id)!.subs.single.title, 'Teil neu');
+    });
+
+    test('Nachladen mit veraltetem Stand: am anderen Gerät gelöschte Aufgabe erscheint nicht wieder', () async {
+      final (task, sub) = await onlineOnly();
+      final id = task['id'] as String;
+      // Während des Holens bringt ein Abgleich die Löschung.
+      await store.applyRemote(tasksTable, [
+        {...task, 'deleted': true, 'updated_at': later()},
+      ]);
+      store.addOlder([id], [task], [sub]);
+      expect(store.taskById(id), isNull);
+      expect(store.tasksWithOlder.where((t) => t.id == id), isEmpty);
+      expect(store.readOlder([task], [sub]), isEmpty, reason: 'auch nicht im Export');
+    });
+
+    Task yearly([String title = 'Geburtstag Max Mustermann']) => store.addTask(
+      title: title,
+      categoryId: store.categories.first.id,
+      dueDate: today(),
+      dueTime: null,
+      recurrence: Recurrence.yearly,
+      subs: [(title: 'Geschenk', done: false)],
+    );
+    Task? copyOf(Store s, Task t) => s.tasks.where((o) => o.title == t.title && o.id != t.id && !o.done).firstOrNull;
+
+    test('Wieder öffnen: bearbeitete Folgeaufgabe (Notiz, Unteraufgabe) bleibt stehen', () {
+      final t = yearly();
+      store.toggleTask(t);
+      final copy = copyOf(store, t)!;
+      store.updateTask(copy, notes: 'Buch kaufen', subs: [(id: copy.subs.single.id, title: null)]);
+      store.toggleTask(t);
+      expect(copyOf(store, t)?.notes, 'Buch kaufen');
+
+      final u = store.addTask(
+        title: 'Jahrestag',
+        categoryId: store.categories.first.id,
+        dueDate: today(),
+        dueTime: null,
+        recurrence: Recurrence.yearly,
+        subs: [(title: 'Blumen', done: false)],
+      );
+      store.toggleTask(u);
+      final c = copyOf(store, u)!;
+      store.updateTask(c, subs: [(id: c.subs.single.id, title: 'Rosen')]);
+      store.toggleTask(u);
+      expect(copyOf(store, u)?.subs.single.title, 'Rosen');
+
+      // Unverändert: verschwindet wie bisher.
+      final v = yearly('Namenstag');
+      store.toggleTask(v);
+      expect(copyOf(store, v), isNotNull);
+      store.toggleTask(v);
+      expect(copyOf(store, v), isNull);
+    });
+
+    test('Zwei Geräte haken vor dem Abgleich ab: dieselbe Folgeaufgabe, nicht zwei', () async {
+      final t = yearly();
+      await store.flush();
+      final other = Store(LocalDb(NativeDatabase.memory()));
+      await other.load();
+      for (final table in [categoriesTable, tasksTable, subtasksTable]) {
+        await other.applyRemote(table, await store.db.all(table));
+      }
+      store.toggleTask(t);
+      other.toggleTask(other.taskById(t.id)!);
+      final a = copyOf(store, t)!, b = copyOf(other, t)!;
+      expect(b.id, a.id);
+      expect(b.subs.single.id, a.subs.single.id);
+      await other.refreshPending();
+      await other.db.close();
+    });
+  });
 }

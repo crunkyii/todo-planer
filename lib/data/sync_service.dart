@@ -558,8 +558,9 @@ class SyncService extends ChangeNotifier {
     if (!canLoadOlder) return null;
     try {
       final (tasks, subs) = await _olderRows(ids);
-      final got = {for (final r in tasks) r['id']};
-      return (tasks: store.readOlder(tasks, subs), missing: ids.where((id) => !got.contains(id)).length);
+      // Fehlt eine Zeile oder ist sie veraltet (ein Abgleich lief dazwischen), zählt sie als fehlend.
+      final list = store.readOlder(tasks, subs);
+      return (tasks: list, missing: ids.length - list.length);
     } on Object catch (e) {
       debugPrint('Nachladen fehlgeschlagen: ${e.runtimeType}');
       return null;

@@ -66,14 +66,16 @@ object HabitToggles {
         } catch (e: JSONException) {
             return false
         }
-        // Merkzettel: je Gewohnheit und Tag der zuletzt gewünschte Zustand.
+        // Merkzettel: je Gewohnheit und Tag der zuletzt gewünschte Zustand (`d`) samt Zeitpunkt des
+        // Tipps (`t`, ms seit 1970) – die App übernimmt ihn nur, wenn kein anderes Gerät die
+        // Gewohnheit an diesem Tag später geändert hat.
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val queue = try {
             JSONObject(prefs.getString(KEY, null) ?: "{}")
         } catch (e: JSONException) {
             JSONObject()
         }
-        queue.put("$habitId|$today", done)
+        queue.put("$habitId|$today", JSONObject().put("d", done).put("t", System.currentTimeMillis()))
         prefs.edit().putString(KEY, queue.toString()).commit()
         return true
     }
@@ -102,7 +104,8 @@ object HabitToggles {
             val done = JSONObject(raw)
             val queue = JSONObject(now)
             for (key in done.keys()) {
-                if (queue.has(key) && queue.opt(key) == done.opt(key)) queue.remove(key)
+                // Als Text vergleichen: Einträge sind Objekte, `==` verglieche nur die Referenz.
+                if (queue.has(key) && queue.opt(key).toString() == done.opt(key).toString()) queue.remove(key)
             }
             val edit = prefs.edit()
             if (queue.length() == 0) edit.remove(KEY) else edit.putString(KEY, queue.toString())

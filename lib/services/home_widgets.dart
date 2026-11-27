@@ -109,7 +109,10 @@ class HomeWidgets {
 }
 
 /// Trägt ein, was im Widget abgehakt wurde. [json] ist der Merkzettel von Android:
-/// `{"<Gewohnheit>|<Tag>": true/false}` – der zuletzt gewünschte Zustand je Gewohnheit und Tag.
+/// `{"<Gewohnheit>|<Tag>": {"d": true/false, "t": <ms seit 1970>}}` – der zuletzt gewünschte
+/// Zustand je Gewohnheit und Tag und wann getippt wurde. Hat ein anderes Gerät den Tag danach
+/// geändert, gewinnt dessen Stand; sonst zählt der Zeitpunkt des Tipps, nicht der des Übernehmens.
+/// Ältere Versionen schrieben nur `true/false` (ohne Zeitpunkt: gilt wie bisher sofort).
 /// Unbekannte Gewohnheiten und kaputte Einträge werden übersprungen. Gibt zurück, wie viele
 /// Tage sich geändert haben.
 int applyWidgetHabitToggles(Store store, String? json) {
@@ -123,16 +126,18 @@ int applyWidgetHabitToggles(Store store, String? json) {
   if (data is! Map<String, dynamic>) return 0;
   final known = {for (final h in store.habits) h.id};
   var changed = 0;
-  data.forEach((key, done) {
+  data.forEach((key, value) {
     final cut = key.lastIndexOf('|');
-    if (cut <= 0 || done is! bool) return;
+    final (done, at) = switch (value) {
+      bool d => (d, null),
+      {'d': bool d, 't': int t} when t > 0 => (d, DateTime.fromMillisecondsSinceEpoch(t, isUtc: true)),
+      _ => (null, null),
+    };
+    if (cut <= 0 || done == null) return;
     final id = key.substring(0, cut);
     final day = key.substring(cut + 1);
     if (!known.contains(id) || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day)) return;
-    if (store.habitDone(id, day) != done) {
-      store.toggleHabitDay(id, day);
-      changed++;
-    }
+    if (store.setHabitDay(id, day, done, at: at)) changed++;
   });
   return changed;
 }

@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:cryptography/dart.dart';
 
 import '../util/dates.dart';
 
@@ -11,9 +14,14 @@ import '../util/dates.dart';
 final _rnd = Random.secure();
 
 /// Zufällige UUID v4 (für Supabase-Spalten vom Typ uuid).
-String newId() {
-  final b = List<int>.generate(16, (_) => _rnd.nextInt(256));
-  b[6] = (b[6] & 0x0f) | 0x40;
+String newId() => _uuid(List<int>.generate(16, (_) => _rnd.nextInt(256)), version: 4);
+
+/// Feste UUID aus [seed] (gleicher Text → gleiche ID, Version 8 aus SHA-256): Zwei Geräte, die
+/// denselben Eintrag unabhängig anlegen, legen so dieselbe Zeile an statt zwei.
+String derivedId(String seed) => _uuid(const DartSha256().hashSync(utf8.encode(seed)).bytes.sublist(0, 16), version: 8);
+
+String _uuid(List<int> b, {required int version}) {
+  b[6] = (b[6] & 0x0f) | (version << 4);
   b[8] = (b[8] & 0x3f) | 0x80;
   final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
   return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
