@@ -344,7 +344,10 @@ begin
 end;
 $$;
 
--- Die Trigger rufen diese Funktion als angemeldeter Nutzer auf
+-- Die Trigger rufen diese Funktion als angemeldeter Nutzer auf. Das Standardrecht von public (und damit
+-- anon über /rest/v1/rpc) wird entzogen; sync_guard() braucht als Trigger-Funktion gar kein Aufrufrecht.
+revoke execute on function public.sync_field_times(jsonb, timestamptz) from public, anon;
+revoke execute on function public.sync_guard() from public, anon;
 grant execute on function public.sync_field_times(jsonb, timestamptz) to authenticated;
 
 -- Supabase (PostgREST) neue Spalten sofort bekannt machen

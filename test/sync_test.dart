@@ -1586,5 +1586,12 @@ void main() {
       };
       expect(inSql, inApp);
     });
+
+    test('schema.sql entzieht anon das Aufrufrecht der Sync-Funktionen (AUTH-10)', () {
+      final sql = File('supabase/schema.sql').readAsStringSync();
+      expect(sql, contains('revoke execute on function public.sync_field_times(jsonb, timestamptz) from public, anon;'));
+      expect(sql, contains('revoke execute on function public.sync_guard() from public, anon;'));
+      expect(sql.trimRight().split('\n').last, "notify pgrst, 'reload schema';");
+    });
   });
 }
