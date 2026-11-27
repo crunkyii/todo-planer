@@ -1680,4 +1680,101 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get extDetails => 'Details';
+
+  @override
+  String get dbWhere => 'Wo liegen deine Daten?';
+
+  @override
+  String get dbSupabase => 'Supabase';
+
+  @override
+  String get dbOwnSql => 'Eigene Datenbank';
+
+  @override
+  String get sqlLead =>
+      'Die App verbindet sich direkt mit deiner eigenen Datenbank und legt die Tabellen selbst an. Angemeldet wird mit dem <b>Datenbank-Benutzer</b> – ein Konto mit E-Mail gibt es dabei nicht.';
+
+  @override
+  String get sqlKind => 'Datenbank-System';
+
+  @override
+  String get sqlHost => 'Server (Host)';
+
+  @override
+  String get sqlHostHint => 'z. B. db.example.com';
+
+  @override
+  String get sqlPort => 'Port';
+
+  @override
+  String get sqlDatabase => 'Datenbank';
+
+  @override
+  String get sqlDatabaseHint => 'z. B. todo';
+
+  @override
+  String get sqlUser => 'Benutzer';
+
+  @override
+  String get sqlPassword => 'Passwort';
+
+  @override
+  String get sqlTls => 'Verschlüsselt verbinden (TLS)';
+
+  @override
+  String get sqlTlsSub => 'Mit Prüfung des Zertifikats';
+
+  @override
+  String get sqlTlsOffWarning =>
+      'Ohne TLS gehen deine Daten und das Passwort unverschlüsselt durchs Netz. Nur in einem eigenen, vertrauenswürdigen Netz abschalten.';
+
+  @override
+  String get sqlPasswordNote =>
+      'Das Passwort wird <b>unverschlüsselt</b> auf diesem Gerät gespeichert. Nimm am besten einen eigenen Datenbank-Benutzer nur für diese App.';
+
+  @override
+  String get sqlTest => 'Verbindung testen';
+
+  @override
+  String get sqlTesting => 'Teste …';
+
+  @override
+  String get sqlTestOk => 'Verbindung klappt – die Tabellen sind angelegt.';
+
+  @override
+  String get errSqlHost => 'Bitte den Server angeben – nur den Namen oder die IP-Adresse, ohne https://.';
+
+  @override
+  String get errSqlPort => 'Der Port muss eine Zahl von 1 bis 65535 sein.';
+
+  @override
+  String get errSqlDatabaseName => 'Bitte den Namen der Datenbank angeben.';
+
+  @override
+  String get errSqlUser => 'Bitte den Benutzer angeben.';
+
+  @override
+  String get errSqlPassword => 'Bitte das Passwort angeben.';
+
+  @override
+  String get errSqlLogin => 'Benutzer oder Passwort stimmen nicht.';
+
+  @override
+  String get errSqlNoDatabase => 'Diese Datenbank gibt es auf dem Server nicht.';
+
+  @override
+  String get errSqlRights =>
+      'Der Datenbank-Benutzer darf das nicht. Er braucht Rechte zum Anlegen, Lesen und Schreiben der Tabellen.';
+
+  @override
+  String get errSqlTls =>
+      'Die verschlüsselte Verbindung (TLS) kam nicht zustande: Das Zertifikat ist ungültig oder der Server kann kein TLS.';
+
+  @override
+  String get errSqlConnect => 'Keine Verbindung zur Datenbank. Stimmen Server und Port, und ist der Server erreichbar?';
+
+  @override
+  String errSqlServer(String code) {
+    return 'Die Datenbank hat einen Fehler gemeldet (Code $code).';
+  }
 }

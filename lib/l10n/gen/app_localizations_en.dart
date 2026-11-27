@@ -1667,4 +1667,102 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get extDetails => 'Details';
+
+  @override
+  String get dbWhere => 'Where is your data stored?';
+
+  @override
+  String get dbSupabase => 'Supabase';
+
+  @override
+  String get dbOwnSql => 'Own database';
+
+  @override
+  String get sqlLead =>
+      'The app connects directly to your own database and creates the tables itself. You sign in with the <b>database user</b> – there is no account with an email address.';
+
+  @override
+  String get sqlKind => 'Database system';
+
+  @override
+  String get sqlHost => 'Server (host)';
+
+  @override
+  String get sqlHostHint => 'e.g. db.example.com';
+
+  @override
+  String get sqlPort => 'Port';
+
+  @override
+  String get sqlDatabase => 'Database';
+
+  @override
+  String get sqlDatabaseHint => 'e.g. todo';
+
+  @override
+  String get sqlUser => 'User';
+
+  @override
+  String get sqlPassword => 'Password';
+
+  @override
+  String get sqlTls => 'Encrypted connection (TLS)';
+
+  @override
+  String get sqlTlsSub => 'The certificate is verified';
+
+  @override
+  String get sqlTlsOffWarning =>
+      'Without TLS, your data and password travel over the network unencrypted. Only turn it off on your own trusted network.';
+
+  @override
+  String get sqlPasswordNote =>
+      'The password is stored <b>unencrypted</b> on this device. Ideally, use a database user just for this app.';
+
+  @override
+  String get sqlTest => 'Test connection';
+
+  @override
+  String get sqlTesting => 'Testing …';
+
+  @override
+  String get sqlTestOk => 'Connection works – the tables are set up.';
+
+  @override
+  String get errSqlHost => 'Please enter the server – just the name or IP address, without https://.';
+
+  @override
+  String get errSqlPort => 'The port must be a number from 1 to 65535.';
+
+  @override
+  String get errSqlDatabaseName => 'Please enter the name of the database.';
+
+  @override
+  String get errSqlUser => 'Please enter the user.';
+
+  @override
+  String get errSqlPassword => 'Please enter the password.';
+
+  @override
+  String get errSqlLogin => 'User or password is incorrect.';
+
+  @override
+  String get errSqlNoDatabase => 'This database does not exist on the server.';
+
+  @override
+  String get errSqlRights =>
+      'The database user is not allowed to do this. It needs rights to create, read and write the tables.';
+
+  @override
+  String get errSqlTls =>
+      'The encrypted connection (TLS) failed: the certificate is invalid or the server does not support TLS.';
+
+  @override
+  String get errSqlConnect =>
+      'Could not connect to the database. Are server and port correct, and is the server reachable?';
+
+  @override
+  String errSqlServer(String code) {
+    return 'The database reported an error (code $code).';
+  }
 }

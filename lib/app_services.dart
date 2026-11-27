@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/cloud.dart';
 import 'data/settings_store.dart';
+import 'data/sql/sql_config.dart';
 import 'data/store.dart';
 import 'data/sync_service.dart';
 import 'l10n/gen/app_localizations.dart';
@@ -161,12 +162,25 @@ class AppServices extends ChangeNotifier {
   AppLocalizations? _l;
 
   User? get user => cloud.user;
-  bool get signedIn => settings.syncMode == SyncMode.cloud && user != null;
 
-  /// Startet Supabase, falls eine Datenbank eingerichtet ist.
+  /// Angemeldet: bei Supabase mit Konto, bei der eigenen SQL-Datenbank mit Passwort.
+  bool get signedIn => switch (settings.syncMode) {
+    SyncMode.cloud => user != null,
+    SyncMode.sql => settings.sql?.hasPassword ?? false,
+    SyncMode.none || SyncMode.local => false,
+  };
+
+  /// Eigene SQL-Datenbank eingerichtet, aber abgemeldet: Die Einrichtung fragt das Passwort neu ab.
+  bool get sqlSignedOut => settings.syncMode == SyncMode.sql && !signedIn;
+
+  /// Startet Supabase bzw. den Abgleich mit der eigenen SQL-Datenbank, falls eingerichtet.
   Future<void> boot() async {
     unawaited(updater?.check(silent: true));
     await sync.start();
+    if (settings.syncMode == SyncMode.sql && signedIn) {
+      await _onSignedIn(settings.sql!.owner);
+      return;
+    }
     if (settings.syncMode == SyncMode.cloud && settings.cloud != null) {
       try {
         await _initCloud(settings.cloud!);
@@ -184,21 +198,22 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> _authChanged() async {
+    // Meldungen von Supabase zählen nur, solange Supabase gewählt ist.
+    if (settings.syncMode != SyncMode.cloud) return;
     final id = cloud.user?.id;
     if (id == _userId) return;
     _userId = id;
     if (id != null) {
-      await _onSignedIn(id);
+      await _onSignedIn('${settings.cloud?.host}|$id');
     } else {
       await sync.detach();
     }
     notifyListeners();
   }
 
-  /// Gehören die lokalen Daten einem anderen Konto, werden sie verworfen;
+  /// Gehören die lokalen Daten einem anderen Konto [owner], werden sie verworfen;
   /// lokale Daten ohne Konto („Nur auf diesem Gerät“) werden hochgeladen.
-  Future<void> _onSignedIn(String userId) async {
-    final owner = '${settings.cloud?.host}|$userId';
+  Future<void> _onSignedIn(String owner) async {
     if (settings.owner != owner) {
       if (settings.owner != null) {
         await store.wipe();
@@ -265,11 +280,31 @@ class AppServices extends ChangeNotifier {
   /// Danach kommt die Anmeldung – mit [register] als „Konto erstellen“, sonst als „Anmelden“.
   Future<void> connectCloud(CloudConfig c, {bool register = true}) async {
     await sync.detach();
+    await sync.sql.close();
     await settings.setCloud(c);
     setupOpen = false;
     registerNext = register;
     _userId = null;
     await _initCloud(c);
+    notifyListeners();
+  }
+
+  /// „Verbindung testen“: verbindet mit [c] und legt die Tabellen an. Wirft bei einem Fehler
+  /// (Text dazu über `friendlyErrorMessage`).
+  Future<void> testSql(SqlConfig c) => sync.sql.check(c);
+
+  /// Eigene SQL-Datenbank übernehmen (nach erfolgreichem [testSql]). Angemeldet ist man damit
+  /// schon – wie beim Kontowechsel werden fremde lokale Daten verworfen, eigene hochgeladen.
+  Future<void> connectSql(SqlConfig c) async {
+    await sync.detach();
+    await sync.sql.close();
+    await _authSub?.cancel();
+    _authSub = null;
+    _userId = null;
+    await settings.setSql(c);
+    setupOpen = false;
+    registerNext = false;
+    await _onSignedIn(c.owner);
     notifyListeners();
   }
 
@@ -290,6 +325,14 @@ class AppServices extends ChangeNotifier {
     await sync.sync();
     await sync.idle();
     await sync.detach();
+    if (settings.syncMode == SyncMode.sql) {
+      // Kein Konto in der App: Abmelden heißt, das Passwort vergessen. Die Daten bleiben am
+      // Gerät und gehören weiter dieser Datenbank.
+      await sync.sql.close();
+      await settings.forgetSqlPassword();
+      notifyListeners();
+      return;
+    }
     await cloud.signOut();
     await _authChanged();
   }
@@ -349,7 +392,7 @@ class AppServices extends ChangeNotifier {
   }
 
   /// Toast-Helfer: „Gespeichert“ bzw. offline „Am Gerät gespeichert“.
-  bool get offlineCloud => settings.syncMode == SyncMode.cloud && !sync.online;
+  bool get offlineCloud => settings.syncs && !sync.online;
 
   @override
   void dispose() {

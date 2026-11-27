@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:todo_liste/l10n/gen/app_localizations.dart';
+import 'package:todo_liste/widgets/ui.dart' show AppSwitch;
 
 import 'harness.dart';
 
@@ -40,6 +41,20 @@ final screens = <Screen>[
     (t, l) async {
       await _tap(t, find.text(l.haveAccount));
       expect(find.text(l.connectDb), findsWidgets);
+    },
+    syncMode: null,
+    seed: false,
+  ),
+  Screen(
+    'eigene-datenbank',
+    (t, l) async {
+      await _tap(t, find.text(l.createAccount));
+      await _tap(t, find.text(l.dbOwnSql));
+      // Mit abgeschaltetem TLS: die Warnung steht über den Knöpfen.
+      final tls = find.byWidgetPredicate((w) => w is AppSwitch && w.label == l.sqlTls);
+      await t.ensureVisible(tls);
+      await _tap(t, tls);
+      expect(find.text(l.sqlTlsOffWarning), findsOneWidget);
     },
     syncMode: null,
     seed: false,

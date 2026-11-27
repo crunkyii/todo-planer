@@ -49,7 +49,7 @@ class SettingsTab extends StatelessWidget {
       builder: (context, _) {
         final s = app.settings;
         final l = context.l;
-        final cloud = s.syncMode == SyncMode.cloud;
+        final cloud = s.syncs;
         return Column(
           children: [
             TopBar(title: l.settings),
@@ -173,10 +173,12 @@ class SettingsTab extends StatelessWidget {
         : (pending > 0 || app.sync.syncing)
         ? (Ic.sync, l.syncing)
         : (Ic.cloudok, l.synced);
+    // Eigene SQL-Datenbank: angemeldet mit dem Datenbank-Benutzer statt mit E-Mail.
+    final sql = app.settings.syncMode == SyncMode.sql ? app.settings.sql : null;
     return [
       SetRow(
         title: l.database,
-        subtitle: app.settings.cloud?.host,
+        subtitle: sql?.label ?? app.settings.cloud?.host,
         trailing: Semantics(
           liveRegion: true,
           child: Row(
@@ -191,7 +193,7 @@ class SettingsTab extends StatelessWidget {
       ),
       SetRow(title: l.connectOtherDb, chevron: true, onTap: app.openSetup),
       SetRow(
-        title: app.user?.email ?? '',
+        title: sql?.user ?? app.user?.email ?? '',
         trailing: AppButton(label: l.signOut, icon: Ic.logout, kind: BtnKind.tonal, onTap: app.signOut),
       ),
     ];

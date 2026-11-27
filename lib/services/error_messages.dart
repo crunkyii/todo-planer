@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/sql/sql_backend.dart' show SqlConnectError;
+import '../data/sql/sql_drivers.dart';
 import '../l10n/gen/app_localizations.dart';
 
 /// Übersetzt technische Fehler in verständliche Meldungen (Deutsch/Englisch).
 String friendlyErrorMessage(AppLocalizations l, Object error) {
+  if (error is SqlConnectError || isSqlServerError(error)) return _sqlMessage(l, error);
   if (isNetworkError(error)) return l.errNetwork;
 
   if (error is AuthException) {
@@ -47,11 +50,39 @@ String friendlyErrorMessage(AppLocalizations l, Object error) {
   return l.errUnexpected;
 }
 
+/// Eigene SQL-Datenbank: Fehler beim Verbinden oder vom Server. Die Meldung des Servers selbst
+/// wird nie gezeigt – sie kann Namen und Werte enthalten; das Passwort steckt in keiner.
+String _sqlMessage(AppLocalizations l, Object error) {
+  final e = error is SqlConnectError ? error.cause : error;
+  if (isSqlCertificateError(e) || e is TlsException || _mentionsTls(e)) return l.errSqlTls;
+  if (sqlErrorCode(e) case final code?) {
+    return switch (code) {
+      // falsches Passwort / unbekannter Benutzer
+      '28P01' || '28000' || '1045' || '18456' => l.errSqlLogin,
+      // Datenbank gibt es nicht
+      '3D000' || '1049' || '4060' => l.errSqlNoDatabase,
+      // keine Rechte (Tabellen anlegen, lesen, schreiben)
+      '42501' || '1044' || '1142' || '229' || '262' || '1031' => l.errSqlRights,
+      _ => l.errSqlServer(code),
+    };
+  }
+  // Server nicht erreichbar, Zeitüberschreitung, sonstiger Fehler beim Verbinden.
+  return l.errSqlConnect;
+}
+
+/// Manche Treiber melden fehlendes TLS nur als Text („does not support SSL“).
+bool _mentionsTls(Object e) {
+  final t = e.toString().toLowerCase();
+  return t.contains('ssl') || t.contains('tls') || t.contains('certificate');
+}
+
 /// Kurze Zeile fürs Log: nur Art, Code und Status – nie die Meldung selbst,
 /// denn die kann persönliche Daten enthalten (z. B. die E-Mail-Adresse).
 String errorLogLine(Object error) => switch (error) {
   AuthException e => '${e.runtimeType} code=${e.code} status=${e.statusCode}',
   PostgrestException e => '${e.runtimeType} code=${e.code}',
+  SqlConnectError e => 'SqlConnectError cause=${e.cause.runtimeType} code=${sqlErrorCode(e.cause)}',
+  _ when isSqlServerError(error) => '${error.runtimeType} code=${sqlErrorCode(error)}',
   _ => '${error.runtimeType}',
 };
 

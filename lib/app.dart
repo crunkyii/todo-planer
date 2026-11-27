@@ -51,8 +51,10 @@ class RootGate extends StatelessWidget {
       builder: (context, _) {
         final s = app.settings;
         final Widget screen;
-        if (s.syncMode == SyncMode.none || app.setupOpen) {
-          screen = SetupScreen(key: ValueKey('setup-${app.setupOpen}'), startAtDb: app.setupOpen);
+        if (s.syncMode == SyncMode.none || app.setupOpen || app.sqlSignedOut) {
+          // Von der eigenen SQL-Datenbank abgemeldet: gleich wieder zu deren Zugangsdaten.
+          final atDb = app.setupOpen || app.sqlSignedOut;
+          screen = SetupScreen(key: ValueKey('setup-$atDb'), startAtDb: atDb);
         } else if (s.syncMode == SyncMode.cloud && app.user == null) {
           screen = LoginScreen(key: ValueKey('login-${s.cloud?.url}'));
         } else {

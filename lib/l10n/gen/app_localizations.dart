@@ -3010,6 +3010,186 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Details'**
   String get extDetails;
+
+  /// No description provided for @dbWhere.
+  ///
+  /// In de, this message translates to:
+  /// **'Wo liegen deine Daten?'**
+  String get dbWhere;
+
+  /// No description provided for @dbSupabase.
+  ///
+  /// In de, this message translates to:
+  /// **'Supabase'**
+  String get dbSupabase;
+
+  /// No description provided for @dbOwnSql.
+  ///
+  /// In de, this message translates to:
+  /// **'Eigene Datenbank'**
+  String get dbOwnSql;
+
+  /// No description provided for @sqlLead.
+  ///
+  /// In de, this message translates to:
+  /// **'Die App verbindet sich direkt mit deiner eigenen Datenbank und legt die Tabellen selbst an. Angemeldet wird mit dem <b>Datenbank-Benutzer</b> – ein Konto mit E-Mail gibt es dabei nicht.'**
+  String get sqlLead;
+
+  /// No description provided for @sqlKind.
+  ///
+  /// In de, this message translates to:
+  /// **'Datenbank-System'**
+  String get sqlKind;
+
+  /// No description provided for @sqlHost.
+  ///
+  /// In de, this message translates to:
+  /// **'Server (Host)'**
+  String get sqlHost;
+
+  /// No description provided for @sqlHostHint.
+  ///
+  /// In de, this message translates to:
+  /// **'z. B. db.example.com'**
+  String get sqlHostHint;
+
+  /// No description provided for @sqlPort.
+  ///
+  /// In de, this message translates to:
+  /// **'Port'**
+  String get sqlPort;
+
+  /// No description provided for @sqlDatabase.
+  ///
+  /// In de, this message translates to:
+  /// **'Datenbank'**
+  String get sqlDatabase;
+
+  /// No description provided for @sqlDatabaseHint.
+  ///
+  /// In de, this message translates to:
+  /// **'z. B. todo'**
+  String get sqlDatabaseHint;
+
+  /// No description provided for @sqlUser.
+  ///
+  /// In de, this message translates to:
+  /// **'Benutzer'**
+  String get sqlUser;
+
+  /// No description provided for @sqlPassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Passwort'**
+  String get sqlPassword;
+
+  /// No description provided for @sqlTls.
+  ///
+  /// In de, this message translates to:
+  /// **'Verschlüsselt verbinden (TLS)'**
+  String get sqlTls;
+
+  /// No description provided for @sqlTlsSub.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit Prüfung des Zertifikats'**
+  String get sqlTlsSub;
+
+  /// No description provided for @sqlTlsOffWarning.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne TLS gehen deine Daten und das Passwort unverschlüsselt durchs Netz. Nur in einem eigenen, vertrauenswürdigen Netz abschalten.'**
+  String get sqlTlsOffWarning;
+
+  /// No description provided for @sqlPasswordNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Passwort wird <b>unverschlüsselt</b> auf diesem Gerät gespeichert. Nimm am besten einen eigenen Datenbank-Benutzer nur für diese App.'**
+  String get sqlPasswordNote;
+
+  /// No description provided for @sqlTest.
+  ///
+  /// In de, this message translates to:
+  /// **'Verbindung testen'**
+  String get sqlTest;
+
+  /// No description provided for @sqlTesting.
+  ///
+  /// In de, this message translates to:
+  /// **'Teste …'**
+  String get sqlTesting;
+
+  /// No description provided for @sqlTestOk.
+  ///
+  /// In de, this message translates to:
+  /// **'Verbindung klappt – die Tabellen sind angelegt.'**
+  String get sqlTestOk;
+
+  /// No description provided for @errSqlHost.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte den Server angeben – nur den Namen oder die IP-Adresse, ohne https://.'**
+  String get errSqlHost;
+
+  /// No description provided for @errSqlPort.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Port muss eine Zahl von 1 bis 65535 sein.'**
+  String get errSqlPort;
+
+  /// No description provided for @errSqlDatabaseName.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte den Namen der Datenbank angeben.'**
+  String get errSqlDatabaseName;
+
+  /// No description provided for @errSqlUser.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte den Benutzer angeben.'**
+  String get errSqlUser;
+
+  /// No description provided for @errSqlPassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte das Passwort angeben.'**
+  String get errSqlPassword;
+
+  /// No description provided for @errSqlLogin.
+  ///
+  /// In de, this message translates to:
+  /// **'Benutzer oder Passwort stimmen nicht.'**
+  String get errSqlLogin;
+
+  /// No description provided for @errSqlNoDatabase.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Datenbank gibt es auf dem Server nicht.'**
+  String get errSqlNoDatabase;
+
+  /// No description provided for @errSqlRights.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Datenbank-Benutzer darf das nicht. Er braucht Rechte zum Anlegen, Lesen und Schreiben der Tabellen.'**
+  String get errSqlRights;
+
+  /// No description provided for @errSqlTls.
+  ///
+  /// In de, this message translates to:
+  /// **'Die verschlüsselte Verbindung (TLS) kam nicht zustande: Das Zertifikat ist ungültig oder der Server kann kein TLS.'**
+  String get errSqlTls;
+
+  /// No description provided for @errSqlConnect.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Verbindung zur Datenbank. Stimmen Server und Port, und ist der Server erreichbar?'**
+  String get errSqlConnect;
+
+  /// No description provided for @errSqlServer.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Datenbank hat einen Fehler gemeldet (Code {code}).'**
+  String errSqlServer(String code);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1681,4 +1681,102 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get extDetails => 'Détails';
+
+  @override
+  String get dbWhere => 'Où sont stockées tes données ?';
+
+  @override
+  String get dbSupabase => 'Supabase';
+
+  @override
+  String get dbOwnSql => 'Base de données personnelle';
+
+  @override
+  String get sqlLead =>
+      'L\'app se connecte directement à ta propre base de données et crée elle-même les tables. Tu te connectes avec l\'<b>utilisateur de la base de données</b> – il n\'y a pas de compte avec e-mail.';
+
+  @override
+  String get sqlKind => 'Système de base de données';
+
+  @override
+  String get sqlHost => 'Serveur (hôte)';
+
+  @override
+  String get sqlHostHint => 'p. ex. db.example.com';
+
+  @override
+  String get sqlPort => 'Port';
+
+  @override
+  String get sqlDatabase => 'Base de données';
+
+  @override
+  String get sqlDatabaseHint => 'p. ex. todo';
+
+  @override
+  String get sqlUser => 'Utilisateur';
+
+  @override
+  String get sqlPassword => 'Mot de passe';
+
+  @override
+  String get sqlTls => 'Connexion chiffrée (TLS)';
+
+  @override
+  String get sqlTlsSub => 'Le certificat est vérifié';
+
+  @override
+  String get sqlTlsOffWarning =>
+      'Sans TLS, tes données et le mot de passe circulent sur le réseau sans chiffrement. Ne le désactive que sur un réseau personnel de confiance.';
+
+  @override
+  String get sqlPasswordNote =>
+      'Le mot de passe est enregistré <b>sans chiffrement</b> sur cet appareil. Utilise de préférence un utilisateur de base de données réservé à cette app.';
+
+  @override
+  String get sqlTest => 'Tester la connexion';
+
+  @override
+  String get sqlTesting => 'Test en cours …';
+
+  @override
+  String get sqlTestOk => 'La connexion fonctionne – les tables sont créées.';
+
+  @override
+  String get errSqlHost => 'Indique le serveur – seulement le nom ou l\'adresse IP, sans https://.';
+
+  @override
+  String get errSqlPort => 'Le port doit être un nombre entre 1 et 65535.';
+
+  @override
+  String get errSqlDatabaseName => 'Indique le nom de la base de données.';
+
+  @override
+  String get errSqlUser => 'Indique l\'utilisateur.';
+
+  @override
+  String get errSqlPassword => 'Indique le mot de passe.';
+
+  @override
+  String get errSqlLogin => 'L\'utilisateur ou le mot de passe est incorrect.';
+
+  @override
+  String get errSqlNoDatabase => 'Cette base de données n\'existe pas sur le serveur.';
+
+  @override
+  String get errSqlRights =>
+      'L\'utilisateur de la base de données n\'en a pas le droit. Il lui faut les droits pour créer, lire et écrire les tables.';
+
+  @override
+  String get errSqlTls =>
+      'La connexion chiffrée (TLS) a échoué : le certificat n\'est pas valide ou le serveur ne prend pas en charge TLS.';
+
+  @override
+  String get errSqlConnect =>
+      'Impossible de se connecter à la base de données. Le serveur et le port sont-ils corrects et le serveur est-il joignable ?';
+
+  @override
+  String errSqlServer(String code) {
+    return 'La base de données a signalé une erreur (code $code).';
+  }
 }
