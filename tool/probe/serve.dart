@@ -15,20 +15,10 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:todo_liste/services/update_manifest.dart';
 
+import '../release/entry.dart';
+
 final _ed = Ed25519();
 final _keyFile = File('build/probe/probe.key');
-
-Future<Map<String, String>> _entry(
-  String name,
-  List<int> bytes,
-  String version,
-  SimpleKeyPair pair, {
-  bool android = false,
-}) async {
-  final hash = await Sha256().hash(bytes);
-  final signature = await _ed.sign(signedMessage(version, hash.bytes, android: android), keyPair: pair);
-  return {'url': '${releaseDownloadBase}v$version/$name', 'signature': base64Encode(signature.bytes)};
-}
 
 /// Ist [apk] eine Debug-Version? Nur sie hat die App-ID der Test-Kopie. Ohne `--debug` entstünde
 /// eine Release-APK mit der ID der echten App – als Update angeboten, ersetzte sie am Handy die
@@ -72,8 +62,8 @@ Future<void> _serve(String apkPath, String version, {required bool broken}) asyn
   // Oben muss ein Windows-Eintrag stehen, sonst ist die Datei ungültig – hier nur ein Platzhalter.
   final manifest = jsonEncode({
     'version': version,
-    ...await _entry('todo-planer-$version-setup.exe', const [0], version, pair),
-    'android': await _entry(apkName, apk, version, pair, android: true),
+    ...await signedEntry('todo-planer-$version-setup.exe', const [0], version, pair),
+    'android': await signedEntry(apkName, apk, version, pair, android: true),
   });
   UpdateManifest.parse(manifest);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);

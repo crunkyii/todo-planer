@@ -15,6 +15,8 @@ import 'dart:io';
 import 'package:cryptography/cryptography.dart';
 import 'package:todo_liste/services/update_manifest.dart';
 
+import 'entry.dart';
+
 final _ed = Ed25519();
 
 /// Ablageort des privaten Schlüssels: `TODO_PLANER_SIGNING_KEY` oder `~/.todo-planer/update-signing.key`.
@@ -60,14 +62,8 @@ Future<SimpleKeyPair> _loadKey() async {
 }
 
 /// Adresse und Signatur von [file] im Release [version] – so, wie sie in `latest.json` stehen.
-Future<Map<String, String>> _entry(File file, String version, SimpleKeyPair pair, {bool android = false}) async {
-  final hash = await Sha256().hash(file.readAsBytesSync());
-  final signature = await _ed.sign(signedMessage(version, hash.bytes, android: android), keyPair: pair);
-  return {
-    'url': '${releaseDownloadBase}v$version/${file.uri.pathSegments.last}',
-    'signature': base64Encode(signature.bytes),
-  };
-}
+Future<Map<String, String>> _entry(File file, String version, SimpleKeyPair pair, {bool android = false}) =>
+    signedEntry(file.uri.pathSegments.last, file.readAsBytesSync(), version, pair, android: android);
 
 /// Prüft [entry] gegen [file], wie es die App nach dem Download macht: mit dem eingebauten Schlüssel.
 Future<void> _verify(UpdateFile? entry, File file, String version, {bool android = false}) async {
