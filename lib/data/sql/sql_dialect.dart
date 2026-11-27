@@ -118,10 +118,8 @@ abstract class SqlDialect {
   List<String> setupStatements() => [for (final t in sqlTables) ...createTable(t)];
 
   /// Die Spalten von [t] samt `synced_at` als Text.
-  String selectList(TableSpec t) => [
-    for (final c in t.columns.keys) q(c),
-    '${syncedAtText()} AS ${q(syncedAtColumn)}',
-  ].join(', ');
+  String selectList(TableSpec t) =>
+      [for (final c in t.columns.keys) q(c), '${syncedAtText()} AS ${q(syncedAtColumn)}'].join(', ');
 
   /// Zeilen ab einem Zeitpunkt ([since] = Platzhalter 0), nach `synced_at`, höchstens [limit].
   String selectSince(TableSpec t, {required bool since, required int limit});
@@ -134,7 +132,8 @@ abstract class SqlDialect {
   /// Transaktion für andere sperren.
   String selectForUpdate(TableSpec t);
 
-  String _keyWhere(TableSpec t, int from) => [for (final (i, k) in t.keys.indexed) '${q(k)} = ${ph(from + i)}'].join(' AND ');
+  String _keyWhere(TableSpec t, int from) =>
+      [for (final (i, k) in t.keys.indexed) '${q(k)} = ${ph(from + i)}'].join(' AND ');
 
   /// Neue Zeile: alle Spalten der Reihe nach, `synced_at` setzt der Server.
   String insert(TableSpec t) {

@@ -177,7 +177,10 @@ class _FakeExecutor implements SqlExecutor {
   @override
   Future<T> transaction<T>(Future<T> Function(SqlExecutor tx) fn) async {
     final snapshot = {
-      for (final e in server.tables.entries) e.key: [for (final r in e.value) {...r}],
+      for (final e in server.tables.entries)
+        e.key: [
+          for (final r in e.value) {...r},
+        ],
     };
     _txNow = server._tick();
     try {

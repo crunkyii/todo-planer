@@ -55,7 +55,14 @@ void main() {
         startsWith('CREATE TABLE IF NOT EXISTS "tasks" ('),
         'CREATE INDEX IF NOT EXISTS "tasks_synced_at" ON "tasks" ("synced_at")',
       ]);
-      expect(my.createTable(tasksTable).single, allOf(startsWith('CREATE TABLE IF NOT EXISTS `tasks` ('), contains('INDEX `tasks_synced_at` (`synced_at`)'), endsWith('ENGINE=InnoDB DEFAULT CHARSET=utf8mb4')));
+      expect(
+        my.createTable(tasksTable).single,
+        allOf(
+          startsWith('CREATE TABLE IF NOT EXISTS `tasks` ('),
+          contains('INDEX `tasks_synced_at` (`synced_at`)'),
+          endsWith('ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'),
+        ),
+      );
       expect(ms.createTable(tasksTable), [
         startsWith("IF OBJECT_ID(N'tasks', N'U') IS NULL CREATE TABLE [tasks] ("),
         "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'tasks_synced_at' AND object_id = OBJECT_ID(N'tasks')) "
@@ -106,17 +113,41 @@ void main() {
     });
 
     test('Sperrendes Lesen je Zeile', () {
-      expect(pg.selectForUpdate(habitLogsTable), 'SELECT "habit_id", "day", "done", "updated_at" FROM "habit_logs" WHERE "habit_id" = @p0 AND "day" = @p1 FOR UPDATE');
-      expect(my.selectForUpdate(habitLogsTable), 'SELECT `habit_id`, `day`, `done`, `updated_at` FROM `habit_logs` WHERE `habit_id` = ? AND `day` = ? FOR UPDATE');
-      expect(ms.selectForUpdate(habitLogsTable), 'SELECT [habit_id], [day], [done], [updated_at] FROM [habit_logs] WITH (UPDLOCK, ROWLOCK) WHERE [habit_id] = @p0 AND [day] = @p1');
+      expect(
+        pg.selectForUpdate(habitLogsTable),
+        'SELECT "habit_id", "day", "done", "updated_at" FROM "habit_logs" WHERE "habit_id" = @p0 AND "day" = @p1 FOR UPDATE',
+      );
+      expect(
+        my.selectForUpdate(habitLogsTable),
+        'SELECT `habit_id`, `day`, `done`, `updated_at` FROM `habit_logs` WHERE `habit_id` = ? AND `day` = ? FOR UPDATE',
+      );
+      expect(
+        ms.selectForUpdate(habitLogsTable),
+        'SELECT [habit_id], [day], [done], [updated_at] FROM [habit_logs] WITH (UPDLOCK, ROWLOCK) WHERE [habit_id] = @p0 AND [day] = @p1',
+      );
     });
 
     test('Schreiben: synced_at setzt die Uhr des Servers', () {
-      expect(pg.insert(habitLogsTable), 'INSERT INTO "habit_logs" ("habit_id", "day", "done", "updated_at", "synced_at") VALUES (@p0, @p1, @p2, @p3, now())');
-      expect(my.insert(habitLogsTable), 'INSERT INTO `habit_logs` (`habit_id`, `day`, `done`, `updated_at`, `synced_at`) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(6))');
-      expect(ms.insert(habitLogsTable), 'INSERT INTO [habit_logs] ([habit_id], [day], [done], [updated_at], [synced_at]) VALUES (@p0, @p1, @p2, @p3, SYSUTCDATETIME())');
-      expect(pg.update(habitLogsTable), 'UPDATE "habit_logs" SET "done" = @p0, "updated_at" = @p1, "synced_at" = now() WHERE "habit_id" = @p2 AND "day" = @p3');
-      expect(ms.update(habitLogsTable), 'UPDATE [habit_logs] SET [done] = @p0, [updated_at] = @p1, [synced_at] = SYSUTCDATETIME() WHERE [habit_id] = @p2 AND [day] = @p3');
+      expect(
+        pg.insert(habitLogsTable),
+        'INSERT INTO "habit_logs" ("habit_id", "day", "done", "updated_at", "synced_at") VALUES (@p0, @p1, @p2, @p3, now())',
+      );
+      expect(
+        my.insert(habitLogsTable),
+        'INSERT INTO `habit_logs` (`habit_id`, `day`, `done`, `updated_at`, `synced_at`) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(6))',
+      );
+      expect(
+        ms.insert(habitLogsTable),
+        'INSERT INTO [habit_logs] ([habit_id], [day], [done], [updated_at], [synced_at]) VALUES (@p0, @p1, @p2, @p3, SYSUTCDATETIME())',
+      );
+      expect(
+        pg.update(habitLogsTable),
+        'UPDATE "habit_logs" SET "done" = @p0, "updated_at" = @p1, "synced_at" = now() WHERE "habit_id" = @p2 AND "day" = @p3',
+      );
+      expect(
+        ms.update(habitLogsTable),
+        'UPDATE [habit_logs] SET [done] = @p0, [updated_at] = @p1, [synced_at] = SYSUTCDATETIME() WHERE [habit_id] = @p2 AND [day] = @p3',
+      );
       expect(my.selectIn(tasksTable, 'id', 3), endsWith('FROM `tasks` WHERE `id` IN (?, ?, ?)'));
       expect(pg.selectIn(tasksTable, 'id', 3), endsWith('FROM "tasks" WHERE "id" IN (@p0, @p1, @p2)'));
     });
@@ -153,11 +184,7 @@ void main() {
     });
 
     test('jeder Name in jeder Anweisung kommt aus sqlIdentifiers', () {
-      final quoted = {
-        pg: RegExp(r'"([^"]+)"'),
-        my: RegExp(r'`([^`]+)`'),
-        ms: RegExp(r'\[([^\]]+)\]'),
-      };
+      final quoted = {pg: RegExp(r'"([^"]+)"'), my: RegExp(r'`([^`]+)`'), ms: RegExp(r'\[([^\]]+)\]')};
       for (final d in all) {
         for (final s in statements(d)) {
           for (final m in quoted[d]!.allMatches(s)) {
@@ -176,8 +203,13 @@ void main() {
     });
 
     test('Eingaben prüfen', () {
-      SqlSetupError? v({String host = 'db.example.com', String port = '5432', String db = 'todo', String user = 'max', String pw = 'x'}) =>
-          validateSqlSetup(host: host, port: port, database: db, user: user, password: pw);
+      SqlSetupError? v({
+        String host = 'db.example.com',
+        String port = '5432',
+        String db = 'todo',
+        String user = 'max',
+        String pw = 'x',
+      }) => validateSqlSetup(host: host, port: port, database: db, user: user, password: pw);
       expect(v(), isNull);
       expect(v(host: ''), SqlSetupError.host);
       expect(v(host: 'https://db.example.com'), SqlSetupError.host);
@@ -191,7 +223,15 @@ void main() {
     });
 
     test('Zugang speichern und laden; das Passwort steht nie in toString', () {
-      const c = SqlConfig(kind: SqlKind.mssql, host: 'h', port: 1433, database: 'd', user: 'max', password: 'geheim', tls: false);
+      const c = SqlConfig(
+        kind: SqlKind.mssql,
+        host: 'h',
+        port: 1433,
+        database: 'd',
+        user: 'max',
+        password: 'geheim',
+        tls: false,
+      );
       final back = SqlConfig.fromJson(c.toJson())!;
       expect(back.toJson(), c.toJson());
       expect('$c', isNot(contains('geheim')));

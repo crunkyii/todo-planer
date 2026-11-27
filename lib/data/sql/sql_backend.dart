@@ -172,12 +172,13 @@ class SqlBackend implements SyncBackend {
   // ---------- SyncBackend ----------
 
   @override
-  Future<void> upsert(TableSpec t, List<Map<String, Object?>> rows) =>
-      _run((db, d) => db.transaction((tx) async {
-        for (final r in rows) {
-          await _upsertRow(tx, d, t, r);
-        }
-      }));
+  Future<void> upsert(TableSpec t, List<Map<String, Object?>> rows) => _run(
+    (db, d) => db.transaction((tx) async {
+      for (final r in rows) {
+        await _upsertRow(tx, d, t, r);
+      }
+    }),
+  );
 
   static Future<void> _upsertRow(SqlExecutor tx, SqlDialect d, TableSpec t, Map<String, Object?> row) async {
     final found = await tx.query(d.selectForUpdate(t), [for (final k in t.keys) _toDb(t, k, row[k])]);

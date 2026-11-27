@@ -21,8 +21,14 @@ import 'fake_sql.dart';
 /// Abgleich mit einer eigenen SQL-Datenbank – gegen [FakeSqlServer], nie gegen einen echten.
 /// Dieselben Fälle wie in `sync_test.dart` (dort gegen den nachgebauten `sync_guard`).
 
-SqlConfig _config(SqlKind kind, {String password = 'geheim'}) =>
-    SqlConfig(kind: kind, host: 'db.example.com', port: kind.defaultPort, database: 'todo', user: 'max', password: password);
+SqlConfig _config(SqlKind kind, {String password = 'geheim'}) => SqlConfig(
+  kind: kind,
+  host: 'db.example.com',
+  port: kind.defaultPort,
+  database: 'todo',
+  user: 'max',
+  password: password,
+);
 
 class SqlDevice {
   SqlDevice(this.store, this.settings, this.sync);
@@ -94,15 +100,16 @@ void main() {
       Task add(SqlDevice d, String title) =>
           d.store.addTask(title: title, categoryId: cat(d), dueDate: today(), dueTime: null, subs: const []);
 
-      void edit(SqlDevice d, Task t, {String? title, DateTime? dueDate, int? dueTime, String? notes}) => d.store.updateTask(
-        t,
-        title: title ?? t.title,
-        categoryId: t.categoryId,
-        dueDate: dueDate ?? t.dueDate,
-        dueTime: dueTime ?? t.dueTime,
-        subs: [for (final s in t.subs) (id: s.id, title: s.title)],
-        notes: notes,
-      );
+      void edit(SqlDevice d, Task t, {String? title, DateTime? dueDate, int? dueTime, String? notes}) =>
+          d.store.updateTask(
+            t,
+            title: title ?? t.title,
+            categoryId: t.categoryId,
+            dueDate: dueDate ?? t.dueDate,
+            dueTime: dueTime ?? t.dueTime,
+            subs: [for (final s in t.subs) (id: s.id, title: s.title)],
+            notes: notes,
+          );
 
       Future<(SqlDevice, SqlDevice, Task, Task)> pair() async {
         final a = await device();
@@ -243,7 +250,11 @@ void main() {
         expect((b.settings.theme, b.settings.raster, b.settings.remind), ('ozean', 30, false));
 
         // Ein älterer Stand überschreibt die Einstellungen am Server nicht.
-        await a.sync.sql.upsertSettings({...a.settings.toRow(), 'theme': 'alt', 'updated_at': '2020-01-01T00:00:00.000Z'});
+        await a.sync.sql.upsertSettings({
+          ...a.settings.toRow(),
+          'theme': 'alt',
+          'updated_at': '2020-01-01T00:00:00.000Z',
+        });
         expect(server.rows('settings').single['theme'], 'ozean');
       });
 
@@ -450,7 +461,12 @@ void main() {
     });
 
     test('Tabellen ohne Gruppen (habit_logs, settings): die ganze Zeile nach updated_at', () {
-      Map<String, Object?> log(bool done, String at) => {'habit_id': 'h', 'day': '2026-11-18', 'done': done, 'updated_at': at};
+      Map<String, Object?> log(bool done, String at) => {
+        'habit_id': 'h',
+        'day': '2026-11-18',
+        'done': done,
+        'updated_at': at,
+      };
       expect(guardMerge(habitLogsTable, log(true, t1), log(false, t0)), isNull);
       expect(guardMerge(habitLogsTable, log(true, t1), log(false, t1))!['done'], false);
       expect(guardMerge(habitLogsTable, log(true, t0), log(false, t1))!['done'], false);

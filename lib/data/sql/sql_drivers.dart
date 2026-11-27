@@ -56,10 +56,7 @@ class _PgExecutor implements SqlExecutor {
 
   @override
   Future<List<Map<String, Object?>>> query(String sql, [List<Object?> params = const []]) async {
-    final r = await _session.execute(
-      pg.Sql.named(sql),
-      parameters: {for (final (i, v) in params.indexed) 'p$i': v},
-    );
+    final r = await _session.execute(pg.Sql.named(sql), parameters: {for (final (i, v) in params.indexed) 'p$i': v});
     return [for (final row in r) row.toColumnMap()];
   }
 
