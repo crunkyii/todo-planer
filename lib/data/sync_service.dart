@@ -41,9 +41,19 @@ class SchemaOutdated extends SyncEvent {
 /// und werden hochgeladen, sobald das Gerät online und angemeldet ist.
 /// Danach werden neue Zeilen vom Server geholt (alles mit `synced_at` nach dem letzten Abruf).
 class SyncService extends ChangeNotifier {
-  SyncService({required this.store, required this.settings, required this.cloud, this.connectivity, SqlBackend? sql})
-    : _supabase = SupabaseBackend(cloud),
-      sql = sql ?? SqlBackend(config: () => settings.sql);
+  SyncService({
+    required this.store,
+    required this.settings,
+    required this.cloud,
+    this.connectivity,
+    SqlBackend? sql,
+    this.requestTimeout = const Duration(seconds: 30),
+  }) : _supabase = SupabaseBackend(cloud),
+       sql = sql ?? SqlBackend(config: () => settings.sql, requestTimeout: requestTimeout);
+
+  /// So lange darf eine Anfrage an den Server dauern – danach gilt der Abgleich als
+  /// gescheitert und wird später wiederholt, statt bis zum Neustart stillzustehen.
+  final Duration requestTimeout;
 
   final Store store;
   final SettingsStore settings;
@@ -158,6 +168,7 @@ class SyncService extends ChangeNotifier {
 
   Future<void> detach() async {
     active = false;
+    _retry?.cancel();
     await _stopListening();
   }
 
@@ -174,6 +185,25 @@ class SyncService extends ChangeNotifier {
 
   /// Zeilen, die der Server beim letzten Hochladen abgelehnt hat (bleiben in der Warteschlange).
   int rejected = 0;
+
+  /// Fehlercode des Servers zur zuletzt abgelehnten Zeile (z. B. `23514`), wenn er einen nennt.
+  String? rejectedCode;
+
+  /// Warum der letzte Abgleich gescheitert ist – `null` nach einem gelungenen. Die Optionen
+  /// zeigen ihn über `friendlyErrorMessage`.
+  Object? lastError;
+
+  /// Nach einem gescheiterten Abgleich: der geplante nächste Versuch, mit wachsendem Abstand.
+  Timer? _retry;
+  int _failures = 0;
+  static const _retryFirst = Duration(seconds: 15), _retryMax = Duration(minutes: 5);
+
+  /// Abstand bis zum nächsten Versuch nach [failures] gescheiterten Abgleichen in Folge.
+  @visibleForTesting
+  static Duration retryDelay(int failures) {
+    final d = _retryFirst * (1 << (failures - 1).clamp(0, 10));
+    return d > _retryMax ? _retryMax : d;
+  }
 
   bool _schemaHintShown = false;
 
@@ -216,8 +246,15 @@ class SyncService extends ChangeNotifier {
       store.markSynced();
       onPulled?.call();
       if (announce && rejected == 0) _events.add(const AllSynced());
+      lastError = null;
+      _failures = 0;
+      _retry?.cancel();
     } on Object catch (e) {
-      debugPrint('Sync fehlgeschlagen: ${e.runtimeType}');
+      debugPrint('Sync fehlgeschlagen: ${_logLine(e)}');
+      lastError = e;
+      _failures++;
+      _retry?.cancel();
+      _retry = Timer(retryDelay(_failures), () => unawaited(sync()));
     } finally {
       syncing = false;
       _running = null;
@@ -302,10 +339,17 @@ class SyncService extends ChangeNotifier {
     _events.add(const SchemaOutdated());
   }
 
+  /// Fürs Log nur Art und Code, nie die Meldung (sie kann Werte aus den Zeilen enthalten).
+  static String _logLine(Object e) => e is PostgrestException ? 'PostgrestException code=${e.code}' : '${e.runtimeType}';
+
+  /// Eine Anfrage an den Server mit Zeitgrenze ([requestTimeout]).
+  Future<T> _limit<T>(Future<T> request) => request.timeout(requestTimeout);
+
   Future<void> _push(SyncBackend db) async {
     var bad = 0;
+    String? code;
     for (final t in syncTables) {
-      Future<void> send(List<Map<String, Object?>> rows) => db.upsert(t, rows);
+      Future<void> send(List<Map<String, Object?>> rows) => _limit(db.upsert(t, rows));
       final rows = await store.dirtyRows(t);
       for (var i = 0; i < rows.length; i += _pushChunk) {
         final chunk = rows.sublist(i, i + _pushChunk > rows.length ? rows.length : i + _pushChunk);
@@ -326,18 +370,22 @@ class SyncService extends ChangeNotifier {
             bad += rows.length;
             break;
           }
-          // Lehnt der Server ein Paket ab, Zeile für Zeile versuchen: Eine fehlerhafte Zeile
-          // darf nicht die ganze Warteschlange blockieren. Sie bleibt `dirty` und wird gezählt.
+          // Trifft der Fehler alle Zeilen (Sitzung abgelaufen, keine Rechte, Überlast), bringt
+          // Zeile für Zeile nichts: abbrechen, der Fehler steht dann in den Optionen.
+          if (!db.isRowError(e)) rethrow;
+          // Lehnt der Server einzelne Zeilen ab (ungültiger Wert, verletzte Regel), Zeile für
+          // Zeile versuchen: Eine fehlerhafte Zeile darf nicht die ganze Warteschlange
+          // blockieren. Sie bleibt `dirty` und wird gezählt.
           ok = [];
           for (final r in chunk) {
             try {
               await send([_remote(t, r)]);
               ok.add(r);
             } on Object catch (e) {
-              if (!db.isRejection(e)) rethrow;
+              if (!db.isRowError(e)) rethrow;
               bad++;
-              debugPrint('Zeile in ${t.name} abgelehnt: ${e is PostgrestException ? e.code : e.runtimeType}');
-              _unknownColumn(t, e);
+              code = db.errorCode(e) ?? code;
+              debugPrint('Zeile in ${t.name} abgelehnt: ${_logLine(e)}');
             }
           }
         }
@@ -345,9 +393,10 @@ class SyncService extends ChangeNotifier {
       }
     }
     rejected = bad;
+    rejectedCode = code;
     if (settings.dirty && settings.updatedAt != _sentWithoutLang) {
       final at = settings.updatedAt;
-      Future<void> send(Map<String, Object?> row) => db.upsertSettings(row);
+      Future<void> send(Map<String, Object?> row) => _limit(db.upsertSettings(row));
       try {
         await send(settings.toRow());
         settings.markSettingsClean(at);
@@ -372,7 +421,7 @@ class SyncService extends ChangeNotifier {
         if (!_unknownTable(t, e)) rethrow;
       }
     }
-    final s = await db.fetchSettings();
+    final s = await _limit(db.fetchSettings());
     if (s != null) settings.mergeRemote(s);
     if (again) {
       await store.flush();
@@ -392,7 +441,7 @@ class SyncService extends ChangeNotifier {
       // `synced_at`. Fällt eine Seitengrenze mitten hinein, kommt der Rest so auf der nächsten
       // Seite. Doppelt geladene Zeilen schaden nicht; weil ein Paket kleiner als eine Seite
       // ist, geht es immer weiter.
-      final rows = await db.pullSince(t, since, _pullPage);
+      final rows = await _limit(db.pullSince(t, since, _pullPage));
       // Kommt eine ausgelagerte Aufgabe verändert zurück, zuerst ihre Unteraufgaben holen –
       // scheitert das, wird die Seite beim nächsten Abgleich noch einmal geladen.
       final back = t.name == 'tasks' ? store.returningFromArchive(rows) : const <String>[];
@@ -439,7 +488,7 @@ class SyncService extends ChangeNotifier {
     final out = <Map<String, Object?>>[];
     for (var i = 0; i < ids.length; i += olderPage) {
       final chunk = ids.sublist(i, i + olderPage > ids.length ? ids.length : i + olderPage);
-      out.addAll(await db.rowsWhereIn(t, column, chunk));
+      out.addAll(await _limit(db.rowsWhereIn(t, column, chunk)));
     }
     return out;
   }
@@ -485,6 +534,7 @@ class SyncService extends ChangeNotifier {
   @override
   void dispose() {
     _debounce?.cancel();
+    _retry?.cancel();
     _connSub?.cancel();
     unawaited(sql.stopListening());
     _events.close();

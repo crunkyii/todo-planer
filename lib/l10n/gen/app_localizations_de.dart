@@ -1479,6 +1479,39 @@ class AppLocalizationsDe extends AppLocalizations {
   String get saveFailed => 'Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand';
 
   @override
+  String get syncFailed => 'Abgleich fehlgeschlagen';
+
+  @override
+  String get syncProblem => 'Nicht alles ist abgeglichen';
+
+  @override
+  String syncRejected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Änderungen vom Server abgelehnt – sie bleiben am Gerät',
+      one: '1 Änderung vom Server abgelehnt – sie bleibt am Gerät',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncErrorCode(String code) {
+    return 'Code $code';
+  }
+
+  @override
+  String rowsSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unlesbare Einträge übersprungen',
+      one: '1 unlesbarer Eintrag übersprungen',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String exportOlderMissing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

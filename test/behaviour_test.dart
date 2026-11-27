@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory;
 import 'dart:ui' show PointerDeviceKind, Tristate;
@@ -2472,6 +2473,29 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('online'), findsOneWidget);
+      await finishApp(tester, app);
+    });
+    testWidgets('Gescheiterter Abgleich und abgelehnte Zeilen stehen in den Optionen', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices(syncMode: 'cloud', cloudConfig: true, cloud: FakeCloud('http://localhost:1'));
+      await pumpApp(tester, app);
+      await goTab(tester, l.navSettings);
+      expect(find.text(l.synced), findsOneWidget);
+      expect(find.text(l.syncProblem), findsNothing);
+
+      app.sync
+        ..lastError = TimeoutException(null)
+        ..rejected = 2
+        ..rejectedCode = '23514';
+      app.store.skippedRemote = 1;
+      await goTab(tester, l.navCalendar);
+      await goTab(tester, l.navSettings);
+      expect(find.text(l.syncFailed), findsOneWidget);
+      expect(find.text(l.syncProblem), findsOneWidget);
+      expect(
+        find.text([l.errNetwork, '${l.syncRejected(2)} · ${l.syncErrorCode('23514')}', l.rowsSkipped(1)].join('\n')),
+        findsOneWidget,
+      );
       await finishApp(tester, app);
     });
     testWidgets('Ältere erledigte Aufgaben: online ein Knopf zum Nachladen, offline ein Hinweis', (tester) async {

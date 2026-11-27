@@ -961,6 +961,32 @@
   },
   "olderDoneFailed": "Ältere Aufgaben konnten nicht geladen werden",
   "saveFailed": "Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand",
+  "syncFailed": "Abgleich fehlgeschlagen",
+  "syncProblem": "Nicht alles ist abgeglichen",
+  "syncRejected": "{count, plural, =1{1 Änderung vom Server abgelehnt – sie bleibt am Gerät} other{{count} Änderungen vom Server abgelehnt – sie bleiben am Gerät}}",
+  "@syncRejected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncErrorCode": "Code {code}",
+  "@syncErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "rowsSkipped": "{count, plural, =1{1 unlesbarer Eintrag übersprungen} other{{count} unlesbare Einträge übersprungen}}",
+  "@rowsSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "exportOlderMissing": "{count, plural, =1{Ohne 1 ältere erledigte Aufgabe – die gibt es nur online} other{Ohne {count} ältere erledigte Aufgaben – die gibt es nur online}}",
   "@exportOlderMissing": {
     "placeholders": {

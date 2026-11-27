@@ -41,8 +41,16 @@ class SqlConnectError implements Exception {
 /// zusammenführen und schreiben. `synced_at` setzt die Uhr des Servers. Realtime gibt es
 /// nicht: [listen] sieht alle [pollEvery] nach.
 class SqlBackend implements SyncBackend {
-  SqlBackend({required this.config, SqlOpener? open, this.pollEvery = const Duration(seconds: 30)})
-    : _open = open ?? openSqlConnection;
+  SqlBackend({
+    required this.config,
+    SqlOpener? open,
+    this.pollEvery = const Duration(seconds: 30),
+    this.requestTimeout = const Duration(seconds: 30),
+  }) : _open = open ?? openSqlConnection;
+
+  /// So lange darf eine Anfrage (samt Verbinden) dauern. Danach wird die Verbindung verworfen –
+  /// sonst hinge die Warteschlange [_queue] hinter ihr für immer.
+  final Duration requestTimeout;
 
   /// Die eingerichtete Datenbank (aus den Einstellungen).
   final SqlConfig? Function() config;
@@ -64,9 +72,11 @@ class SqlBackend implements SyncBackend {
     final c = config();
     if (c == null || !c.hasPassword) return Future.error(StateError('Keine Datenbank eingerichtet'));
     final result = _queue.then((_) async {
-      final db = await _connection(c);
+      final db = await _connection(
+        c,
+      ).timeout(requestTimeout, onTimeout: () => throw SqlConnectError(TimeoutException(null)));
       try {
-        return await fn(db, SqlDialect.of(c.kind));
+        return await fn(db, SqlDialect.of(c.kind)).timeout(requestTimeout);
       } on Object catch (e) {
         // Abgelehnte Zeilen lassen die Verbindung heil; sonst lieber neu verbinden.
         if (!isRejection(e)) await _drop();
@@ -256,4 +266,10 @@ class SqlBackend implements SyncBackend {
   /// Abgelehnt hat der Server (Rechte, Datentyp, Schlüssel …) – nicht das Netz oder die Anmeldung.
   @override
   bool isRejection(Object error) => error is! SqlConnectError && isSqlServerError(error);
+
+  @override
+  bool isRowError(Object error) => error is! SqlConnectError && isSqlRowError(error);
+
+  @override
+  String? errorCode(Object error) => error is SqlConnectError ? null : sqlErrorCode(error);
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_services.dart';
 import '../data/settings_store.dart';
 import '../l10n/gen/app_localizations.dart';
+import '../services/error_messages.dart';
 import '../services/marketplace.dart';
 import '../services/updater.dart';
 import '../theme/color_math.dart';
@@ -166,13 +167,27 @@ class SettingsTab extends StatelessWidget {
   List<Widget> _cloudRows(BuildContext context, AppServices app) {
     final l = context.l;
     final tok = context.tok;
-    final online = app.sync.online;
+    final sync = app.sync;
+    final online = sync.online;
     final pending = app.store.pending;
+    final failed = sync.lastError;
     final (icon, text) = !online
         ? (Ic.cloudoff, pending > 0 ? l.offlinePending(pending) : l.offline)
-        : (pending > 0 || app.sync.syncing)
+        : sync.syncing
+        ? (Ic.sync, l.syncing)
+        : failed != null
+        ? (Ic.alert, l.syncFailed)
+        : pending > 0
         ? (Ic.sync, l.syncing)
         : (Ic.cloudok, l.synced);
+    // Warum etwas nicht abgeglichen ist: Fehler, abgelehnte und unlesbare Zeilen.
+    final skipped = app.store.skippedLocal + app.store.skippedRemote;
+    final problems = [
+      if (online && failed != null) friendlyErrorMessage(l, failed),
+      if (sync.rejected > 0)
+        [l.syncRejected(sync.rejected), if (sync.rejectedCode case final c?) l.syncErrorCode(c)].join(' · '),
+      if (skipped > 0) l.rowsSkipped(skipped),
+    ];
     // Eigene SQL-Datenbank: angemeldet mit dem Datenbank-Benutzer statt mit E-Mail.
     final sql = app.settings.syncMode == SyncMode.sql ? app.settings.sql : null;
     return [
@@ -191,6 +206,13 @@ class SettingsTab extends StatelessWidget {
           ),
         ),
       ),
+      if (problems.isNotEmpty)
+        SetRow(
+          title: l.syncProblem,
+          subtitle: problems.join('\n'),
+          inline: true,
+          trailing: AppIcon(Ic.alert, size: 22, color: tok.sub),
+        ),
       SetRow(title: l.connectOtherDb, chevron: true, onTap: app.openSetup),
       SetRow(
         title: sql?.user ?? app.user?.email ?? '',

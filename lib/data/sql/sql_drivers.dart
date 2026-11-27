@@ -31,6 +31,19 @@ String? sqlErrorCode(Object e) => switch (e) {
   _ => null,
 };
 
+/// Liegt der Fehler an einer einzelnen Zeile (ungültiger Wert, verletzte Regel)? PostgreSQL
+/// meldet SQLSTATE (Klassen 22 und 23), MySQL/MariaDB und SQL Server eigene Nummern.
+bool isSqlRowError(Object e) => switch (e) {
+  final pg.ServerException x => x.code != null && (x.code!.startsWith('22') || x.code!.startsWith('23')),
+  // doppelter Schlüssel, NULL, Fremdschlüssel, CHECK, Wert zu groß/lang/falsch, Datum
+  final my_err.MySQLServerException x => const {
+    1048, 1062, 1216, 1217, 1264, 1292, 1366, 1406, 1451, 1452, 3819, 4025,
+  }.contains(x.errorCode),
+  // doppelter Schlüssel, Regel verletzt, NULL, Text zu lang, Umwandlung, Überlauf
+  final ms.MssqlException x => const {241, 245, 515, 547, 2601, 2627, 2628, 8114, 8115, 8152}.contains(x.errorCode),
+  _ => false,
+};
+
 /// Ein Fehler beim Prüfen des Zertifikats bzw. beim TLS-Aufbau?
 bool isSqlCertificateError(Object e) => e is pg.BadCertificateException;
 

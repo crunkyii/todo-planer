@@ -80,11 +80,14 @@ class Cloud {
   Stream<AuthState> get authChanges => ready ? client.auth.onAuthStateChange : const Stream.empty();
 
   Future<void> signIn(String email, String password) =>
-      client.auth.signInWithPassword(email: email, password: password);
+      client.auth.signInWithPassword(email: email, password: password).timeout(_authTimeout);
+
+  /// Antwortet der Server nicht, zeigt die Anmeldung nach dieser Zeit einen Netzwerkfehler.
+  static const _authTimeout = Duration(seconds: 30);
 
   /// `true` = sofort angemeldet, `false` = E-Mail muss erst bestätigt werden.
   Future<bool> signUp(String email, String password) async {
-    final r = await client.auth.signUp(email: email, password: password);
+    final r = await client.auth.signUp(email: email, password: password).timeout(_authTimeout);
     return r.session != null;
   }
 

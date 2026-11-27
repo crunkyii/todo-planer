@@ -1475,6 +1475,39 @@ class AppLocalizationsIt extends AppLocalizations {
   String get saveFailed => 'Impossibile salvare la modifica: l\'elenco mostra di nuovo lo stato salvato';
 
   @override
+  String get syncFailed => 'Sincronizzazione non riuscita';
+
+  @override
+  String get syncProblem => 'Non tutto è sincronizzato';
+
+  @override
+  String syncRejected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count modifiche rifiutate dal server: restano su questo dispositivo',
+      one: '1 modifica rifiutata dal server: resta su questo dispositivo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncErrorCode(String code) {
+    return 'Codice $code';
+  }
+
+  @override
+  String rowsSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count voci illeggibili saltate',
+      one: '1 voce illeggibile saltata',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String exportOlderMissing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

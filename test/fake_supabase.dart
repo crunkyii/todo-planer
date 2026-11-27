@@ -24,6 +24,13 @@ class FakeSupabase {
   /// Liefert `true` für Zeilen, die der Server ablehnen soll (wie ein CHECK-Fehler).
   bool Function(String table, Map<String, Object?> row)? reject;
 
+  /// Fehlercode der Ablehnung: `23514` (CHECK, trifft einzelne Zeilen) oder z. B. `42501`
+  /// (keine Rechte, trifft alle Zeilen).
+  String rejectCode = '23514';
+
+  /// Antwortet erst nach dieser Zeit (Server hängt).
+  Duration? stall;
+
   /// `false` = Server mit älterem `schema.sql`: Er kennt die Spalte `field_times` nicht.
   bool knowsFieldTimes = true;
 
@@ -79,6 +86,7 @@ class FakeSupabase {
     final table = req.uri.pathSegments.last;
     calls['${req.method} $table'] = (calls['${req.method} $table'] ?? 0) + 1;
     final body = await utf8.decoder.bind(req).join();
+    if (stall case final d?) await Future<void>.delayed(d);
     Object? out;
     var status = 200;
     if (unknownTables.contains(table)) {
@@ -93,8 +101,8 @@ class FakeSupabase {
       final data = jsonDecode(body);
       final list = (data is List ? data : [data]).cast<Map>().map((m) => m.cast<String, Object?>()).toList();
       if (reject != null && list.any((r) => reject!(table, r))) {
-        status = 400;
-        out = {'code': '23514', 'message': 'check constraint', 'details': null, 'hint': null};
+        status = rejectCode == '42501' ? 403 : 400;
+        out = {'code': rejectCode, 'message': 'rejected', 'details': null, 'hint': null};
       } else if ({
             ...unknownColumns,
             if (!knowsFieldTimes) fieldTimesColumn,

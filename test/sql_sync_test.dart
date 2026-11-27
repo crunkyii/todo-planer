@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysql_client_plus/exception.dart' show MySQLServerException;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/cloud.dart';
 import 'package:todo_liste/data/field_merge.dart';
@@ -470,6 +472,32 @@ void main() {
       expect(guardMerge(habitLogsTable, log(true, t1), log(false, t0)), isNull);
       expect(guardMerge(habitLogsTable, log(true, t1), log(false, t1))!['done'], false);
       expect(guardMerge(habitLogsTable, log(true, t0), log(false, t1))!['done'], false);
+    });
+  });
+
+  group('Fehler der eigenen SQL-Datenbank', () {
+    test('Nur Zeilenfehler (ungültiger Wert, verletzte Regel) gelten als Fehler einzelner Zeilen', () {
+      final b = SqlBackend(config: () => _config(SqlKind.mysql));
+      expect(b.isRowError(const MySQLServerException('Check constraint violated', 3819)), isTrue);
+      expect(b.isRowError(const MySQLServerException('Duplicate entry', 1062)), isTrue);
+      expect(b.isRowError(const MySQLServerException('command denied', 1142)), isFalse);
+      expect(b.isRejection(const MySQLServerException('command denied', 1142)), isTrue);
+      expect(b.errorCode(const MySQLServerException('x', 3819)), '3819');
+    });
+
+    test('Hängt die Verbindung, scheitert die Anfrage nach der Zeitgrenze, die nächste geht wieder', () async {
+      var hang = true;
+      final server = FakeSqlServer(SqlKind.postgres);
+      final b = SqlBackend(
+        config: () => _config(SqlKind.postgres),
+        open: (c) => hang ? Completer<SqlExecutor>().future : server.connect(c),
+        requestTimeout: const Duration(milliseconds: 100),
+      );
+      await expectLater(b.pullSince(tasksTable, null, 10), throwsA(isA<SqlConnectError>()));
+      hang = false;
+      server.setup();
+      expect(await b.pullSince(tasksTable, null, 10), isEmpty);
+      await b.close();
     });
   });
 }

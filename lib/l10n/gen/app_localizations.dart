@@ -2663,6 +2663,36 @@ abstract class AppLocalizations {
   /// **'Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand'**
   String get saveFailed;
 
+  /// No description provided for @syncFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich fehlgeschlagen'**
+  String get syncFailed;
+
+  /// No description provided for @syncProblem.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht alles ist abgeglichen'**
+  String get syncProblem;
+
+  /// No description provided for @syncRejected.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Änderung vom Server abgelehnt – sie bleibt am Gerät} other{{count} Änderungen vom Server abgelehnt – sie bleiben am Gerät}}'**
+  String syncRejected(int count);
+
+  /// No description provided for @syncErrorCode.
+  ///
+  /// In de, this message translates to:
+  /// **'Code {code}'**
+  String syncErrorCode(String code);
+
+  /// No description provided for @rowsSkipped.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 unlesbarer Eintrag übersprungen} other{{count} unlesbare Einträge übersprungen}}'**
+  String rowsSkipped(int count);
+
   /// No description provided for @exportOlderMissing.
   ///
   /// In de, this message translates to:

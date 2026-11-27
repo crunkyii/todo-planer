@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,13 +22,23 @@ class Device {
   final SettingsStore settings;
   final SyncService sync;
 
-  static Future<Device> create(FakeSupabase server, {LocalDb? db, String mode = 'cloud'}) async {
+  static Future<Device> create(
+    FakeSupabase server, {
+    LocalDb? db,
+    String mode = 'cloud',
+    Duration requestTimeout = const Duration(seconds: 30),
+  }) async {
     SharedPreferences.resetStatic();
     SharedPreferences.setMockInitialValues({'sync.v1': '{"mode":"$mode","url":"${server.url}","key":"k"}'});
     final settings = SettingsStore(await SharedPreferences.getInstance());
     final store = Store(db ?? LocalDb(NativeDatabase.memory()));
     await store.load();
-    final sync = SyncService(store: store, settings: settings, cloud: FakeCloud(server.url));
+    final sync = SyncService(
+      store: store,
+      settings: settings,
+      cloud: FakeCloud(server.url),
+      requestTimeout: requestTimeout,
+    );
     store.onLocalChange = () {};
     return Device(store, settings, sync);
   }
@@ -43,8 +54,12 @@ void main() {
   late FakeSupabase server;
   final devices = <Device>[];
 
-  Future<Device> device({LocalDb? db, String mode = 'cloud'}) async {
-    final d = await Device.create(server, db: db, mode: mode);
+  Future<Device> device({
+    LocalDb? db,
+    String mode = 'cloud',
+    Duration requestTimeout = const Duration(seconds: 30),
+  }) async {
+    final d = await Device.create(server, db: db, mode: mode, requestTimeout: requestTimeout);
     devices.add(d);
     return d;
   }
@@ -171,6 +186,8 @@ void main() {
     await a.sync.sync();
     expect(server.rows('tasks').map((r) => r['title']), unorderedEquals(['eins', 'drei']));
     expect(a.sync.rejected, 1);
+    expect(a.sync.rejectedCode, '23514');
+    expect(a.sync.lastError, isNull, reason: 'einzelne abgelehnte Zeilen sind kein gescheiterter Abgleich');
     expect(await a.pending(), 1);
 
     // Sobald der Server die Zeile annimmt, geht auch sie durch.
@@ -179,6 +196,47 @@ void main() {
     expect(server.rows('tasks'), hasLength(3));
     expect(a.sync.rejected, 0);
     expect(await a.pending(), 0);
+  });
+
+  test('Fehler, der alle Zeilen trifft (keine Rechte): kein Einzelversand, der Fehler wird gemerkt', () async {
+    final a = await device();
+    final c = cat(a);
+    for (final title in ['eins', 'zwei', 'drei']) {
+      a.store.addTask(title: title, categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    }
+    server
+      ..rejectCode = '42501'
+      ..reject = (table, row) => true;
+    await a.sync.sync();
+    expect(server.calls['POST categories'], 1, reason: 'nicht Zeile für Zeile neu senden');
+    expect(server.calls['POST tasks'], isNull, reason: 'der Abgleich bricht ab');
+    expect(a.sync.lastError, isA<Object>());
+    expect(a.sync.rejected, 0);
+
+    server.reject = null;
+    await a.sync.sync();
+    expect(a.sync.lastError, isNull);
+    expect(server.rows('tasks'), hasLength(3));
+  });
+
+  test('Server antwortet nicht: Zeitgrenze, der Fehler wird gemerkt, später geht alles hoch', () async {
+    final a = await device(requestTimeout: const Duration(milliseconds: 200));
+    a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+    server.stall = const Duration(seconds: 2);
+    await a.sync.sync().timeout(const Duration(seconds: 1));
+    expect(a.sync.syncing, isFalse);
+    expect(a.sync.lastError, isA<TimeoutException>());
+    server.stall = null;
+    await a.sync.sync();
+    expect(a.sync.lastError, isNull);
+    expect(server.rows('tasks').map((r) => r['title']), ['x']);
+  });
+
+  test('Nach einem Fehler: nächster Versuch mit wachsendem Abstand', () {
+    expect(
+      [for (var i = 1; i <= 7; i++) SyncService.retryDelay(i).inSeconds],
+      [15, 30, 60, 120, 240, 300, 300],
+    );
   });
 
   test('Sehr viele Aufgaben: Abruf über mehrere Seiten verliert nichts', () async {

@@ -43,7 +43,17 @@ abstract class SyncBackend {
 
   /// Hat der Server die Zeile(n) abgelehnt? (Sonst – z. B. Netzfehler – bricht der Abgleich ab.)
   bool isRejection(Object error);
+
+  /// Liegt die Ablehnung an einzelnen Zeilen (ungültiger Wert, verletzte Regel – SQLSTATE-Klassen
+  /// 22 und 23)? Nur dann lohnt es sich, Zeile für Zeile neu zu senden.
+  bool isRowError(Object error);
+
+  /// Der Fehlercode des Servers (SQLSTATE bzw. Nummer), wenn es einen gibt.
+  String? errorCode(Object error);
 }
+
+/// SQLSTATE-Klasse 22 (ungültiger Wert) oder 23 (verletzte Regel, z. B. CHECK, doppelter Schlüssel).
+bool isRowSqlState(String? code) => code != null && (code.startsWith('22') || code.startsWith('23'));
 
 /// Das bisherige Verhalten: Supabase (PostgREST), Zusammenführen im Trigger `sync_guard`.
 class SupabaseBackend implements SyncBackend {
@@ -106,4 +116,10 @@ class SupabaseBackend implements SyncBackend {
 
   @override
   bool isRejection(Object error) => error is PostgrestException;
+
+  @override
+  bool isRowError(Object error) => error is PostgrestException && isRowSqlState(error.code);
+
+  @override
+  String? errorCode(Object error) => error is PostgrestException ? error.code : null;
 }
