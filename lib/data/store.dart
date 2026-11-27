@@ -378,23 +378,23 @@ class Store extends ChangeNotifier {
       _ => throw ArgumentError(model),
     };
     switch (model) {
-      case TaskCategory c:
+      case final TaskCategory c:
         _cats[c.id] = c;
-      case Task x:
+      case final Task x:
         _adopt(x.id);
         _tasks[x.id] = x;
         _subsTouched.add(x.id);
-      case Subtask s:
+      case final Subtask s:
         _adopt(s.taskId);
         _subs[s.id] = s;
         _subsTouched.add(s.taskId);
-      case Habit h:
+      case final Habit h:
         _habits[h.id] = h;
-      case HabitLog l:
+      case final HabitLog l:
         _logs[l.key] = l;
-      case WeekBlock b:
+      case final WeekBlock b:
         _blocks[b.id] = b;
-      case BoardColumn c:
+      case final BoardColumn c:
         _columns[c.id] = c;
     }
     setAt(before == null ? now : nextStamp(now, before));
@@ -410,9 +410,9 @@ class Store extends ChangeNotifier {
       if (last != null && at.isAtSameMomentAs(last)) return;
     }
     switch (model) {
-      case Task x:
+      case final Task x:
         pendingTaskIds.add(x.id);
-      case Subtask s:
+      case final Subtask s:
         pendingTaskIds.add(s.taskId);
     }
     _track(db.put(t, json, dirty: true));

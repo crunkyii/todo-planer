@@ -36,6 +36,7 @@ linter:
     - close_sinks
     - discarded_futures
     - only_throw_errors
+    - prefer_final_locals
     - test_types_in_equals
     - throw_in_finally
     - unawaited_futures
