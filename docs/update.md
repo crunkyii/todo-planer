@@ -53,7 +53,7 @@ Der Code dazu: [`lib/services/updater.dart`](../lib/services/updater.dart) (Prü
 
 ## Ein Release bauen
 
-Einmalig das Schlüsselpaar anlegen. Der private Schlüssel landet in `~/.todo-planer/update-signing.key` (anderer Ort: Umgebungsvariable `TODO_PLANER_SIGNING_KEY`), der öffentliche wird ausgegeben und gehört als `updatePublicKey` in `lib/services/update_manifest.dart`:
+Einmalig das Schlüsselpaar anlegen. Der private Schlüssel landet in `~/.todo-planer/update-signing.key` (anderer Ort: Umgebungsvariable `TODO_PLANER_SIGNING_KEY` – nie in den Projektordner, dort könnte er mit einem Commit ins Repository kommen), der öffentliche wird ausgegeben und gehört als `updatePublicKey` in `lib/services/update_manifest.dart`:
 
 ```bash
 dart run tool/release/sign.dart keygen
