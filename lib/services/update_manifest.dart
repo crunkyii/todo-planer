@@ -20,6 +20,7 @@ List<int>? parseVersion(String v) {
 }
 
 /// Ist [candidate] neuer als [current]? Unlesbare Versionen gelten nie als neuer.
+/// Die Build-Nummer hinter `+` zählt nicht: Ein Release muss immer `x.y.z` erhöhen.
 bool isNewer(String candidate, String current) {
   final a = parseVersion(candidate), b = parseVersion(current);
   if (a == null || b == null) return false;

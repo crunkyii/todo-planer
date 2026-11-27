@@ -146,7 +146,7 @@ class _FakeAndroid {
 }
 
 /// Updater mit falschem Netz: [manifest] ist die Antwort auf `latest.json`, [installer] die Datei.
-({Updater updater, List<String> launched, List<Uri> requests}) _make({
+({Updater updater, List<String> launched, List<Uri> requests, List<Directory> dirs}) _make({
   String? manifest,
   List<int>? installer,
   int status = 200,
@@ -155,6 +155,7 @@ class _FakeAndroid {
 }) {
   final launched = <String>[];
   final requests = <Uri>[];
+  final dirs = <Directory>[];
   final client = MockClient((req) async {
     requests.add(req.url);
     if (req.url.toString() == _manifest) return http.Response(manifest ?? '', manifest == null ? 404 : status);
@@ -167,11 +168,15 @@ class _FakeAndroid {
     manifestUrl: Uri.parse(_manifest),
     publicKey: _publicKey,
     platform: WindowsUpdate(
-      tempDir: () => Directory.systemTemp.createTemp('updater-test-'),
+      tempDir: () async {
+        final d = await Directory.systemTemp.createTemp('updater-test-');
+        dirs.add(d);
+        return d;
+      },
       launch: (path) async => launched.add(path),
     ),
   );
-  return (updater: updater, launched: launched, requests: requests);
+  return (updater: updater, launched: launched, requests: requests, dirs: dirs);
 }
 
 void main() {
@@ -195,6 +200,7 @@ void main() {
       expect(isNewer('1.0.1', '1.0.0+7'), isTrue);
       expect(isNewer('1.0.0', '1.0.0'), isFalse);
       expect(isNewer('0.9.9', '1.0.0'), isFalse);
+      expect(isNewer('1.0.0+8', '1.0.0+7'), isFalse, reason: 'die Build-Nummer zählt nicht');
     });
 
     test('unlesbare Versionen sind nie neuer', () {
@@ -258,6 +264,8 @@ void main() {
         '[]',
         '{}',
         jsonEncode({'version': 1, 'url': _installerUrl, 'signature': sig}),
+        for (final v in ['1.1', 'v1.1.0', '1.1.0\n', r'..\x', '1.1.0/../x'])
+          jsonEncode({'version': v, 'url': _installerUrl, 'signature': sig}),
         jsonEncode({'version': '1.1.0', 'url': _installerUrl}),
         jsonEncode({'version': '1.1.0', 'url': _installerUrl, 'signature': 'AAAA'}),
         jsonEncode({'version': '1.1.0', 'url': _installerUrl, 'signature': 'kein base64!'}),
@@ -270,6 +278,10 @@ void main() {
       final m = UpdateManifest.parse(jsonEncode({'version': '1.1.0', 'url': _installerUrl, 'signature': sig}));
       expect(m.windows.url.toString(), _installerUrl);
       expect(m.android, isNull);
+      final withNull = UpdateManifest.parse(
+        jsonEncode({'version': '1.1.0', 'url': _installerUrl, 'signature': sig, 'android': null}),
+      );
+      expect(withNull.android, isNull, reason: '"android": null gilt wie ein fehlendes Feld');
     });
 
     test('mit android: Installer und APK stehen nebeneinander', () {
@@ -453,6 +465,20 @@ void main() {
       await t.updater.install();
       expect(t.updater.state, UpdateState.failed);
       expect(t.launched, isEmpty);
+      expect(t.dirs, isNotEmpty);
+      for (final d in t.dirs) {
+        expect(d.listSync(), isEmpty, reason: 'die abgelehnte Datei wird gelöscht');
+      }
+    });
+
+    test('zweiter Aufruf während des Downloads lädt nicht noch einmal', () async {
+      final t = _make(manifest: await _manifestBody());
+      await t.updater.check();
+      final first = t.updater.install();
+      await t.updater.install();
+      await first;
+      expect(t.requests.where((u) => u.toString() == _installerUrl), hasLength(1));
+      expect(t.launched, hasLength(1));
     });
 
     test('Signatur mit fremdem Schlüssel wird nicht gestartet', () async {
