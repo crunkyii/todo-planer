@@ -210,8 +210,9 @@ begin
     return null;
   end if;
   return times;
-exception when others then
-  -- Unlesbarer Inhalt: wie eine Zeile ohne Zeitstempel behandeln
+exception when data_exception then
+  -- Unlesbarer Inhalt (Klasse 22: kein Datum, Überlauf, unbekannte Zeitzone): wie eine Zeile ohne
+  -- Zeitstempel behandeln. Andere Fehler bleiben sichtbar.
   return null;
 end;
 $$;
