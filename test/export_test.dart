@@ -97,6 +97,13 @@ void main() {
     expect(csv, isNot(contains('\n=SUMME')));
   });
 
+  test('Tabelle: Formel mit Leerraum davor wird auch entschärft (SVC07-2)', () {
+    String csvOf(String v) => exportCsv(ExportData(title: '', stamp: '', tables: const [], note: v));
+    expect(csvOf(' =HYPERLINK(1)'), startsWith("' =HYPERLINK(1)"));
+    expect(csvOf('\n+1'), startsWith('"\''));
+    expect(csvOf('Notiz = Text'), startsWith('Notiz = Text'));
+  });
+
   test('Dateien: PDF, Text und Tabelle mit richtigem Anfang und Namen', () async {
     final data = buildExport(store, l, f);
     final pdf = await exportBytes(data, ExportFormat.pdf);

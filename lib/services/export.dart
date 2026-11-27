@@ -164,8 +164,9 @@ String exportTxt(ExportData data) {
 /// Trennzeichen ist der Strichpunkt (wie Excel auf Deutsch), auf Englisch das Komma.
 String exportCsv(ExportData data, {String sep = ';'}) {
   String cell(String v) {
-    // Beginnt eine Zelle mit = + - @, würde Excel sie als Formel ausführen: entschärfen.
-    final s = RegExp(r'^[=+\-@\t\r]').hasMatch(v) ? "'$v" : v;
+    // Beginnt eine Zelle mit = + - @, würde Excel sie als Formel ausführen: entschärfen. Auch mit
+    // Leerraum davor – manche Programme entfernen ihn beim Import und lesen dann eine Formel.
+    final s = RegExp(r'^[\t\r]|^\s*[=+\-@]').hasMatch(v) ? "'$v" : v;
     return RegExp('[;,"\\r\\n]').hasMatch(s) ? '"${s.replaceAll('"', '""')}"' : s;
   }
 
