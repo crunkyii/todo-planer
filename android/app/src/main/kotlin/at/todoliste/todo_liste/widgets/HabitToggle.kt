@@ -29,8 +29,9 @@ class HabitToggleReceiver : BroadcastReceiver() {
             Widgets.updateAll(app)
             return
         }
+        val before = WidgetData.raw(app)
         if (!HabitToggles.toggle(app, habitId, day)) return
-        Widgets.habitToggled(app)
+        Widgets.habitToggled(app, before)
         MainActivity.habitsChanged()
     }
 }

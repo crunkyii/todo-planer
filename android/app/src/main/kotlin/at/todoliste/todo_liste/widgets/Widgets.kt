@@ -96,8 +96,12 @@ object Widgets {
      * Der Zähler „1/2“ ist dafür eine eigene Liste mit einer Zeile: Jede andere Änderung an der
      * Kopfzeile (auch updateAppWidget nur für den Text) lässt den Samsung-Startbildschirm das
      * ganze Widget neu aufbauen – dann ist die Liste kurz leer.
+     *
+     * [before] ist die Zusammenfassung vor dem Abhaken. Hat die App sie gerade erst neu
+     * geschrieben (ihr „update“ ist noch unterwegs), zeigen die anderen Widgets noch den alten
+     * Stand: Dann gilt nichts als gezeichnet, und das nächste „update“ zeichnet alles neu.
      */
-    fun habitToggled(context: Context) {
+    fun habitToggled(context: Context, before: String?) {
         val mgr = AppWidgetManager.getInstance(context)
         // Jedes Listen-Widget kann auf „Gewohnheiten“ gestellt sein, nicht nur das Gewohnheiten-Widget.
         val ids = listWidgets.flatMap { (cls, kind) ->
@@ -109,7 +113,7 @@ object Widgets {
         mgr.notifyAppWidgetViewDataChanged(ids, R.id.list)
         @Suppress("DEPRECATION")
         mgr.notifyAppWidgetViewDataChanged(ids, R.id.count_list)
-        drawn = normalized(WidgetData.raw(context))
+        drawn = if (drawn != null && drawn == normalized(before)) normalized(WidgetData.raw(context)) else null
     }
 
     fun habitCount(data: WidgetData): String =
