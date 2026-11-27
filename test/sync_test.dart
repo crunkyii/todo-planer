@@ -824,6 +824,9 @@ void main() {
       b.sync.online = false;
       expect(b.sync.canLoadOlder, isFalse);
       expect(await b.sync.loadOlderDone(), isFalse);
+      final reads = server.calls['GET tasks'];
+      expect(await b.sync.fetchOlderDone(), isNull, reason: 'offline mit wartenden Aufgaben');
+      expect(server.calls['GET tasks'], reads, reason: 'offline keine Anfrage');
       b.sync.online = true;
       server.failReads = true;
       final log = <String>[];
@@ -843,6 +846,11 @@ void main() {
       server.failReads = false;
       expect(await b.sync.loadOlderDone(), isTrue);
       expect(b.store.olderWaiting(), 0);
+      // Nichts mehr offen: leeres Ergebnis, auch offline.
+      b.sync.online = false;
+      final none = (await b.sync.fetchOlderDone())!;
+      expect(none.tasks, isEmpty);
+      expect(none.missing, 0);
     });
 
     test('Wieder öffnen: die alte Aufgabe liegt wieder am Gerät und wird normal abgeglichen', () async {
