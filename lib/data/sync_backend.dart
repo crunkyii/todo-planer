@@ -123,8 +123,11 @@ class SupabaseBackend implements SyncBackend {
     }
   }
 
+  /// Eigens nach `user_id` gefiltert: sonst sicherte allein die RLS-Regel, dass höchstens eine
+  /// Zeile kommt, und `maybeSingle` ließe bei falsch eingerichteter Datenbank jeden Abgleich scheitern.
   @override
-  Future<Map<String, Object?>?> fetchSettings() => _db.from('settings').select().maybeSingle();
+  Future<Map<String, Object?>?> fetchSettings() =>
+      _db.from('settings').select().eq('user_id', cloud.user!.id).maybeSingle();
 
   @override
   Future<void> upsertSettings(Map<String, Object?> row) => _db.from('settings').upsert(row, onConflict: 'user_id');
