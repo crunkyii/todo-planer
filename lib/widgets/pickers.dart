@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,12 +98,14 @@ class _TimeWheelState extends State<TimeWheel> {
     // Wert kam von außen (Schnellwahl, „Bis“ rutscht mit): Räder sanft nachdrehen
     _lock = true;
     final d = Motion.of(context, const Duration(milliseconds: 400));
-    Future.wait([
-      if (_h.hasClients)
-        _h.animateToItem(_hIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
-      if (_m.hasClients)
-        _m.animateToItem(_mIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
-    ]).whenComplete(() => _lock = false);
+    unawaited(
+      Future.wait([
+        if (_h.hasClients)
+          _h.animateToItem(_hIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
+        if (_m.hasClients)
+          _m.animateToItem(_mIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
+      ]).whenComplete(() => _lock = false),
+    );
   }
 
   @override
@@ -133,12 +137,14 @@ class _TimeWheelState extends State<TimeWheel> {
   void _typeTo(FixedExtentScrollController c, int index) {
     final t = ++_typing;
     _lock = true;
-    c.animateToItem(index, duration: const Duration(milliseconds: 150), curve: Curves.easeOut).whenComplete(() {
-      if (t != _typing || !mounted) return;
-      _lock = false;
-      _commit();
-      setState(() {});
-    });
+    unawaited(
+      c.animateToItem(index, duration: const Duration(milliseconds: 150), curve: Curves.easeOut).whenComplete(() {
+        if (t != _typing || !mounted) return;
+        _lock = false;
+        _commit();
+        setState(() {});
+      }),
+    );
   }
 
   /// Eine Ziffer im Stunden- oder Minuten-Rad. Zwei Ziffern ergeben den Wert; passt keine

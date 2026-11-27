@@ -431,7 +431,7 @@ class AppServices extends ChangeNotifier {
           '${isoDate(today())}|${settings.remind}|$exact|${items.map((r) => '${r.id}@${r.at.millisecondsSinceEpoch}:${r.title}:${r.body}').join(',')}';
       if (sig == _reminderSig) return;
       _reminderSig = sig;
-      reminders.reschedule(items, enabled: settings.remind, exact: exact);
+      unawaited(reminders.reschedule(items, enabled: settings.remind, exact: exact));
     });
   }
 
@@ -440,7 +440,7 @@ class AppServices extends ChangeNotifier {
 
   @override
   void dispose() {
-    _authSub?.cancel();
+    unawaited(_authSub?.cancel());
     _reminderTimer?.cancel();
     _nextChangeTimer?.cancel();
     store

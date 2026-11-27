@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show File, FileSystemException, Platform;
 
@@ -385,7 +386,7 @@ class SettingsStore extends ChangeNotifier {
     if (mapEquals(before, toRow())) return;
     updatedAt = nextStamp(nowUtc(), updatedAt);
     dirty = true;
-    _saveSettings();
+    unawaited(_saveSettings());
     notifyListeners();
   }
 
@@ -393,14 +394,14 @@ class SettingsStore extends ChangeNotifier {
   /// übernähmen andere Geräte den vollen Stand nicht (gleiches `updated_at`).
   void restampForResend() {
     updatedAt = nextStamp(nowUtc(), updatedAt);
-    _saveSettings();
+    unawaited(_saveSettings());
   }
 
   /// Die Einstellungen sind ohne Sprache oben (siehe [langUnsent]).
   void markLangUnsent() {
     if (langUnsent) return;
     langUnsent = true;
-    _saveSettings();
+    unawaited(_saveSettings());
   }
 
   /// Übernimmt Einstellungen von Supabase, wenn sie neuer sind.
@@ -409,7 +410,7 @@ class SettingsStore extends ChangeNotifier {
     if (remoteAt == null || !remoteAt.isAfter(updatedAt)) return false;
     _apply(row);
     dirty = false;
-    _saveSettings();
+    unawaited(_saveSettings());
     notifyListeners();
     return true;
   }
@@ -418,7 +419,7 @@ class SettingsStore extends ChangeNotifier {
     if (updatedAt == pushedAt) {
       dirty = false;
       langUnsent = false;
-      _saveSettings();
+      unawaited(_saveSettings());
     }
   }
 
@@ -498,19 +499,21 @@ class SettingsStore extends ChangeNotifier {
     weekFirstDay = weekFirstDay.clamp(0, 6);
     dates.weekFirstDay = weekFirstDay;
     boardVisible = boardVisible.clamp(boardVisibleMin, boardVisibleMax);
-    _prefs.setString(
-      _kDevice,
-      jsonEncode({
-        'week_first': weekFirstDay,
-        'board_visible': boardVisible,
-        'board_hidden': boardHidden.toList(),
-        'board_cats': boardCats,
-        'board_order': boardOrder,
-        'flick': flick,
-        if (extensionsKnown) 'ext': extensions,
-        'exactRemind': exactRemind,
-        'hidden_hint_seen': hiddenHintSeen,
-      }),
+    unawaited(
+      _prefs.setString(
+        _kDevice,
+        jsonEncode({
+          'week_first': weekFirstDay,
+          'board_visible': boardVisible,
+          'board_hidden': boardHidden.toList(),
+          'board_cats': boardCats,
+          'board_order': boardOrder,
+          'flick': flick,
+          if (extensionsKnown) 'ext': extensions,
+          'exactRemind': exactRemind,
+          'hidden_hint_seen': hiddenHintSeen,
+        }),
+      ),
     );
     notifyListeners();
   }

@@ -625,9 +625,9 @@ class SyncService extends ChangeNotifier {
   void dispose() {
     _debounce?.cancel();
     _retry?.cancel();
-    _connSub?.cancel();
+    unawaited(_connSub?.cancel());
     unawaited(sql.stopListening());
-    _events.close();
+    unawaited(_events.close());
     super.dispose();
   }
 }

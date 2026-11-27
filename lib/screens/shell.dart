@@ -51,7 +51,7 @@ class _AppShellState extends State<AppShell> {
       if (mounted) app.snack.show(context.l.saveFailed, icon: Ic.alert);
     });
     // „+“ im Startbildschirm-Widget: Sheet für eine neue Aufgabe öffnen.
-    _widgets.listen(_newTask, store: app.store);
+    unawaited(_widgets.listen(_newTask, store: app.store));
     // Aufruf von außen (Launcher Flick, `todoplaner://…`).
     _launch.onCommand = _onLaunch;
     // Zurück in der App: im Widget abgehakte Gewohnheiten übernehmen.
@@ -138,8 +138,8 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
-    _sub?.cancel();
-    _writeSub?.cancel();
+    unawaited(_sub?.cancel());
+    unawaited(_writeSub?.cancel());
     _widgets.onNewTask = null;
     // Nur abmelden, wenn nicht schon ein neuer App-Bildschirm übernommen hat (Wechsel mit Animation).
     if (_launch.handler == _onLaunch) _launch.onCommand = null;

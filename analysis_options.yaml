@@ -34,6 +34,7 @@ linter:
     - avoid_void_async
     - cancel_subscriptions
     - close_sinks
+    - discarded_futures
     - only_throw_errors
     - test_types_in_equals
     - throw_in_finally
