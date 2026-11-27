@@ -2540,10 +2540,13 @@ void main() {
       expect(find.byTooltip(l.pendingSyncHint), findsWidgets);
 
       await tester.pump(const Duration(seconds: 6));
+      await tester.runAsync(app.store.refreshPending);
+      final n = app.store.pending + (app.settings.dirty ? 1 : 0);
+      expect(n, greaterThan(0));
       conn.set(true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.textContaining('online'), findsOneWidget);
+      expect(find.text(l.backOnlineSyncing(n)), findsOneWidget, reason: 'mit der Zahl der wartenden Änderungen');
       await finishApp(tester, app);
     });
     testWidgets('Gescheiterter Abgleich und abgelehnte Zeilen stehen in den Optionen', (tester) async {

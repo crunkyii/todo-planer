@@ -344,12 +344,20 @@ class FakeCloud extends Cloud {
 }
 
 /// Verbindung, die der Test ein- und ausschalten kann.
+/// [online] ist der Stand beim Start; mit [throws] wirft die Startabfrage (Plugin-Fehler).
 class FakeConnectivity implements Connectivity {
+  FakeConnectivity({this.online = true, this.throws = false});
+
+  final bool online;
+  final bool throws;
   final _c = StreamController<List<ConnectivityResult>>.broadcast();
   void set(bool online) => _c.add([online ? ConnectivityResult.wifi : ConnectivityResult.none]);
 
   @override
-  Future<List<ConnectivityResult>> checkConnectivity() async => [ConnectivityResult.wifi];
+  Future<List<ConnectivityResult>> checkConnectivity() async {
+    if (throws) throw Exception('connectivity');
+    return [online ? ConnectivityResult.wifi : ConnectivityResult.none];
+  }
 
   @override
   Stream<List<ConnectivityResult>> get onConnectivityChanged => _c.stream;
