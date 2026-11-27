@@ -118,6 +118,8 @@ class Updater extends ChangeNotifier {
       }
     } on Object catch (e) {
       debugPrint('Update-Prüfung fehlgeschlagen: ${e.runtimeType}');
+      // Ohne Antwort ist auch nichts mehr „gefunden“ – ein Stand von früher gilt nicht weiter.
+      found = null;
       _set(silent ? UpdateState.idle : UpdateState.failed);
     }
   }
@@ -134,6 +136,9 @@ class Updater extends ChangeNotifier {
     _set(UpdateState.downloading);
     File? file;
     var launched = false;
+    // Der Zustand am Ende – gesetzt erst, nachdem eine nicht gestartete Datei gelöscht ist. Sonst
+    // gäbe er den Knopf frei, während der nächste Versuch noch dieselbe Datei löscht.
+    UpdateState? end;
     try {
       if (!await _platform.prepare()) return _set(UpdateState.available);
       final dir = await _platform.downloadDir();
@@ -147,15 +152,18 @@ class Updater extends ChangeNotifier {
         rejected = true;
         throw const FormatException('Signatur passt nicht');
       }
+      // Nach dem Schließen der App nichts mehr starten (Windows beendete sie sonst noch einmal).
+      if (_disposed) return;
       _set(UpdateState.installing);
       launched = await _platform.launch(file);
-      if (!launched) _set(UpdateState.available);
+      if (!launched) end = UpdateState.available;
     } on Object catch (e) {
       debugPrint('Update fehlgeschlagen: ${e.runtimeType}');
-      _set(UpdateState.failed);
+      end = UpdateState.failed;
     } finally {
       // Nicht geprüft oder nicht installiert: Die Datei soll nicht liegen bleiben.
       if (!launched && file != null) await _delete(file);
+      if (end != null) _set(end);
     }
   }
 

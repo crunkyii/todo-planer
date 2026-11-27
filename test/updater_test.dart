@@ -396,6 +396,25 @@ void main() {
       expect(t.updater.state, UpdateState.available);
     });
 
+    test('scheitert eine spätere Prüfung, gilt das früher gefundene Update nicht mehr', () async {
+      var online = true;
+      final manifest = await _manifestBody();
+      final updater = Updater(
+        currentVersion: '1.0.0',
+        supported: true,
+        client: MockClient((_) async => online ? http.Response(manifest, 200) : http.Response('', 503)),
+        manifestUrl: Uri.parse(_manifest),
+        publicKey: _publicKey,
+        platform: WindowsUpdate(launch: (_) async {}),
+      );
+      await updater.check();
+      expect(updater.found?.version, '1.1.0');
+      online = false;
+      await updater.check();
+      expect(updater.state, UpdateState.failed);
+      expect(updater.found, isNull);
+    });
+
     test('zu große latest.json wird abgebrochen', () async {
       final t = _make(manifest: ' ' * (Updater.maxManifestBytes + 1));
       await t.updater.check();
@@ -459,6 +478,43 @@ void main() {
       expect(broken.state, UpdateState.failed);
       expect(broken.rejected, isFalse);
       expect(t.launched, isEmpty);
+    });
+
+    test('nach dem Schließen der App wird der fertige Download nicht mehr gestartet', () async {
+      final t = _make(manifest: await _manifestBody());
+      await t.updater.check();
+      final running = t.updater.install();
+      t.updater.dispose();
+      await running;
+      expect(t.launched, isEmpty);
+    });
+
+    test('nicht gestartete Datei ist gelöscht, bevor der Knopf wieder frei ist', () async {
+      final t = _make(manifest: await _manifestBody(), installer: utf8.encode('kaputt'));
+      await t.updater.check();
+      final dirs = <Directory>[];
+      final updater = Updater(
+        currentVersion: '1.0.0',
+        supported: true,
+        client: MockClient((_) async => http.Response.bytes(utf8.encode('kaputt'), 200)),
+        publicKey: _publicKey,
+        platform: WindowsUpdate(
+          tempDir: () async {
+            final d = await Directory.systemTemp.createTemp('updater-test-');
+            dirs.add(d);
+            return d;
+          },
+          launch: (_) async {},
+        ),
+      )..found = t.updater.found;
+      updater.state = UpdateState.available;
+      var leftOver = -1;
+      updater.addListener(() {
+        if (updater.state == UpdateState.failed) leftOver = dirs.single.listSync().length;
+      });
+      await updater.install();
+      expect(updater.state, UpdateState.failed);
+      expect(leftOver, 0);
     });
 
     test('ohne vorherige Prüfung passiert nichts', () async {
