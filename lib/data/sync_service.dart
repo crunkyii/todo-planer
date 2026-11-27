@@ -9,6 +9,7 @@ import 'field_merge.dart';
 import 'local_db.dart';
 import 'models.dart';
 import 'settings_store.dart';
+import 'sql/sql_backend.dart';
 import 'store.dart';
 import 'sync_backend.dart';
 
@@ -40,8 +41,9 @@ class SchemaOutdated extends SyncEvent {
 /// und werden hochgeladen, sobald das Gerät online und angemeldet ist.
 /// Danach werden neue Zeilen vom Server geholt (alles mit `synced_at` nach dem letzten Abruf).
 class SyncService extends ChangeNotifier {
-  SyncService({required this.store, required this.settings, required this.cloud, this.connectivity})
-    : _supabase = SupabaseBackend(cloud);
+  SyncService({required this.store, required this.settings, required this.cloud, this.connectivity, SqlBackend? sql})
+    : _supabase = SupabaseBackend(cloud),
+      sql = sql ?? SqlBackend(config: () => settings.sql);
 
   final Store store;
   final SettingsStore settings;
@@ -49,10 +51,14 @@ class SyncService extends ChangeNotifier {
   final Connectivity? connectivity;
   final SupabaseBackend _supabase;
 
+  /// Die eigene SQL-Datenbank (Modus [SyncMode.sql]).
+  final SqlBackend sql;
+
   /// Wohin gerade abgeglichen wird – `null` = nirgendwohin (nur auf diesem Gerät).
   SyncBackend? get backend => switch (settings.syncMode) {
     SyncMode.cloud => _supabase,
-    _ => null,
+    SyncMode.sql => sql,
+    SyncMode.none || SyncMode.local => null,
   };
 
   final _events = StreamController<SyncEvent>.broadcast();
@@ -480,6 +486,7 @@ class SyncService extends ChangeNotifier {
   void dispose() {
     _debounce?.cancel();
     _connSub?.cancel();
+    unawaited(sql.stopListening());
     _events.close();
     super.dispose();
   }

@@ -7,9 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../util/dates.dart' as dates;
 import '../util/task_logic.dart' show Section;
 import 'models.dart';
+import 'sql/sql_config.dart';
 
-/// Wo die Daten liegen: noch nicht gewählt, nur lokal oder in der eigenen Supabase-DB.
-enum SyncMode { none, local, cloud }
+/// Wo die Daten liegen: noch nicht gewählt, nur lokal, in der eigenen Supabase-DB oder in
+/// einer eigenen SQL-Datenbank (PostgreSQL, MySQL/MariaDB, SQL Server).
+enum SyncMode { none, local, cloud, sql }
 
 /// Darstellung: hell, dunkel oder wie das System.
 enum AppMode { light, dark, system }
@@ -81,6 +83,12 @@ class SettingsStore extends ChangeNotifier {
 
   SyncMode syncMode = SyncMode.none;
   CloudConfig? cloud;
+
+  /// Eigene SQL-Datenbank samt Passwort – wie der Supabase-Key unverschlüsselt am Gerät.
+  SqlConfig? sql;
+
+  /// Wird gerade abgeglichen (Supabase oder eigene SQL-Datenbank)?
+  bool get syncs => syncMode == SyncMode.cloud || syncMode == SyncMode.sql;
 
   /// Zu wem die lokalen Daten gehören („host|userId“). `null` = lokale Daten ohne Konto.
   String? owner;
@@ -198,6 +206,7 @@ class SettingsStore extends ChangeNotifier {
       syncMode = SyncMode.values.asNameMap()[sync['mode']] ?? SyncMode.none;
       final url = sync['url'] as String?, key = sync['key'] as String?;
       if (url != null && key != null) cloud = CloudConfig(url, key);
+      sql = SqlConfig.fromJson(sync['sql']);
       owner = sync['owner'] as String?;
       pullCursor = Map<String, String>.from((sync['cursor'] as Map?) ?? const {});
       unsent = {...?(sync['unsent'] as List?)?.whereType<String>()};
@@ -273,6 +282,7 @@ class SettingsStore extends ChangeNotifier {
       'mode': syncMode.name,
       'url': cloud?.url,
       'key': cloud?.key,
+      'sql': sql?.toJson(),
       'owner': owner,
       'cursor': pullCursor,
       'unsent': [...unsent],
@@ -319,6 +329,23 @@ class SettingsStore extends ChangeNotifier {
     cloud = c;
     pullCursor = {};
     unsent = {};
+    await _saveSync();
+    notifyListeners();
+  }
+
+  Future<void> setSql(SqlConfig c) async {
+    syncMode = SyncMode.sql;
+    sql = c;
+    pullCursor = {};
+    unsent = {};
+    await _saveSync();
+    notifyListeners();
+  }
+
+  /// Abmelden von der eigenen SQL-Datenbank: Das Passwort ist weg, der Rest bleibt für die
+  /// nächste Anmeldung stehen.
+  Future<void> forgetSqlPassword() async {
+    sql = sql?.withoutPassword();
     await _saveSync();
     notifyListeners();
   }
