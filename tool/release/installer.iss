@@ -1,4 +1,4 @@
-; Windows-Installer für den ToDo Planer (Inno Setup 6).
+﻿; Windows-Installer für den ToDo Planer (Inno Setup 6).
 ;
 ; Installiert nur für den angemeldeten Benutzer nach %LOCALAPPDATA%\Programs – ohne Admin-Rechte
 ; und ohne UAC-Abfrage. Gebaut wird er über tool/release/build-windows.ps1:
@@ -76,7 +76,16 @@ Root: HKCU; Subkey: "Software\Classes\todoplaner\shell\open\command"; ValueType:
 
 [Run]
 ; Nach der Installation starten – auch beim stillen Update, damit die App gleich wieder da ist.
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall
+; Ohne Visual-C++-Laufzeit startete sie nicht (Fehler „VCRUNTIME140_1.dll“), dann nicht starten.
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall; Check: VcRuntimePresent
+
+[CustomMessages]
+; Die App braucht die Visual-C++-Laufzeit von Microsoft; sie wird nicht mitgeliefert.
+de.VcMissing=Für den {#AppName} fehlt auf diesem PC die „Microsoft Visual C++ Redistributable (x64)“. Ohne sie startet die App nicht.%n%nDie Download-Seite von Microsoft jetzt öffnen? Nach deren Installation die App einfach starten.
+en.VcMissing={#AppName} needs the "Microsoft Visual C++ Redistributable (x64)", which is missing on this PC. Without it the app does not start.%n%nOpen Microsoft's download page now? After installing it, just start the app.
+es.VcMissing=A este PC le falta el «Microsoft Visual C++ Redistributable (x64)» que necesita {#AppName}. Sin él, la app no se inicia.%n%n¿Abrir ahora la página de descarga de Microsoft? Después de instalarlo, simplemente inicia la app.
+fr.VcMissing=Il manque sur ce PC le « Microsoft Visual C++ Redistributable (x64) » dont {#AppName} a besoin. Sans lui, l’app ne démarre pas.%n%nOuvrir maintenant la page de téléchargement de Microsoft ? Après l’installation, il suffit de lancer l’app.
+it.VcMissing=Su questo PC manca il «Microsoft Visual C++ Redistributable (x64)» richiesto da {#AppName}. Senza di esso l’app non si avvia.%n%nAprire ora la pagina di download di Microsoft? Dopo averlo installato, basta avviare l’app.
 
 [InstallDelete]
 ; Vor einem Update die Dateien der alten Version entfernen, die es in der neuen nicht mehr gibt
@@ -93,6 +102,28 @@ Type: files; Name: "{app}\install-language.txt"
 [Code]
 function AllowSetForegroundWindow(dwProcessId: Cardinal): Boolean;
   external 'AllowSetForegroundWindow@user32.dll stdcall';
+
+// Die Visual-C++-Laufzeit (x64), gegen die Flutter und die Plugins gebaut sind. {sys} ist im
+// 64-Bit-Modus System32 mit den 64-Bit-DLLs.
+function VcRuntimePresent: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{sys}\vcruntime140.dll'))
+    and FileExists(ExpandConstant('{sys}\vcruntime140_1.dll'))
+    and FileExists(ExpandConstant('{sys}\msvcp140.dll'));
+end;
+
+// Fehlt die Laufzeit, vor dem Installieren darauf hinweisen und die offizielle Download-Seite
+// anbieten – sonst liefe die Installation durch und die App startete still nicht. Beim stillen
+// Update fragt nichts (wer die App schon benutzt, hat die Laufzeit).
+function InitializeSetup: Boolean;
+var
+  ErrorCode: Integer;
+begin
+  Result := True;
+  if VcRuntimePresent then Exit;
+  if SuppressibleMsgBox(CustomMessage('VcMissing'), mbConfirmation, MB_YESNO, IDNO) = IDYES then
+    ShellExec('open', 'https://aka.ms/vs/17/release/vc_redist.x64.exe', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+end;
 
 // Die App, die der Installer am Ende startet, darf ihr Fenster nach vorne holen. Ihr Fenster
 // erscheint erst, wenn der Installer schon beendet ist – ohne diese Erlaubnis bliebe es im
