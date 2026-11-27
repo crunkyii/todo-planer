@@ -3,6 +3,7 @@
      Alle 30 Minuten neu zeichnen (z. B. nach Mitternacht),
      sonst sofort bei jeder Änderung in der App. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:configure="at.todoliste.todo_liste.widgets.WidgetConfigActivity"
     android:description="@string/widget_upcoming_desc"
     android:initialLayout="@layout/widget_list"
@@ -11,6 +12,7 @@
     android:minResizeWidth="110dp"
     android:minResizeHeight="90dp"
     android:previewLayout="@layout/widget_list"
+    tools:targetApi="31"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="3"
