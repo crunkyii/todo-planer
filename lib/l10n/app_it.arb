@@ -565,5 +565,6 @@
   "discardBody": "{count, plural, =1{1 modifica non è ancora stata caricata. Appartiene a un altro account o a un altro database e verrà eliminata da questo dispositivo al cambio.} other{{count} modifiche non sono ancora state caricate. Appartengono a un altro account o a un altro database e verranno eliminate da questo dispositivo al cambio.}} Per caricarle, collegati prima di nuovo con l’account o il database precedente.",
   "discardConfirm": "Elimina e cambia",
   "startErrorTitle": "Impossibile avviare l’app",
-  "startErrorBody": "Chiudi l’app e riaprila. Se l’errore rimane, un aggiornamento potrebbe aiutare. Errore: {error}"
+  "startErrorBody": "Chiudi l’app e riaprila. Se l’errore rimane, un aggiornamento potrebbe aiutare. Errore: {error}",
+  "startErrorTooNew": "I dati su questo dispositivo provengono da una versione più recente dell’app. Installa l’ultima versione: fino ad allora i tuoi dati restano invariati."
 }

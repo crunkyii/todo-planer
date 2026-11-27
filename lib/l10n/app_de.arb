@@ -1194,5 +1194,9 @@
         "type": "String"
       }
     }
+  },
+  "startErrorTooNew": "Die Daten auf diesem Gerät stammen von einer neueren Version der App. Installiere die neueste Version – die Daten bleiben bis dahin unverändert.",
+  "@startErrorTooNew": {
+    "description": "Startfehler: Die lokale Datenbank ist von einer neueren App-Version (z. B. nach dem Zurückgehen auf eine ältere Version)."
   }
 }

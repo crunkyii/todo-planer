@@ -1845,4 +1845,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String startErrorBody(String error) {
     return 'Cierra la app y ábrela de nuevo. Si el error continúa, quizá ayude una actualización. Error: $error';
   }
+
+  @override
+  String get startErrorTooNew =>
+      'Los datos de este dispositivo provienen de una versión más reciente de la app. Instala la versión más reciente; hasta entonces, tus datos no cambian.';
 }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/local_db.dart' show DatabaseTooNew;
 import '../l10n/gen/app_localizations.dart';
 import '../services/error_messages.dart';
 import '../theme/app_theme.dart';
@@ -15,7 +16,7 @@ Future<Widget> startOrError(Future<Widget> Function() start) async {
   } on Object catch (e, st) {
     // Nur die Art des Fehlers ins Log – die Meldung kann Daten enthalten.
     debugPrint('Start fehlgeschlagen: ${errorLogLine(e)}\n$st');
-    return StartErrorApp(error: errorLogLine(e));
+    return StartErrorApp(error: errorLogLine(e), tooNew: e is DatabaseTooNew);
   }
 }
 
@@ -29,10 +30,13 @@ void logUncaughtErrors() {
 
 /// Ersatz für die App, wenn der Start scheitert: sagt, was los ist, statt still hängen zu bleiben.
 class StartErrorApp extends StatelessWidget {
-  const StartErrorApp({super.key, required this.error});
+  const StartErrorApp({super.key, required this.error, this.tooNew = false});
 
   /// Art des Fehlers (ohne Meldungstext), damit eine Rückmeldung etwas Greifbares hat.
   final String error;
+
+  /// Die Datenbank stammt von einer neueren App-Version (siehe [DatabaseTooNew]).
+  final bool tooNew;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -66,7 +70,7 @@ class StartErrorApp extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        l.startErrorBody(error),
+                        tooNew ? l.startErrorTooNew : l.startErrorBody(error),
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: Fs.body, color: tok.sub),
                       ),

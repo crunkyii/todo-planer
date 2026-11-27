@@ -5,6 +5,11 @@
 ## Nur auf diesem Gerät
 
 In diesem Modus bleibt alles in einer SQLite-Datenbank am Gerät. Es wird nichts abgeglichen und nichts übertragen.
+Die Datei liegt bei den App-Daten des Geräts, nicht in einem Ordner, den OneDrive & Co. abgleichen:
+unter Windows `%LOCALAPPDATA%\at.todoliste\todo_liste\todo_liste.sqlite`, unter Linux
+`~/.local/share/at.todoliste.todo_liste/`, unter Android im privaten Ordner der App. Frühere Versionen legten sie
+unter Windows und Linux in *Dokumente* ab; beim ersten Start wird sie von dort kopiert, die alte Datei bleibt liegen
+und kann danach gelöscht werden.
 
 ## Auf allen Geräten
 

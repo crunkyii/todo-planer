@@ -565,5 +565,6 @@
   "discardBody": "{count, plural, =1{1 modification n’a pas encore été envoyée. Elle appartient à un autre compte ou à une autre base de données et sera supprimée de cet appareil lors du changement.} other{{count} modifications n’ont pas encore été envoyées. Elles appartiennent à un autre compte ou à une autre base de données et seront supprimées de cet appareil lors du changement.}} Pour les envoyer, reconnecte-toi d’abord avec l’ancien compte ou l’ancienne base de données.",
   "discardConfirm": "Supprimer et changer",
   "startErrorTitle": "L’app n’a pas pu démarrer",
-  "startErrorBody": "Ferme l’app et rouvre-la. Si l’erreur persiste, une mise à jour peut aider. Erreur : {error}"
+  "startErrorBody": "Ferme l’app et rouvre-la. Si l’erreur persiste, une mise à jour peut aider. Erreur : {error}",
+  "startErrorTooNew": "Les données de cet appareil proviennent d’une version plus récente de l’app. Installe la dernière version – d’ici là, tes données restent inchangées."
 }

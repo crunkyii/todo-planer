@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 
+import 'db_location.dart';
 import 'models.dart';
 
 /// Beschreibt eine Tabelle, die lokal und in Supabase gleich aufgebaut ist.
@@ -224,10 +227,28 @@ const syncTables = [
   boardColumnsTable,
 ];
 
+/// Die Datenbank am Gerät stammt von einer neueren App-Version ([found] > [known]).
+class DatabaseTooNew implements Exception {
+  const DatabaseTooNew(this.found, this.known);
+  final int found, known;
+
+  @override
+  String toString() => 'DatabaseTooNew($found > $known)';
+}
+
 /// Lokale SQLite-Datenbank (über drift). Jede Zeile hat zusätzlich `dirty`:
 /// 1 = noch nicht an Supabase geschickt (Sync-Warteschlange).
 class LocalDb extends GeneratedDatabase {
-  LocalDb([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'todo_liste'));
+  LocalDb([QueryExecutor? executor]) : super(executor ?? _open());
+
+  /// Die Datei am Gerät – wo sie liegt und warum, steht in `db_location.dart`.
+  static QueryExecutor _open() {
+    final place = dbPlace(os: Platform.operatingSystem, env: Platform.environment, debug: kDebugMode);
+    return driftDatabase(
+      name: place.name,
+      native: place.dir == null ? null : DriftNativeOptions(databasePath: () => prepareDbFile(place)),
+    );
+  }
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -255,6 +276,10 @@ class LocalDb extends GeneratedDatabase {
       await customStatement(_createArchive);
     },
     onUpgrade: (m, from, to) async {
+      // Eine neuere App-Version hat die Datei schon umgebaut: Diese kennt deren Spalten nicht und
+      // setzte sie bei jeder Änderung still zurück (`INSERT OR REPLACE` mit ihren Spalten). Also
+      // gar nicht öffnen – die Daten bleiben, wie sie sind, bis die neuere Version wieder da ist.
+      if (from > to) throw DatabaseTooNew(from, to);
       // Zuerst: Die Schritte unten gehen über alle Tabellen.
       if (from < 9) await _createTable(boardColumnsTable);
       if (from < 2) await _addColumn('tasks', 'notes', 'TEXT');

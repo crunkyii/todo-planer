@@ -3268,6 +3268,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Schließe die App und öffne sie neu. Bleibt der Fehler, hilft vielleicht ein Update. Fehler: {error}'**
   String startErrorBody(String error);
+
+  /// Startfehler: Die lokale Datenbank ist von einer neueren App-Version (z. B. nach dem Zurückgehen auf eine ältere Version).
+  ///
+  /// In de, this message translates to:
+  /// **'Die Daten auf diesem Gerät stammen von einer neueren Version der App. Installiere die neueste Version – die Daten bleiben bis dahin unverändert.'**
+  String get startErrorTooNew;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

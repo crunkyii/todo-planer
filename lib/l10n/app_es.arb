@@ -565,5 +565,6 @@
   "discardBody": "{count, plural, =1{1 cambio aún no se ha subido. Pertenece a otra cuenta u otra base de datos y se borrará de este dispositivo al cambiar.} other{{count} cambios aún no se han subido. Pertenecen a otra cuenta u otra base de datos y se borrarán de este dispositivo al cambiar.}} Para subirlos, conéctate primero de nuevo con la cuenta o base de datos anterior.",
   "discardConfirm": "Borrar y cambiar",
   "startErrorTitle": "La app no pudo iniciarse",
-  "startErrorBody": "Cierra la app y ábrela de nuevo. Si el error continúa, quizá ayude una actualización. Error: {error}"
+  "startErrorBody": "Cierra la app y ábrela de nuevo. Si el error continúa, quizá ayude una actualización. Error: {error}",
+  "startErrorTooNew": "Los datos de este dispositivo provienen de una versión más reciente de la app. Instala la versión más reciente; hasta entonces, tus datos no cambian."
 }

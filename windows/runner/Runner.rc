@@ -97,7 +97,13 @@ BEGIN
             VALUE "OriginalFilename", "todo_planer.exe" "\0"
             // CompanyName und ProductName bestimmen den Ordner der Einstellungen unter %APPDATA% -
             // nicht aendern, sonst findet die App ihre gespeicherten Daten nicht mehr.
+            // Debug-Builds (flutter run) bekommen einen eigenen Ordner: nie die echten Einstellungen
+            // und die echte Anmeldung (die Datenbank trennt lib/data/db_location.dart).
+#ifdef TODO_DEBUG_BUILD
+            VALUE "ProductName", "todo_liste_debug" "\0"
+#else
             VALUE "ProductName", "todo_liste" "\0"
+#endif
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

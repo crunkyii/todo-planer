@@ -34,6 +34,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     "Debug" "Profile" "Release")
 endif()
 
+# Debug-Builds (flutter run) bekommen eine eigene App-ID und damit eigene Einstellungen und eine
+# eigene Anmeldung – nie die der installierten App (die Datenbank trennt lib/data/db_location.dart).
+if(CMAKE_BUILD_TYPE MATCHES "Debug")
+  set(APPLICATION_ID "${APPLICATION_ID}.debug")
+endif()
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
