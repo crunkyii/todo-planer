@@ -3208,6 +3208,18 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Löschen und wechseln'**
   String get discardConfirm;
+
+  /// No description provided for @startErrorTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Die App konnte nicht starten'**
+  String get startErrorTitle;
+
+  /// No description provided for @startErrorBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Schließe die App und öffne sie neu. Bleibt der Fehler, hilft vielleicht ein Update. Fehler: {error}'**
+  String startErrorBody(String error);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

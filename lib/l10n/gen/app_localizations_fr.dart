@@ -1797,4 +1797,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get discardConfirm => 'Supprimer et changer';
+
+  @override
+  String get startErrorTitle => 'L’app n’a pas pu démarrer';
+
+  @override
+  String startErrorBody(String error) {
+    return 'Ferme l’app et rouvre-la. Si l’erreur persiste, une mise à jour peut aider. Erreur : $error';
+  }
 }

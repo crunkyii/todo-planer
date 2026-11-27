@@ -1791,4 +1791,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get discardConfirm => 'Borrar y cambiar';
+
+  @override
+  String get startErrorTitle => 'La app no pudo iniciarse';
+
+  @override
+  String startErrorBody(String error) {
+    return 'Cierra la app y ábrela de nuevo. Si el error continúa, quizá ayude una actualización. Error: $error';
+  }
 }

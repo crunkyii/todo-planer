@@ -1140,5 +1140,14 @@
       }
     }
   },
-  "discardConfirm": "Löschen und wechseln"
+  "discardConfirm": "Löschen und wechseln",
+  "startErrorTitle": "Die App konnte nicht starten",
+  "startErrorBody": "Schließe die App und öffne sie neu. Bleibt der Fehler, hilft vielleicht ein Update. Fehler: {error}",
+  "@startErrorBody": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }
