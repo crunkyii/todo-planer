@@ -150,9 +150,13 @@ class LaunchCommands {
     if (_listening || kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return;
     _listening = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'open' && call.arguments is List) {
+      if (call.method != 'open' || call.arguments is! List) return;
+      // Der Runner wertet keine Antwort aus: ein Fehler hier bliebe sonst ohne jede Spur.
+      try {
         final cmd = parseLaunchCommand([for (final a in call.arguments as List) '$a']);
         if (cmd != null) deliver(cmd);
+      } catch (e) {
+        debugPrint('Aufruf von außen nicht verarbeitet: ${e.runtimeType}');
       }
     });
   }

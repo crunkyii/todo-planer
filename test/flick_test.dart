@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -107,6 +108,26 @@ void main() {
       launch.deliver(const OpenTab(AppTab.tasks));
       launch.onCommand = got.add;
       expect(got.last, const OpenTab(AppTab.tasks));
+    });
+
+    test('Wirft der Zuhörer bei einem Aufruf des Runners, antwortet der Kanal trotzdem ohne Fehler', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final launch = LaunchCommands()..attach();
+      launch.onCommand = (_) => throw StateError('kaputt');
+      const codec = StandardMethodCodec();
+      final reply = await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+        'todo_liste/launch',
+        codec.encodeMethodCall(const MethodCall('open', ['todoplaner://add'])),
+        (_) {},
+      );
+      // Befund SVC26-1: vorher wurde daraus still eine Fehlerantwort, die der Runner verwirft.
+      expect(() => codec.decodeEnvelope(reply!), returnsNormally);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('todo_liste/launch'),
+        null,
+      );
     });
   });
 
