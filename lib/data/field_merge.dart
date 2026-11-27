@@ -118,6 +118,10 @@ Map<String, String> encodeFieldTimes(Map<String, DateTime> times) => {
 ///
 /// Geht die Uhr des Geräts nach, bekommt die Änderung trotzdem einen Zeitstempel knapp nach
 /// dem bisherigen Stand der Zeile – sonst verlöre sie gegen den Wert, den sie gerade ersetzt.
+///
+/// Voraussetzungen: Bei einer neuen Zeile ([previous] `null`) setzt die Funktion nur
+/// `field_times` – `row['updated_at']` muss der Aufrufer schon auf [now] gesetzt haben.
+/// [row] wird verändert (`updated_at`, `field_times`).
 DateTime stampLocalChange(TableSpec t, Map<String, Object?> row, Map<String, Object?>? previous, DateTime now) {
   if (t.groups.isEmpty) return now;
   if (previous == null) {

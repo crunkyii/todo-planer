@@ -5,9 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'settings_store.dart';
 
-/// Prüft die Eingaben der Einrichtung wie im Prototyp (`submitSetup`).
+/// Was an den Eingaben der Einrichtung nicht passt (siehe [validateSetup]).
 enum SetupError { url, secretKey, keyFormat }
 
+/// Prüft die Eingaben der Einrichtung wie im Prototyp (`submitSetup`). Erwartet schon
+/// bereinigte Werte (ohne Leerzeichen und `/` am Ende – das macht der Aufrufer). Reihenfolge:
+/// erst die URL, dann der Key – ein geheimer Key vor dessen Format. `null` = alles in Ordnung.
 SetupError? validateSetup(String url, String key) {
   if (!RegExp(r'^https://[a-z0-9-]+\.supabase\.(co|in)$', caseSensitive: false).hasMatch(url)) {
     return SetupError.url;

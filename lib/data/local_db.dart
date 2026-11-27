@@ -15,7 +15,9 @@ import 'models.dart';
 /// 2. ein Modell mit `toJson()`/`fromJson()` in `models.dart`,
 /// 3. im `Store`: eine eigene Map sowie `_put`, `_ingest` und `_merge`,
 /// 4. in `supabase/schema.sql`: die Tabelle und ihr Name in der Schleife für Trigger, RLS und Realtime
-///    (samt Feld-Gruppen, wenn sie feldweise zusammengeführt werden soll).
+///    (samt Feld-Gruppen, wenn sie feldweise zusammengeführt werden soll),
+/// 5. hier in [LocalDb]: `schemaVersion` erhöhen und die Tabelle in `onUpgrade` anlegen
+///    (wie `if (from < 9) await _createTable(boardColumnsTable)`).
 class TableSpec {
   const TableSpec(this.name, this.keys, this.columns, {this.bools = const {}, this.groups = const {}});
 

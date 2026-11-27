@@ -548,8 +548,10 @@ class SyncService extends ChangeNotifier {
 
   /// Aufgaben und Unteraufgaben zu den [ids], beides gleichzeitig abgerufen.
   ///
-  /// Nie neben einem Abgleich: Brächte der inzwischen eine Änderung an einer dieser Aufgaben,
-  /// wäre das hier Geholte schon veraltet. Dann wird noch einmal geholt.
+  /// Möglichst nicht neben einem Abgleich: Brächte der inzwischen eine Änderung an einer dieser
+  /// Aufgaben, wäre das hier Geholte schon veraltet. Dann wird noch einmal geholt – höchstens
+  /// dreimal; danach zählt der letzte Stand, auch wenn wieder ein Abgleich läuft. Erkannt wird nur
+  /// ein Abgleich, der während des Abrufs begonnen hat.
   Future<(List<Map<String, Object?>>, List<Map<String, Object?>>)> _olderRows(List<String> ids) async {
     for (var attempt = 0; ; attempt++) {
       await idle();
@@ -579,7 +581,8 @@ class SyncService extends ChangeNotifier {
 
   /// Holt die nächsten älteren erledigten Aufgaben vom Server – nur in den Speicher, nicht in
   /// die lokale Datenbank. Auf Wunsch nur die einer Kategorie oder eines Abgabetags.
-  /// `false`, wenn es nicht geklappt hat (offline, Server nicht erreichbar).
+  /// `false`, wenn es nicht geklappt hat (offline, Server nicht erreichbar) oder schon ein
+  /// Nachladen läuft. `true` heißt „kein Fehler“ – auch, wenn nichts mehr zu laden war.
   Future<bool> loadOlderDone({String? categoryId, String? dueDay}) async {
     if (!canLoadOlder || loadingOlder) return false;
     final ids = store.olderIdsToLoad(categoryId: categoryId, dueDay: dueDay, limit: olderPage);
