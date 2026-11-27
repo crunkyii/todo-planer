@@ -24,3 +24,17 @@ linter:
 # `dart format` bricht erst bei 120 Zeichen um.
 formatter:
   page_width: 120
+
+# Zusätzliche Regeln, die echte Fehler finden (vergessene Futures, offene Subscriptions/Sinks, dynamic-Aufrufe).
+# Bewusst nicht aktiv (reine Stilregeln mit vielen Treffern): cast_nullable_to_non_nullable, cascade_invocations.
+linter:
+  rules:
+    - always_declare_return_types
+    - avoid_dynamic_calls
+    - avoid_void_async
+    - cancel_subscriptions
+    - close_sinks
+    - only_throw_errors
+    - test_types_in_equals
+    - throw_in_finally
+    - unawaited_futures
