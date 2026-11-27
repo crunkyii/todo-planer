@@ -118,6 +118,23 @@ Future<void> _sign(String installerPath, String version, String? apkPath) async 
 }
 
 Future<void> main(List<String> args) async {
+  // Die eigenen Meldungen (fehlender Schlüssel, falsche Datei, …) ohne Stacktrace ausgeben. Andere
+  // Ausnahmen bleiben laut; ihre Texte nicht ausgeben, sie können Teile des Schlüssels enthalten.
+  try {
+    await _run(args);
+  } on StateError catch (e) {
+    _fail(e.message);
+  } on ArgumentError catch (e) {
+    _fail('${e.message}');
+  }
+}
+
+void _fail(String message) {
+  stderr.writeln(message);
+  exitCode = 1;
+}
+
+Future<void> _run(List<String> args) async {
   switch (args) {
     case ['keygen']:
       await _keygen();

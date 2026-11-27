@@ -56,6 +56,9 @@ Future<void> _keygen() async {
 }
 
 Future<void> _serve(String apkPath, String version, {required bool broken}) async {
+  if (!_keyFile.existsSync()) throw StateError('Kein Schlüssel unter ${_keyFile.path} – zuerst „keygen“ ausführen.');
+  if (!File(apkPath).existsSync()) throw ArgumentError('Datei fehlt: $apkPath');
+  if (parseVersion(version) == null) throw ArgumentError('Ungültige Version: $version');
   final pair = await _ed.newKeyPairFromSeed(base64Decode(_keyFile.readAsStringSync().trim()));
   final apk = File(apkPath).readAsBytesSync();
   if (!isDebugApk(apk)) {
@@ -92,6 +95,24 @@ Future<void> _serve(String apkPath, String version, {required bool broken}) asyn
 }
 
 Future<void> main(List<String> args) async {
+  // Bekannte Bedienfehler als kurze Meldung statt Stacktrace; alles andere bleibt laut.
+  try {
+    await _run(args);
+  } on StateError catch (e) {
+    _fail(e.message);
+  } on ArgumentError catch (e) {
+    _fail('${e.message}');
+  } on SocketException catch (e) {
+    _fail('Port 8765 nicht nutzbar: ${e.osError?.message ?? e.message}');
+  }
+}
+
+void _fail(String message) {
+  stderr.writeln(message);
+  exitCode = 1;
+}
+
+Future<void> _run(List<String> args) async {
   switch (args) {
     case ['keygen']:
       await _keygen();
