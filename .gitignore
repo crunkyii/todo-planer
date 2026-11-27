@@ -48,6 +48,8 @@ app.*.map.json
 .widget_preview/
 
 # Zugangsdaten / Signatur – niemals committen
+# lib/config.dart: Altlast der ersten App-Version, vom Code nicht mehr gelesen. Bleibt ignoriert,
+# damit eine noch vorhandene lokale Datei mit Zugangsdaten nicht versehentlich ins Repo kommt.
 /lib/config.dart
 key.properties
 *.jks
