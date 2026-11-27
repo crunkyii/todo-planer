@@ -429,6 +429,28 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Kategorie hier noch unbekannt: Speichern nur des Titels behält sie', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      await pumpApp(tester, app);
+      final t = app.store.tasks.firstWhere((t) => t.title == 'Referat Geschichte');
+      // Die Aufgabe kam schon in einer Kategorie an, die der Abruf noch nicht gebracht hat.
+      await tester.runAsync(
+        () => app.store.applyRemote(tasksTable, [
+          newer(t.toJson(), {'category_id': 'noch-nicht-da'}),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Referat Geschichte'));
+      await tester.enterText(find.byType(TextField).first, 'Referat neu');
+      await _tap(tester, find.bySemanticsLabel(l.save));
+      final saved = app.store.taskById(t.id)!;
+      expect(saved.title, 'Referat neu');
+      expect(saved.categoryId, 'noch-nicht-da');
+      await finishApp(tester, app);
+    });
+
     testWidgets('Am anderen Gerät kommt eine Unteraufgabe dazu: Speichern behält sie', (tester) async {
       final l = l10n('de');
       final app = await makeServices();

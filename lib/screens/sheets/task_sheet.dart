@@ -236,12 +236,13 @@ class _TaskSheetState extends State<TaskSheet> {
       final o = _opened!;
       // Nur, was der Nutzer geändert hat – sonst überschriebe das Formular, was ein anderes
       // Gerät inzwischen geändert hat. Liegt die Aufgabe in einer gelöschten Kategorie, zieht sie
-      // trotzdem in die Nachfolgerin.
+      // trotzdem in die Nachfolgerin – nicht aber bei einer hier noch unbekannten (Kategorien
+      // noch nicht abgeglichen): Dann zeigte `catOf` nur ersatzweise die erste.
       final repeat = _repeatTouched ? _repeat : null;
       app.store.updateTask(
         t,
         title: changed(title, o.title),
-        categoryId: _cat != o.cat || app.store.categoryById(t.categoryId) == null ? cat : null,
+        categoryId: _cat != o.cat || app.store.categoryDeleted(t.categoryId) ? cat : null,
         dueDate: sameDay(_date, o.date) ? null : _date,
         dueTime: _time == o.time ? Store.keepTime : _time,
         remind: changed(remind, o.remind),

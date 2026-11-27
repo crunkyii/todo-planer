@@ -179,10 +179,41 @@ class SettingsStore extends ChangeNotifier {
     return [...boardOrder.where(all.contains), ...all.where((id) => !boardOrder.contains(id))];
   }
 
+  /// Die eingeblendeten Kategorie-Listen auf die Kategorie umstellen, die [follow] für sie nennt
+  /// (Nachfolgerin einer gelöschten oder zusammengeführten) – samt Platz in [boardOrder] und
+  /// [boardHidden]. Steht die Nachfolgerin schon da, fällt die alte weg.
+  void remapBoardCats(String Function(String id) follow) {
+    final cats = [
+      ...{for (final id in boardCats) follow(id)},
+    ];
+    if (listEquals(cats, boardCats)) return;
+    String list(String id) => id.startsWith('k-') ? 'k-${follow(id.substring(2))}' : id;
+    updateDevice(
+      (s) => s
+        ..boardCats = cats
+        ..boardOrder = [
+          ...{for (final id in boardOrder) list(id)},
+        ]
+        // Ausgeblendet bleibt nur, was es noch gibt – die Nachfolgerin erbt das nicht.
+        ..boardHidden = {
+          for (final id in boardHidden)
+            if (list(id) == id) id,
+        },
+    );
+  }
+
   /// Übernimmt die Reihenfolge der gerade sichtbaren Listen [visible]. Ausgeblendete behalten
-  /// ihren Platz zwischen ihnen.
+  /// ihren Platz zwischen ihnen. Wurde genau eine Liste gezogen (der Normalfall), gilt dasselbe
+  /// wie bei [moveBoardColumn] – die gezogene rückt vor oder hinter ihr neues Gegenüber, die
+  /// ausgeblendeten dazwischen bleiben bei ihren Nachbarn. Sonst gehen leere Zeiträume, die
+  /// morgen wieder zu sehen sind, je nach Bedienweg an andere Plätze.
   void reorderBoard(List<String> visible) {
     final order = boardColumnOrder();
+    final before = order.where(visible.contains).toList();
+    if (_singleMove(before, visible) case (final id, final target)?) {
+      moveBoardColumn(id, target);
+      return;
+    }
     final slots = [
       for (var i = 0; i < order.length; i++)
         if (visible.contains(order[i])) i,
@@ -194,6 +225,29 @@ class SettingsStore extends ChangeNotifier {
     }
     if (listEquals(order, boardColumnOrder())) return;
     updateDevice((s) => s.boardOrder = order);
+  }
+
+  /// Ist [after] dieselbe Liste wie [before], nur mit einem Eintrag an anderem Platz: dieser
+  /// Eintrag und der, an dessen Platz er jetzt steht. Sonst `null`.
+  static (String, String)? _singleMove(List<String> before, List<String> after) {
+    if (before.length != after.length) return null;
+    var i = 0, j = before.length - 1;
+    while (i <= j && before[i] == after[i]) {
+      i++;
+    }
+    while (j >= i && before[j] == after[j]) {
+      j--;
+    }
+    if (i >= j) return null;
+    // Nach vorn gezogen: after = before mit before[j] an Platz i.
+    if (after[i] == before[j] && listEquals(after.sublist(i + 1, j + 1), before.sublist(i, j))) {
+      return (before[j], before[i]);
+    }
+    // Nach hinten gezogen: after = before mit before[i] an Platz j.
+    if (after[j] == before[i] && listEquals(after.sublist(i, j), before.sublist(i + 1, j + 1))) {
+      return (before[i], before[j]);
+    }
+    return null;
   }
 
   /// Zieht die Liste [id] an den Platz von [target]; die dazwischen rücken auf.

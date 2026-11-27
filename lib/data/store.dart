@@ -114,7 +114,7 @@ class Store extends ChangeNotifier {
 
   bool _waiting(ArchivedDone a, String? categoryId, String? dueDay) =>
       a.due != null &&
-      (categoryId == null || catOf(a.cat).id == categoryId) &&
+      (categoryId == null || categoryIdFor(a.cat) == categoryId) &&
       (dueDay == null || a.due == dueDay) &&
       !_tasks.containsKey(a.id) &&
       !_older.containsKey(a.id) &&
@@ -157,6 +157,15 @@ class Store extends ChangeNotifier {
     final name = _nameKey(c.name);
     return list.firstWhere((k) => _nameKey(k.name) == name, orElse: () => list.first);
   }
+
+  /// Die Kategorie, unter der eine Aufgabe mit der Kategorie [id] steht – die eine Stelle dafür
+  /// (Zähler, Filter, Umhängen): Ist [id] hier als gelöscht bekannt, ihre Nachfolgerin wie in
+  /// [catOf]; sonst [id] selbst. Eine noch unbekannte (noch nicht abgeglichene) bleibt, statt in
+  /// die erste Kategorie zu rutschen.
+  String categoryIdFor(String id) => _cats[id]?.deleted == true && categories.isNotEmpty ? catOf(id).id : id;
+
+  /// Ist [id] eine hier bekannte, aber gelöschte Kategorie?
+  bool categoryDeleted(String id) => _cats[id]?.deleted == true;
 
   /// Zwei Kategorien gelten als dieselbe, wenn ihre Namen bis auf Groß-/Kleinschreibung und
   /// Leerzeichen am Rand gleich sind.
@@ -866,6 +875,8 @@ class Store extends ChangeNotifier {
       _put(k..categories = rest.isEmpty ? [target.id] : rest);
       columns[k.id] = (before: before, after: k.categories);
     }
+    // Nachgeladene ältere Aufgaben stehen ab jetzt unter der Nachfolgerin wie alle anderen.
+    _rehomeOlder();
     _changed();
     final movedIds = [for (final t in moved) t.id];
     return (
@@ -881,6 +892,7 @@ class Store extends ChangeNotifier {
         columns.forEach((id, v) {
           if (_columns[id] case final k? when listEquals(k.categories, v.after)) _put(k..categories = v.before);
         });
+        _rehomeOlder();
         _changed();
       },
     );
@@ -909,7 +921,48 @@ class Store extends ChangeNotifier {
         changed = true;
       }
     }
-    if (changed) _changed();
+    if (!changed) return;
+    _rehomeOlder();
+    _changed();
+  }
+
+  /// Hängt um, was noch an einer hier gelöschten Kategorie hängt – z. B. Aufgaben, die ein
+  /// anderes Gerät offline darin angelegt hat und die erst nach dem Löschen ankommen, oder
+  /// Spalten, die sie noch nennen. Läuft nach jedem Abruf. Unbekannte Kategorien bleiben.
+  void reassignOrphans() {
+    if (categories.isEmpty) return;
+    var changed = false;
+    for (final t in _tasks.values.where((t) => !t.deleted && categoryDeleted(t.categoryId)).toList()) {
+      _put(t..categoryId = categoryIdFor(t.categoryId));
+      changed = true;
+    }
+    for (final k in boardColumns) {
+      final ids = {for (final id in k.categories) categoryIdFor(id)}.toList();
+      if (listEquals(ids, k.categories)) continue;
+      _put(k..categories = ids);
+      changed = true;
+    }
+    final older = _rehomeOlder();
+    if (changed) {
+      _changed();
+    } else if (older) {
+      notifyListeners();
+    }
+  }
+
+  /// Nachgeladene ältere Aufgaben ([_older]) unter die gültige Kategorie stellen – nur im
+  /// Speicher, ausgehend vom Stand des Servers. Wird so eine Aufgabe angefasst, geht die
+  /// Kategorie als Änderung mit hoch. `true`, wenn sich etwas geändert hat.
+  bool _rehomeOlder() {
+    var changed = false;
+    for (final x in _older.values) {
+      final raw = _olderSaved[_savedKey(tasksTable, x.id)]?['category_id'];
+      final id = categoryIdFor(raw is String ? raw : x.categoryId);
+      if (x.categoryId == id) continue;
+      x.categoryId = id;
+      changed = true;
+    }
+    return changed;
   }
 
   int openCount(String catId) => tasks.where((t) => t.categoryId == catId && !t.done).length;
@@ -1207,7 +1260,11 @@ class Store extends ChangeNotifier {
     // Die Unteraufgaben gleich wieder anhängen, nicht erst nach dem Warten auf die Datenbank:
     // `_ingest` legt neue Aufgaben-Objekte ohne Unteraufgaben ab. Speicherte der Nutzer in
     // diesem Fenster das Formular, fände es keine und legte alle noch einmal an.
-    if (changed) _attachSubs();
+    if (changed) {
+      _attachSubs();
+      // Neuer Stand vom Server (oder eine dort gelöschte Kategorie): wieder unter die gültige.
+      _rehomeOlder();
+    }
     // Alle Schreibvorgänge sofort abschicken (ohne `await` dazwischen): Ändert der Nutzer
     // währenddessen eine dieser Zeilen, landet seine Änderung sicher danach in der Datenbank.
     try {
@@ -1335,6 +1392,7 @@ class Store extends ChangeNotifier {
     _olderMissing.addAll(
       requested.where((id) => !_older.containsKey(id) && !_tasks.containsKey(id) && !stale.contains(id)),
     );
+    _rehomeOlder();
     notifyListeners();
   }
 

@@ -262,10 +262,12 @@ class SyncService extends ChangeNotifier {
       await store.flush();
       await _push(db);
       await _pull(db);
+      // Vor dem Auslagern: Was danach (z. B. Kategorien zusammenführen) umgehängt wird, bleibt
+      // so am Gerät, bis es hochgeladen ist – sonst behielte es online die alte Kategorie.
+      onPulled?.call();
       // Erst jetzt ist alles oben: ältere erledigte Aufgaben liegen ab hier nur noch online.
       await store.archiveOldDone();
       store.markSynced();
-      onPulled?.call();
       if (announce && rejected == 0) _events.add(const AllSynced());
       lastError = null;
       _failures = 0;

@@ -46,8 +46,13 @@ class AppServices extends ChangeNotifier {
     reminders.exactAllowed.addListener(_refreshRemindersAndWidgets);
     _lifecycle = AppLifecycleListener(onResume: _onResume);
     store.addListener(_scheduleNextChange);
+    store.addListener(_followCategories);
     _scheduleNextChange();
   }
+
+  /// Als eigene Liste eingeblendete Kategorien folgen ihrer Nachfolgerin, wenn sie gelöscht
+  /// oder zusammengeführt werden – samt Platz in der Reihenfolge.
+  void _followCategories() => settings.remapBoardCats(store.categoryIdFor);
 
   /// Startbildschirm-Widgets (Android): bekommen nach jeder Änderung die aktuellen Daten.
   final homeWidgets = HomeWidgets();
@@ -263,11 +268,14 @@ class AppServices extends ChangeNotifier {
   bool _firstSyncDone = false;
 
   void _afterPull() {
-    if (_firstSyncDone) return;
-    _firstSyncDone = true;
-    // Gleichnamige Kategorien (z. B. Standard-Kategorien von zwei Geräten) zusammenführen.
-    store.mergeDuplicateCategories();
-    _ensureDefaults();
+    if (!_firstSyncDone) {
+      _firstSyncDone = true;
+      // Gleichnamige Kategorien (z. B. Standard-Kategorien von zwei Geräten) zusammenführen.
+      store.mergeDuplicateCategories();
+      _ensureDefaults();
+    }
+    // Was ein anderes Gerät in einer hier gelöschten Kategorie angelegt hat, kommt erst jetzt an.
+    store.reassignOrphans();
   }
 
   /// Die App braucht mindestens eine Kategorie. Beim allerersten Start werden die
@@ -437,6 +445,7 @@ class AppServices extends ChangeNotifier {
     store
       ..removeListener(_scheduleNextChange)
       ..removeListener(_refreshRemindersAndWidgets)
+      ..removeListener(_followCategories)
       ..onLocalChange = null;
     settings.removeListener(_onSettingsChanged);
     reminders.exactAllowed.removeListener(_refreshRemindersAndWidgets);
