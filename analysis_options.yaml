@@ -2,6 +2,9 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  language:
+    # Keine stillen Umwandlungen aus `dynamic` (z. B. JSON vom Server).
+    strict-casts: true
   exclude:
     - build/**
     - android/**
@@ -9,6 +12,14 @@ analyzer:
     - linux/**
     # Aus den ARB-Dateien erzeugt
     - lib/l10n/gen/**
+
+# Strenger als flutter_lints: vergessene `await` und nicht geschlossene Streams melden.
+# Bewusst nicht abgewartete Aufrufe mit `unawaited(...)` kennzeichnen.
+linter:
+  rules:
+    - unawaited_futures
+    - cancel_subscriptions
+    - close_sinks
 
 # `dart format` bricht erst bei 120 Zeichen um.
 formatter:
