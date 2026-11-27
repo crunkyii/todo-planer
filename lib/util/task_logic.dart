@@ -88,7 +88,8 @@ DateTime doDate(Task t, int offset) => addDays(sod(t.dueDate), -offset);
 /// Wann sich die Liste das nächste Mal von selbst ändert: um Mitternacht (neuer Tag) oder
 /// vorher, sobald die Uhrzeit einer offenen Aufgabe vorbei ist (ab dann ist sie überfällig).
 ///
-/// Dieselbe Rechnung macht das Android-Widget für sich: `WidgetData.nextChangeMillis` (Kotlin).
+/// Dieselbe Rechnung (mit dem Kalender, also auch an den Tagen der Zeitumstellung richtig) macht
+/// das Android-Widget für sich: `WidgetData.nextChangeMillis` (Kotlin).
 DateTime nextListChange(Iterable<Task> tasks, DateTime now) {
   var next = addDays(sod(now), 1);
   for (final t in tasks) {

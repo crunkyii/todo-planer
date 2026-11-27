@@ -113,16 +113,25 @@ class WidgetData private constructor(
     /**
      * Wann sich die Widgets das nächste Mal von selbst ändern: sobald die Uhrzeit einer Aufgabe
      * von heute vorbei ist (dann ist sie überfällig), spätestens um Mitternacht.
+     *
+     * Mit dem Kalender gerechnet, nicht „Mitternacht + Minuten“: An den Tagen der Zeitumstellung
+     * hat der Tag 23 bzw. 25 Stunden (wie `nextListChange` in lib/util/task_logic.dart).
      */
     fun nextChangeMillis(): Long {
         val c = Calendar.getInstance()
         val nowMinutes = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
         val next = allTasks.filter { it.due == today }.mapNotNull { it.minutes }.filter { it > nowMinutes }.minOrNull()
-        c.set(Calendar.HOUR_OF_DAY, 0)
-        c.set(Calendar.MINUTE, 0)
+        if (next == null) {
+            c.add(Calendar.DAY_OF_MONTH, 1)
+            c.set(Calendar.HOUR_OF_DAY, 0)
+            c.set(Calendar.MINUTE, 0)
+        } else {
+            c.set(Calendar.HOUR_OF_DAY, next / 60)
+            c.set(Calendar.MINUTE, next % 60)
+        }
         c.set(Calendar.SECOND, 5)
         c.set(Calendar.MILLISECOND, 0)
-        return c.timeInMillis + (next ?: 24 * 60) * 60_000L
+        return c.timeInMillis
     }
 
     /** Die gewählten Kategorien für hinter den Titel, z. B. „ · Test, Termin“ (leer: alle). */

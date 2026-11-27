@@ -85,7 +85,12 @@ object Widgets {
             Intent(context, WidgetRefreshReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        if (at == null) alarm.cancel(refresh) else alarm.setWindow(AlarmManager.RTC, at, 10 * 60_000L, refresh)
+        // Nie in der Vergangenheit: Der Wecker löste sonst sofort aus und plante sich wieder ein.
+        if (at == null) {
+            alarm.cancel(refresh)
+        } else {
+            alarm.setWindow(AlarmManager.RTC, maxOf(at, System.currentTimeMillis() + 60_000L), 10 * 60_000L, refresh)
+        }
     }
 
     /**
