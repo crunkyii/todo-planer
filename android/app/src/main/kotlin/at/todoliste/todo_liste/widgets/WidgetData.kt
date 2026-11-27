@@ -1,5 +1,6 @@
 package at.todoliste.todo_liste.widgets
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import org.json.JSONObject
@@ -250,6 +251,8 @@ class WidgetData private constructor(
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
 
         /** Nur für „Gewohnheit im Widget abhaken“: Haken sofort zeigen, bis die App nachzieht. */
+        // commit() statt apply(): Aufruf aus dem Receiver, der gleich danach enden kann.
+        @SuppressLint("ApplySharedPref")
         fun save(context: Context, json: String) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).commit()
         }

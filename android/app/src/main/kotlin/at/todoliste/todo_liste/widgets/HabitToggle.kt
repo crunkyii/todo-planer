@@ -1,5 +1,6 @@
 package at.todoliste.todo_liste.widgets
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -41,6 +42,8 @@ object HabitToggles {
     private const val KEY = "habit_toggles"
 
     /** Dreht „erledigt“ an [today] für die Gewohnheit um. false, wenn es sie nicht (mehr) gibt. */
+    // commit() statt apply(): Der Receiver kann gleich danach enden – vorher muss es gespeichert sein.
+    @SuppressLint("ApplySharedPref")
     fun toggle(context: Context, habitId: String, today: String): Boolean {
         val done = try {
             val snap = JSONObject(WidgetData.raw(context) ?: return false)
@@ -92,6 +95,8 @@ object HabitToggles {
      * Die App hat [raw] (aus [peek]) gespeichert: genau diese Wünsche streichen. Wurde dieselbe
      * Gewohnheit inzwischen noch einmal angetippt, bleibt der neuere Wunsch stehen.
      */
+    // commit() statt apply(): Die App kann gleich danach enden – das Streichen muss vorher gespeichert sein.
+    @SuppressLint("ApplySharedPref")
     fun ack(context: Context, raw: String?) {
         if (raw == null) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
