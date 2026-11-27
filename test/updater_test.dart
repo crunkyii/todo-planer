@@ -11,6 +11,8 @@ import 'package:todo_liste/services/update_manifest.dart';
 import 'package:todo_liste/services/update_platform.dart';
 import 'package:todo_liste/services/updater.dart';
 
+import '../tool/probe/serve.dart' as probe;
+
 const _manifest = 'https://example.test/latest.json';
 const _installerUrl = '${releaseDownloadBase}v1.1.0/todo-planer-1.1.0-setup.exe';
 final _installer = utf8.encode('Das ist der Installer');
@@ -173,6 +175,13 @@ class _FakeAndroid {
 }
 
 void main() {
+  test('Update-Probe: nur eine Debug-APK wird angeboten, nie eine mit der ID der echten App', () {
+    List<int> zip(String name) => [0x50, 0x4b, 1, 2, ...ascii.encode('res/x.xml'), 0, ...ascii.encode(name), 0, 9];
+    expect(probe.isDebugApk(zip('assets/flutter_assets/kernel_blob.bin')), isTrue);
+    expect(probe.isDebugApk(zip('lib/arm64-v8a/libapp.so')), isFalse, reason: 'Release (AOT) ohne Kernel');
+    expect(probe.isDebugApk(const []), isFalse);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {

@@ -71,6 +71,11 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         if (file == null || file.parentFile != dir().canonicalFile || !file.isFile) {
             return result.error("file", "Keine Update-Datei", null)
         }
+        // Eine App aktualisiert nur sich selbst: Gehört die APK zu einer anderen App-ID (z. B. die
+        // Update-Probe, versehentlich ohne `--debug` gebaut), öffnet sich der Installer nicht.
+        if (archivePackage(file) != activity.packageName) {
+            return result.error("package", "Die Update-Datei gehört zu einer anderen App", null)
+        }
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.update", file)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
@@ -78,6 +83,18 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
             // Damit sich „abgebrochen“ von „fehlgeschlagen“ unterscheiden lässt.
             .putExtra(Intent.EXTRA_RETURN_RESULT, true)
         open(intent, REQUEST_INSTALL, result)
+    }
+
+    /** Die App-ID in der APK [file] – `null`, wenn Android die Datei nicht lesen kann. */
+    private fun archivePackage(file: File): String? {
+        val pm = activity.packageManager
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(file.path, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(file.path, 0)
+        }
+        return info?.packageName
     }
 
     private fun open(intent: Intent, requestCode: Int, result: MethodChannel.Result) {

@@ -7,7 +7,7 @@
 //   dart run tool/probe/serve.dart serve <neue.apk> <version> [kaputt]
 //       Signiert die APK mit dem Wegwerf-Schlüssel und bietet `latest.json` und die APK auf
 //       127.0.0.1:8765 an. Mit „kaputt“ kommt eine veränderte APK – die App darf den Installer
-//       dann nicht öffnen.
+//       dann nicht öffnen. Nur eine Debug-APK wird angeboten (siehe [isDebugApk]).
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -30,6 +30,24 @@ Future<Map<String, String>> _entry(
   return {'url': '${releaseDownloadBase}v$version/$name', 'signature': base64Encode(signature.bytes)};
 }
 
+/// Ist [apk] eine Debug-Version? Nur sie hat die App-ID der Test-Kopie. Ohne `--debug` entstünde
+/// eine Release-APK mit der ID der echten App – als Update angeboten, ersetzte sie am Handy die
+/// echte App. Erkennbar ist eine Debug-APK am Dart-Kernel für den JIT-Modus, den nur sie enthält
+/// (Dateinamen stehen im Inhaltsverzeichnis der ZIP-Datei unkomprimiert).
+bool isDebugApk(List<int> apk) => _contains(apk, ascii.encode('assets/flutter_assets/kernel_blob.bin'));
+
+bool _contains(List<int> data, List<int> part) {
+  outer:
+  for (var i = 0; i + part.length <= data.length; i++) {
+    if (data[i] != part[0]) continue;
+    for (var j = 1; j < part.length; j++) {
+      if (data[i + j] != part[j]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
 Future<void> _keygen() async {
   final pair = await _ed.newKeyPair();
   _keyFile.parent.createSync(recursive: true);
@@ -40,6 +58,11 @@ Future<void> _keygen() async {
 Future<void> _serve(String apkPath, String version, {required bool broken}) async {
   final pair = await _ed.newKeyPairFromSeed(base64Decode(_keyFile.readAsStringSync().trim()));
   final apk = File(apkPath).readAsBytesSync();
+  if (!isDebugApk(apk)) {
+    stderr.writeln('$apkPath ist keine Debug-APK (mit --debug bauen) – sie ersetzte am Handy die echte App.');
+    exitCode = 65;
+    return;
+  }
   final apkName = 'todo-planer-$version.apk';
   // Ein einziges verändertes Byte reicht, damit die Signatur nicht mehr passt.
   final changed = Uint8List.fromList(apk)..[0] ^= 1;

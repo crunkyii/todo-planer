@@ -5,6 +5,8 @@
 // anders: Statt GitHub antwortet der PC (tool/probe/serve.dart, über `adb reverse` als 127.0.0.1 am
 // Handy erreichbar), und geprüft wird mit einem Wegwerf-Schlüssel statt mit dem echten.
 // Gebaut wird sie als Debug-Version – also mit der App-ID der Test-Kopie, nie über die echte App.
+// Abgesichert dreifach: `serve.dart` bietet nur Debug-APKs an, `AppUpdate.kt` installiert nur eine APK
+// derselben App-ID, und mit einer anderen App-ID als der Test-Kopie startet die Probe gar nicht erst.
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -27,6 +29,14 @@ class _ToPc extends http.BaseClient {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final info = await PackageInfo.fromPlatform();
+  if (!info.packageName.endsWith('.debug')) {
+    runApp(
+      const MaterialApp(
+        home: Scaffold(body: Center(child: Text('Update-Probe nur als Debug-Version bauen (--debug).'))),
+      ),
+    );
+    return;
+  }
   final updater = Updater(
     currentVersion: info.version,
     supported: true,
