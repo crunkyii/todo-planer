@@ -159,6 +159,42 @@ void main() {
     expect(() => cutWhiteCorners(Uint8List(8), 2, 2), throwsArgumentError);
   });
 
+  test('cutWhiteCorners: Weiß an den Ecken wird durchsichtig, Saum ohne Weiß, Inneres bleibt', () {
+    // 15 × 15: weißer Rand, ein hellblauer Saum-Pixel, blaue Mitte, ein weißer Punkt mitten im Blau.
+    const w = 15, h = 15;
+    final px = Uint8List(w * h * 4);
+    void set(int x, int y, int r, int g, int b) => px.setAll((y * w + x) * 4, [r, g, b, 255]);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final inner = x >= 3 && x <= 11 && y >= 3 && y <= 11;
+        inner ? set(x, y, 0, 0, 200) : set(x, y, 255, 255, 255);
+      }
+    }
+    set(7, 7, 255, 255, 255); // nicht mit den Ecken verbunden
+    set(7, 2, 128, 128, 228); // halb Weiß, halb (0, 0, 200)
+    cutWhiteCorners(px, w, h);
+    int at(int x, int y, int c) => px[(y * w + x) * 4 + c];
+
+    expect([at(0, 0, 3), at(14, 14, 3), at(14, 0, 3), at(1, 9, 3)], everyElement(0));
+    expect(at(7, 7, 3), 255, reason: 'Weiß im Inneren bleibt deckend');
+    expect(at(7, 5, 3), 255);
+    expect(at(7, 2, 3), 127, reason: 'Saum: Weiß herausgerechnet');
+    expect([at(7, 2, 0), at(7, 2, 1), at(7, 2, 2)], [0, 0, 201]);
+  });
+
+  test('_ico: Kopf mit Anzahl, Größe (256 als 0), 32 bit und fortlaufenden Offsets', () {
+    final ico = ByteData.sublistView(_ico([(16, Uint8List(10)), (256, Uint8List(3))]));
+    expect(ico.lengthInBytes, 6 + 2 * 16 + 13);
+    expect(
+      [ico.getUint16(0, Endian.little), ico.getUint16(2, Endian.little), ico.getUint16(4, Endian.little)],
+      [0, 1, 2],
+    );
+    expect([ico.getUint8(6), ico.getUint8(7), ico.getUint8(22), ico.getUint8(23)], [16, 16, 0, 0]);
+    expect([ico.getUint16(10, Endian.little), ico.getUint16(12, Endian.little)], [1, 32]);
+    expect([ico.getUint32(14, Endian.little), ico.getUint32(18, Endian.little)], [10, 38]);
+    expect([ico.getUint32(30, Endian.little), ico.getUint32(34, Endian.little)], [3, 48]);
+  });
+
   testWidgets('App-Icons erzeugen', (tester) async {
     await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(File('tool/icon/source.webp').readAsBytesSync());
