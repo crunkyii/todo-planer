@@ -24,7 +24,8 @@ class CloudConfig {
   final String url;
   final String key;
 
-  String get host => Uri.parse(url).host;
+  /// Leer, wenn [url] keine lesbare Adresse ist (z. B. beschädigte Einstellungen).
+  String get host => Uri.tryParse(url)?.host ?? '';
 }
 
 /// Einstellungen am Gerät (shared_preferences). Die Benutzer-Einstellungen
@@ -274,7 +275,8 @@ class SettingsStore extends ChangeNotifier {
     if (sync != null) {
       syncMode = SyncMode.values.asNameMap()[sync['mode']] ?? SyncMode.none;
       final url = _as<String>(sync['url']), key = _as<String>(sync['key']);
-      if (url != null && key != null) cloud = CloudConfig(url, key);
+      // Unlesbare Adresse (beschädigt): wie nicht eingerichtet, statt später beim Anzeigen zu werfen.
+      if (url != null && key != null && (Uri.tryParse(url)?.host.isNotEmpty ?? false)) cloud = CloudConfig(url, key);
       sql = SqlConfig.fromJson(sync['sql']);
       final o = sync['owner'];
       owner = o == null || o is String ? o as String? : unknownOwner;
@@ -360,10 +362,19 @@ class SettingsStore extends ChangeNotifier {
     'updated_at': updatedAt.toIso8601String(),
   };
 
-  Future<void> _saveSettings() =>
-      _prefs.setString(_kSettings, jsonEncode({...toRow(), 'dirty': dirty, 'lang_unsent': langUnsent}));
+  /// Schreibt [value] unter [key]; wirft, wenn das Plugin das Speichern ablehnt (`false`).
+  Future<void> _write(String key, String value) async {
+    if (!await _prefs.setString(key, value)) throw StateError('Einstellung $key nicht gespeichert');
+  }
 
-  Future<void> _saveSync() => _prefs.setString(
+  /// Speichern, ohne darauf zu warten: Ein Fehler landet im Log statt unbehandelt in der Zone.
+  static void _saveLater(Future<void> save) =>
+      unawaited(save.catchError((Object e) => debugPrint('Einstellungen nicht gespeichert: ${e.runtimeType}')));
+
+  Future<void> _saveSettings() =>
+      _write(_kSettings, jsonEncode({...toRow(), 'dirty': dirty, 'lang_unsent': langUnsent}));
+
+  Future<void> _saveSync() => _write(
     _kSync,
     jsonEncode({
       'mode': syncMode.name,
@@ -386,7 +397,7 @@ class SettingsStore extends ChangeNotifier {
     if (mapEquals(before, toRow())) return;
     updatedAt = nextStamp(nowUtc(), updatedAt);
     dirty = true;
-    unawaited(_saveSettings());
+    _saveLater(_saveSettings());
     notifyListeners();
   }
 
@@ -394,14 +405,14 @@ class SettingsStore extends ChangeNotifier {
   /// übernähmen andere Geräte den vollen Stand nicht (gleiches `updated_at`).
   void restampForResend() {
     updatedAt = nextStamp(nowUtc(), updatedAt);
-    unawaited(_saveSettings());
+    _saveLater(_saveSettings());
   }
 
   /// Die Einstellungen sind ohne Sprache oben (siehe [langUnsent]).
   void markLangUnsent() {
     if (langUnsent) return;
     langUnsent = true;
-    unawaited(_saveSettings());
+    _saveLater(_saveSettings());
   }
 
   /// Übernimmt Einstellungen von Supabase, wenn sie neuer sind.
@@ -410,7 +421,7 @@ class SettingsStore extends ChangeNotifier {
     if (remoteAt == null || !remoteAt.isAfter(updatedAt)) return false;
     _apply(row);
     dirty = false;
-    unawaited(_saveSettings());
+    _saveLater(_saveSettings());
     notifyListeners();
     return true;
   }
@@ -419,7 +430,7 @@ class SettingsStore extends ChangeNotifier {
     if (updatedAt == pushedAt) {
       dirty = false;
       langUnsent = false;
-      unawaited(_saveSettings());
+      _saveLater(_saveSettings());
     }
   }
 
@@ -431,21 +442,35 @@ class SettingsStore extends ChangeNotifier {
 
   /// Die Vermerke [unsent] gehören zum Server: Beim erneuten Verbinden mit demselben bleiben sie
   /// (sonst gingen die Werte nie hoch), bei einem anderen fallen sie weg.
-  Future<void> setCloud(CloudConfig c) async {
+  Future<void> setCloud(CloudConfig c) => _switchTarget(() {
     if (syncMode != SyncMode.cloud || cloud?.host != c.host) unsent = {};
     syncMode = SyncMode.cloud;
     cloud = c;
     pullCursor = {};
-    await _saveSync();
-    notifyListeners();
-  }
+  });
 
-  Future<void> setSql(SqlConfig c) async {
+  Future<void> setSql(SqlConfig c) => _switchTarget(() {
     if (syncMode != SyncMode.sql || sql?.owner != c.owner) unsent = {};
     syncMode = SyncMode.sql;
     sql = c;
     pullCursor = {};
-    await _saveSync();
+  });
+
+  /// Wechselt das Ziel des Abgleichs. Scheitert das Speichern, gilt wieder das alte Ziel –
+  /// sonst wichen Speicher, Gerät und Oberfläche bis zum nächsten Start voneinander ab.
+  Future<void> _switchTarget(void Function() change) async {
+    final (mode0, cloud0, sql0, cursor0, unsent0) = (syncMode, cloud, sql, pullCursor, unsent);
+    change();
+    try {
+      await _saveSync();
+    } on Object {
+      syncMode = mode0;
+      cloud = cloud0;
+      sql = sql0;
+      pullCursor = cursor0;
+      unsent = unsent0;
+      rethrow;
+    }
     notifyListeners();
   }
 
@@ -499,22 +524,22 @@ class SettingsStore extends ChangeNotifier {
     weekFirstDay = weekFirstDay.clamp(0, 6);
     dates.weekFirstDay = weekFirstDay;
     boardVisible = boardVisible.clamp(boardVisibleMin, boardVisibleMax);
-    unawaited(
-      _prefs.setString(
-        _kDevice,
-        jsonEncode({
-          'week_first': weekFirstDay,
-          'board_visible': boardVisible,
-          'board_hidden': boardHidden.toList(),
-          'board_cats': boardCats,
-          'board_order': boardOrder,
-          'flick': flick,
-          if (extensionsKnown) 'ext': extensions,
-          'exactRemind': exactRemind,
-          'hidden_hint_seen': hiddenHintSeen,
-        }),
-      ),
-    );
+    _saveLater(_saveDevice());
     notifyListeners();
   }
+
+  Future<void> _saveDevice() => _write(
+    _kDevice,
+    jsonEncode({
+      'week_first': weekFirstDay,
+      'board_visible': boardVisible,
+      'board_hidden': boardHidden.toList(),
+      'board_cats': boardCats,
+      'board_order': boardOrder,
+      'flick': flick,
+      if (extensionsKnown) 'ext': extensions,
+      'exactRemind': exactRemind,
+      'hidden_hint_seen': hiddenHintSeen,
+    }),
+  );
 }

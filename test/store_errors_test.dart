@@ -30,6 +30,25 @@ class FailingDb extends LocalDb {
   Future<void> moveToArchive(Iterable<ArchivedDone> entries) => failArchive ? _error() : super.moveToArchive(entries);
 }
 
+/// Einstellungs-Speicher, bei dem das Schreiben scheitern kann (`setString` liefert `false`).
+class FailingPrefs implements SharedPreferences {
+  FailingPrefs(this._inner);
+  final SharedPreferences _inner;
+  bool failWrites = false;
+
+  @override
+  String? getString(String key) => _inner.getString(key);
+
+  @override
+  bool containsKey(String key) => _inner.containsKey(key);
+
+  @override
+  Future<bool> setString(String key, String value) async => !failWrites && await _inner.setString(key, value);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late FailingDb db;
@@ -236,6 +255,55 @@ void main() {
       });
       expect(r['remind_min'], 'viel');
       expect(r['field_times'], isNull);
+    });
+  });
+
+  group('Einstellungen: Schreibfehler und unlesbare Adressen', () {
+    Future<FailingPrefs> prefsWith(Map<String, Object> values) async {
+      SharedPreferences.resetStatic();
+      SharedPreferences.setMockInitialValues(values);
+      return FailingPrefs(await SharedPreferences.getInstance());
+    }
+
+    test('Unlesbare Adresse in sync.v1: wie nicht eingerichtet, kein Fehler beim Anzeigen (DAT26-2)', () async {
+      final prefs = await prefsWith({'sync.v1': '{"mode":"cloud","url":"http://[::1","key":"k","owner":"h|u"}'});
+      final s = SettingsStore(prefs);
+      expect(s.cloud, isNull);
+      expect(const CloudConfig('http://[::1', 'k').host, '');
+    });
+
+    test('Ziel wechseln scheitert beim Speichern: das alte Ziel bleibt (DAT35-1, DAT38-2)', () async {
+      final prefs = await prefsWith({});
+      final s = SettingsStore(prefs);
+      var notified = 0;
+      s.addListener(() => notified++);
+      prefs.failWrites = true;
+      await expectLater(s.setCloud(const CloudConfig('https://abc.supabase.co', 'k')), throwsStateError);
+      expect(s.syncMode, SyncMode.none);
+      expect(s.cloud, isNull);
+      expect(notified, 0);
+      prefs.failWrites = false;
+      await s.setCloud(const CloudConfig('https://abc.supabase.co', 'k'));
+      expect(s.syncMode, SyncMode.cloud);
+      expect(SettingsStore(prefs).cloud?.host, 'abc.supabase.co');
+    });
+
+    test('Vermerk nicht gespeichert: addUnsent meldet den Fehler (DAT35-1)', () async {
+      final prefs = await prefsWith({});
+      final s = SettingsStore(prefs);
+      prefs.failWrites = true;
+      await expectLater(s.addUnsent('tasks.notes'), throwsStateError);
+    });
+
+    test('Geräte- und Benutzer-Einstellungen: Schreibfehler landet nicht unbehandelt in der Zone (DAT39-1, DAT36-2)', () async {
+      final prefs = await prefsWith({});
+      final s = SettingsStore(prefs);
+      prefs.failWrites = true;
+      s.updateDevice((x) => x.weekFirstDay = 3);
+      s.update((x) => x.theme = 'wald');
+      await Future<void>.delayed(Duration.zero);
+      expect(s.weekFirstDay, 3);
+      expect(s.theme, 'wald');
     });
   });
 }
