@@ -46,24 +46,45 @@ class WindowsUpdate implements UpdatePlatform {
     return Platform.isWindows && File('${exe.parent.path}${Platform.pathSeparator}unins000.exe').existsSync();
   }
 
-  /// Räumt die Installer früherer Updates weg (sie liegen nach dem Neustart noch im Temp-Ordner).
-  /// Je Ordner einzeln: Der gerade benutzte Installer läuft beim ersten Start oft noch – er darf
-  /// das Aufräumen der übrigen nicht verhindern. Der Start der App hängt nicht daran ([temp] für Tests).
-  static void removeOldDownloads({Directory? temp}) {
-    final List<FileSystemEntity> entries;
-    try {
-      entries = (temp ?? Directory.systemTemp).listSync();
-    } on Object catch (e) {
-      debugPrint('Alte Updates nicht aufgeräumt: ${e.runtimeType}');
-      return;
-    }
-    for (final e in entries) {
-      if (e is! Directory || !e.path.split(Platform.pathSeparator).last.startsWith(_tempPrefix)) continue;
+  /// Ablage der Downloads: `%LOCALAPPDATA%\ToDo Planer\updates`. Der Ordner gehört sicher nur dem
+  /// Benutzer – `%TEMP%` kann auf einen gemeinsam beschreibbaren Ordner zeigen (z. B. `C:\Temp`), dort
+  /// könnte ein anderer Benutzer den geprüften Installer vor dem Start austauschen.
+  /// Ohne `LOCALAPPDATA` bleibt nur der Temp-Ordner.
+  static Directory updatesRoot([Map<String, String>? env]) {
+    final base = (env ?? Platform.environment)['LOCALAPPDATA'];
+    if (base == null || base.isEmpty) return Directory.systemTemp;
+    final sep = Platform.pathSeparator;
+    return Directory('$base${sep}ToDo Planer${sep}updates');
+  }
+
+  /// Neuer, leerer Ordner für einen Download unter [updatesRoot].
+  static Future<Directory> newDownloadDir([Map<String, String>? env]) async {
+    final root = await updatesRoot(env).create(recursive: true);
+    return root.createTemp(_tempPrefix);
+  }
+
+  /// Räumt die Installer früherer Updates weg (sie liegen nach dem Neustart noch da) – auch die
+  /// älterer Versionen im Temp-Ordner. Je Ordner einzeln: Der gerade benutzte Installer läuft beim
+  /// ersten Start oft noch – er darf das Aufräumen der übrigen nicht verhindern. Der Start der App
+  /// hängt nicht daran ([env] und [temp] für Tests).
+  static void removeOldDownloads({Map<String, String>? env, Directory? temp}) {
+    for (final root in {updatesRoot(env).path, (temp ?? Directory.systemTemp).path}) {
+      final List<FileSystemEntity> entries;
       try {
-        e.deleteSync(recursive: true);
-      } on Object catch (err) {
-        // Gesperrt oder schon weg – dann eben beim nächsten Start.
-        debugPrint('Altes Update nicht gelöscht: ${err.runtimeType}');
+        entries = Directory(root).listSync();
+      } on Object catch (e) {
+        // Nie angelegt oder nicht lesbar – dann eben beim nächsten Start.
+        debugPrint('Alte Updates nicht aufgeräumt: ${e.runtimeType}');
+        continue;
+      }
+      for (final e in entries) {
+        if (e is! Directory || !e.path.split(Platform.pathSeparator).last.startsWith(_tempPrefix)) continue;
+        try {
+          e.deleteSync(recursive: true);
+        } on Object catch (err) {
+          // Gesperrt oder schon weg – dann eben beim nächsten Start.
+          debugPrint('Altes Update nicht gelöscht: ${err.runtimeType}');
+        }
       }
     }
   }
@@ -78,7 +99,7 @@ class WindowsUpdate implements UpdatePlatform {
   String fileName(String version) => 'todo-planer-$version-setup.exe';
 
   @override
-  Future<Directory> downloadDir() => _tempDir?.call() ?? Directory.systemTemp.createTemp(_tempPrefix);
+  Future<Directory> downloadDir() => _tempDir?.call() ?? newDownloadDir();
 
   @override
   bool get asksUser => false;

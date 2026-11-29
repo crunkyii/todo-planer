@@ -613,6 +613,36 @@ void main() {
     });
   });
 
+  // INFRA-4: Nicht in %TEMP% (kann gemeinsam beschreibbar sein), sondern in einem Ordner nur des Benutzers.
+  group('Windows-Download-Ordner', () {
+    late Directory base;
+    setUp(() => base = Directory.systemTemp.createTempSync('infra4_'));
+    tearDown(() => base.deleteSync(recursive: true));
+
+    test('liegt unter LOCALAPPDATA, ohne LOCALAPPDATA im Temp-Ordner', () async {
+      final env = {'LOCALAPPDATA': base.path};
+      final sep = Platform.pathSeparator;
+      final root = '${base.path}${sep}ToDo Planer${sep}updates';
+      expect(WindowsUpdate.updatesRoot(env).path, root);
+      expect(WindowsUpdate.updatesRoot(const {}).path, Directory.systemTemp.path);
+      final dir = await WindowsUpdate.newDownloadDir(env);
+      expect(dir.parent.path, root);
+      expect(dir.listSync(), isEmpty);
+    });
+
+    test('alte Downloads werden weggeräumt, Fremdes bleibt', () async {
+      final env = {'LOCALAPPDATA': base.path};
+      final old = await WindowsUpdate.newDownloadDir(env);
+      File('${old.path}${Platform.pathSeparator}setup.exe').writeAsStringSync('x');
+      final other = Directory('${WindowsUpdate.updatesRoot(env).path}${Platform.pathSeparator}anderes')..createSync();
+      WindowsUpdate.removeOldDownloads(env: env, temp: base);
+      expect(old.existsSync(), isFalse);
+      expect(other.existsSync(), isTrue);
+      // Fehlt der Ordner noch, passiert nichts.
+      WindowsUpdate.removeOldDownloads(env: {'LOCALAPPDATA': '${base.path}${Platform.pathSeparator}fehlt'}, temp: base);
+    });
+  });
+
   group('Android', () {
     test('findet die neuere Version, lädt die APK und öffnet genau diese Datei im Installer', () async {
       final t = await _makeAndroid(manifest: await _manifestBody(android: {}), confirms: true);
@@ -748,11 +778,11 @@ void main() {
       // Wie der noch laufende Installer: Unter Windows lässt sich eine offene Datei nicht löschen.
       final open = File('${locked.path}${sep}setup.exe').openSync(mode: FileMode.write);
       addTearDown(open.closeSync);
-      WindowsUpdate.removeOldDownloads(temp: temp);
+      WindowsUpdate.removeOldDownloads(env: {'LOCALAPPDATA': temp.path}, temp: temp);
       expect(free.existsSync(), isFalse);
       expect(other.existsSync(), isTrue);
       // Fehlt der Ordner ganz, startet die App trotzdem.
-      WindowsUpdate.removeOldDownloads(temp: Directory('${temp.path}${sep}weg'));
+      WindowsUpdate.removeOldDownloads(env: {'LOCALAPPDATA': temp.path}, temp: Directory('${temp.path}${sep}weg'));
     });
 
     test('alte Downloads werden beim Start weggeräumt', () async {
