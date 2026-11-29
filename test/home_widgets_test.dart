@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/services/home_widgets.dart';
@@ -409,6 +410,69 @@ void main() {
     final w = HomeWidgets();
     var opened = 0;
     await w.listen(() => opened++);
-    expect(opened, 0);
+    expect(opened, 0, reason: 'ohne Tipp öffnet sich nichts');
+  });
+
+  testWidgets('„+“ im Widget: sofort, beim Start und nachgereicht, wenn gerade niemand zuhört', (tester) async {
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? initial = 'new_task';
+    messenger.setMockMethodCallHandler(channel, (call) async => call.method == 'initialAction' ? initial : null);
+    Future<void> tipFromWidget() => messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('action', 'new_task')),
+      (_) {},
+    );
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final w = HomeWidgets();
+      var first = 0, second = 0;
+      await w.listen(() => first++);
+      expect(first, 1, reason: 'Start über „+“');
+      initial = null;
+
+      await tipFromWidget();
+      expect(first, 2, reason: 'App hört zu: sofort');
+
+      w.onNewTask = null; // wie beim Schließen der Shell
+      await tipFromWidget();
+      expect(first, 2);
+      await w.listen(() => second++);
+      expect((first, second), (2, 1), reason: 'nachgereicht, genau einmal');
+      await w.listen(() => second++);
+      expect(second, 1);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+  });
+
+  testWidgets('push: Zusammenfassung erst speichern, dann zeichnen; gleicher Stand schreibt nichts', (tester) async {
+    useFixedClock();
+    final l = l10n('de');
+    final app = await makeServices();
+    seedDemo(app.store, l);
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final saved = <String?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'update') saved.add((await SharedPreferences.getInstance()).getString(HomeWidgets.prefsKey));
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final w = HomeWidgets();
+      await w.push(app.store, l, themeId: 'wald');
+      expect(saved, [jsonEncode(buildWidgetSnapshot(app.store, l, themeId: 'wald'))]);
+      await w.push(app.store, l, themeId: 'wald');
+      expect(saved, hasLength(1), reason: 'nichts geändert');
+      await w.push(app.store, l, themeId: 'ozean');
+      expect(saved, hasLength(2));
+      expect(saved.last, jsonEncode(buildWidgetSnapshot(app.store, l, themeId: 'ozean')));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    await finishApp(tester, app);
   });
 }
