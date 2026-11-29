@@ -83,7 +83,7 @@ void main() {
         validateSetup(url, jwt('{"app_metadata":{"role":"admin"},"role":"service_role"}')),
         SetupError.secretKey,
       );
-      expect(validateSetup(url, jwt(r'{"role":"service_role"}')), SetupError.secretKey);
+      expect(validateSetup(url, jwt(r'{"role":"service\u005frole"}')), SetupError.secretKey);
       expect(validateSetup(url, jwt('{"app_metadata":{"role":"service_role"},"role":"anon"}')), isNull);
     });
 
