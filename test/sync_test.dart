@@ -2247,6 +2247,38 @@ void main() {
       expect(sql, contains("if t = 'categories' then\n      execute format('grant select on public.%I to anon', t);\n    end if;"));
       expect(sql.indexOf('revoke all on public.%I from anon'), lessThan(sql.indexOf('grant select on public.%I to anon')));
     });
+
+    test('Die erlaubten Werte in schema.sql sind dieselben wie in der App', () {
+      final sql = File('supabase/schema.sql').readAsStringSync();
+      // Jede Stelle (Tabelle anlegen und spätere `alter table`) muss dieselbe Liste haben.
+      void choices(String col, List<Object> app) {
+        final found = [
+          for (final m in RegExp(r'\b' + col + r' in \(([^)]*)\)').allMatches(sql))
+            [for (final v in m[1]!.split(',')) v.trim().replaceAll("'", '')],
+        ];
+        expect(found, isNotEmpty, reason: col);
+        expect(found, everyElement([for (final v in app) v is Enum ? v.name : '$v']), reason: col);
+      }
+
+      void range(String col, (int, int) app) {
+        final found = [
+          for (final m in RegExp(r'\b' + col + r' between (-?\d+) and (\d+)').allMatches(sql))
+            (int.parse(m[1]!), int.parse(m[2]!)),
+        ];
+        expect(found, isNotEmpty, reason: col);
+        expect(found, everyElement(app), reason: col);
+      }
+
+      choices('lang', SettingsStore.languages);
+      choices('mode', AppMode.values);
+      choices('raster', SettingsStore.rasterChoices);
+      range('day_start', (SettingsStore.dayStartMin, SettingsStore.dayStartMax));
+      range('day_end', (SettingsStore.dayEndMin, SettingsStore.dayEndMax));
+      choices('list_from', ListFrom.values);
+      choices('status', ColumnStatus.values);
+      choices('recurrence', Recurrence.values);
+      range('remind_min', (remindNone, remindMax));
+    });
   });
 }
 
