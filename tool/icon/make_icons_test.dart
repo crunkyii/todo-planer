@@ -38,8 +38,10 @@ void cutWhiteCorners(Uint8List px, int w, int h) {
     if (y > 0) stack.add(p - w);
     if (y < h - 1) stack.add(p + w);
   }
-  // Weiche Kante: Pixel direkt am Hintergrund sind eine Mischung aus Farbe und Weiß.
-  // Anteil Weiß herausrechnen, damit kein heller Saum bleibt.
+  // Weiche Kante: Pixel bis 2 px vom Hintergrund entfernt (5×5-Umgebung) gelten als Mischung aus
+  // Farbe und Weiß. Anteil Weiß herausrechnen, damit kein heller Saum bleibt. Das trifft auch
+  // deckende Pixel in diesem Ring: Ist ihr kleinster Kanal nicht nahe 0 (helles oder graues
+  // Motiv), werden sie halb durchsichtig – beim jetzigen gesättigten Blau/Türkis unsichtbar.
   final edge = <int>[];
   for (var p = 0; p < w * h; p++) {
     if (out[p] == 1) continue;
