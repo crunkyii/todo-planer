@@ -220,7 +220,11 @@ class WidgetData private constructor(
     /** Akzentfarbe des App-Themes für hell bzw. dunkel (null: noch keine Daten von der App). */
     fun accent(dark: Boolean): Int? = if (dark) accentDark else accentLight
 
-    /** „Heute“, „Morgen“, „Gestern“, sonst „Mo 24.11.“ bzw. „Mo 11/24“. */
+    /**
+     * „Heute“, „Morgen“, „Gestern“, sonst „Mo 24.11.“ (de), „Mo 11/24“ (en) bzw. „Lu 24/11“ (es/fr/it).
+     * Wie `Fmt.day` in Dart, dort über `weekdayShortWithDate` – das Muster „{weekday} {date}“ ist hier
+     * fest nachgebaut (test/widget_formats_test.dart prüft, dass alle Sprachen es so haben).
+     */
     fun dayLabel(day: Int): String = when (day - today) {
         0 -> label("today", R.string.widget_fb_today)
         1 -> label("tomorrow", R.string.widget_fb_tomorrow)
@@ -246,6 +250,7 @@ class WidgetData private constructor(
     fun subLabel(t: WTask, withDay: Boolean): String {
         val time = t.minutes?.let(::timeLabel)
         val day = if (t.due != today || (withDay && time == null)) dayLabel(t.due) else null
+        // Fest nachgebaut wie `dayWithTime` („{day}, {time}“, geprüft in test/widget_formats_test.dart).
         val due = listOfNotNull(day, time).joinToString(", ")
         val parts = ArrayList<String>()
         if (isLate(t)) parts += label("overdue", R.string.widget_fb_overdue)
