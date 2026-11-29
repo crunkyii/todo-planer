@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -23,6 +25,8 @@ class _OddConnectivity implements Connectivity {
 
   @override
   Stream<List<ConnectivityResult>> get onConnectivityChanged => _c.stream;
+
+  Future<void> close() => _c.close();
 }
 
 /// Netz beim Start und Wechsel online/offline: was `SyncService.start` und `_setOnline` melden
@@ -30,6 +34,8 @@ class _OddConnectivity implements Connectivity {
 /// dauerhaft sperren.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // Die Test-Bindung sperrt HTTP – der Test-Server läuft aber wirklich auf localhost.
+  HttpOverrides.global = null;
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late FakeSupabase server;
   final cleanup = <Future<void> Function()>[];
@@ -167,5 +173,6 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(app.sync.online, isTrue);
     app.sync.dispose();
+    await conn.close();
   });
 }
