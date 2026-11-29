@@ -1,8 +1,10 @@
 // Signiert den Windows-Installer und die Android-APK für das Auto-Update und schreibt `latest.json`.
 //
-//   dart run tool/release/sign.dart keygen
+//   dart run tool/release/sign.dart keygen [--neu]
 //       Erzeugt einmalig das Schlüsselpaar. Der private Schlüssel landet außerhalb des Repos
 //       (siehe [keyFile]), der öffentliche wird ausgegeben und gehört in `lib/services/update_manifest.dart`.
+//       Ist dort schon ein Schlüssel eingetragen, nur mit `--neu` – ein neuer Schlüssel sperrt alle
+//       installierten Apps vom Update aus.
 //
 //   dart run tool/release/sign.dart sign <installer.exe> <version> [<app.apk>]
 //       Schreibt `latest.json` neben den Installer. Mit APK bekommt die Datei zusätzlich den Eintrag
@@ -20,19 +22,62 @@ import 'entry.dart';
 final _ed = Ed25519();
 
 /// Ablageort des privaten Schlüssels: `TODO_PLANER_SIGNING_KEY` oder `~/.todo-planer/update-signing.key`.
-File keyFile() {
-  final env = Platform.environment;
-  final custom = env['TODO_PLANER_SIGNING_KEY'];
-  if (custom != null && custom.isNotEmpty) return File(custom);
-  final home = env['USERPROFILE'] ?? env['HOME'];
-  if (home == null) throw StateError('Kein Benutzerordner gefunden – TODO_PLANER_SIGNING_KEY setzen.');
-  return File('$home${Platform.pathSeparator}.todo-planer${Platform.pathSeparator}update-signing.key');
+/// Ein eigener Ort muss ein absoluter Pfad außerhalb des Arbeitsordners (des Repos) sein.
+File keyFile({Map<String, String>? env, bool? windows, String? workDir}) {
+  env ??= Platform.environment;
+  windows ??= Platform.isWindows;
+  final sep = windows ? r'\' : '/';
+  final custom = env['TODO_PLANER_SIGNING_KEY']?.trim();
+  if (custom != null && custom.isNotEmpty) {
+    final file = File(custom);
+    if (!_isAbsolute(custom, windows: windows)) {
+      throw StateError('TODO_PLANER_SIGNING_KEY muss ein absoluter Pfad sein (ohne ~ und Anführungszeichen): $custom');
+    }
+    final dir = workDir ?? Directory.current.path;
+    if (_isInside(custom, dir, windows: windows)) {
+      throw StateError('TODO_PLANER_SIGNING_KEY liegt im Arbeitsordner $dir – der Schlüssel gehört nicht ins Repo.');
+    }
+    return file;
+  }
+  // Leer gilt wie nicht gesetzt; unter Linux/WSL zählt nur HOME, auch wenn USERPROFILE durchgereicht ist.
+  final home = (windows ? env['USERPROFILE'] : env['HOME'])?.trim();
+  if (home == null || home.isEmpty) {
+    throw StateError('Kein Benutzerordner gefunden – TODO_PLANER_SIGNING_KEY setzen.');
+  }
+  return File('$home$sep.todo-planer${sep}update-signing.key');
 }
 
-Future<void> _keygen() async {
+bool _isAbsolute(String path, {required bool windows}) =>
+    windows ? RegExp(r'^([A-Za-z]:[\\/]|\\\\)').hasMatch(path) : path.startsWith('/');
+
+/// Liegt [path] in [dir] (oder ist es)? Unter Windows ohne Rücksicht auf Groß/Klein und `/` statt `\`.
+bool _isInside(String path, String dir, {required bool windows}) {
+  final sep = windows ? r'\' : '/';
+  String norm(String p) {
+    var n = windows ? p.replaceAll('/', sep).toLowerCase() : p;
+    while (n.length > 1 && n.endsWith(sep)) {
+      n = n.substring(0, n.length - 1);
+    }
+    return n;
+  }
+
+  final p = norm(path), d = norm(dir);
+  return p == d || p.startsWith('$d$sep');
+}
+
+Future<void> _keygen({required bool replace}) async {
   final file = keyFile();
   if (file.existsSync()) {
     stderr.writeln('Es gibt schon einen Schlüssel: ${file.path}\nNicht überschrieben.');
+    exitCode = 1;
+    return;
+  }
+  if (updatePublicKey.isNotEmpty && !replace) {
+    stderr.writeln(
+      'In der App ist schon ein Schlüssel eingetragen (updatePublicKey). Die vorhandene Schlüsseldatei vom '
+      'alten Rechner nach ${file.path} kopieren.\nEin neuer Schlüssel sperrt alle installierten Apps vom Update '
+      'aus – nur wenn der alte verloren ist: „keygen --neu“ (siehe docs/update.md).',
+    );
     exitCode = 1;
     return;
   }
@@ -60,7 +105,12 @@ Future<SimpleKeyPair> _loadKey() => loadSigningKey(keyFile());
 /// Liest den privaten Schlüssel aus [file]. Ist die Datei beschädigt, nennt der Fehler nur den Pfad:
 /// `FormatException` und Co. hängen sonst den gelesenen Inhalt an – also fast den Schlüssel selbst.
 Future<SimpleKeyPair> loadSigningKey(File file) async {
-  if (!file.existsSync()) throw StateError('Kein Schlüssel unter ${file.path} – zuerst „keygen“ ausführen.');
+  if (!file.existsSync()) {
+    throw StateError(
+      'Kein Schlüssel unter ${file.path}. Die Schlüsseldatei vom bisherigen Release-Rechner hierher kopieren '
+      '(oder TODO_PLANER_SIGNING_KEY setzen) – kein neues „keygen“, das sperrt alle Apps vom Update aus.',
+    );
+  }
   try {
     final pair = await _ed.newKeyPairFromSeed(base64Decode(file.readAsStringSync().trim()));
     await pair.extractPublicKey();
@@ -142,13 +192,15 @@ void _fail(String message) {
 Future<void> _run(List<String> args) async {
   switch (args) {
     case ['keygen']:
-      await _keygen();
+      await _keygen(replace: false);
+    case ['keygen', '--neu']:
+      await _keygen(replace: true);
     case ['sign', final installer, final version]:
       await _sign(installer, version, null);
     case ['sign', final installer, final version, final apk]:
       await _sign(installer, version, apk);
     default:
-      stderr.writeln('Aufruf: sign.dart keygen | sign <installer.exe> <version> [<app.apk>]');
+      stderr.writeln('Aufruf: sign.dart keygen [--neu] | sign <installer.exe> <version> [<app.apk>]');
       exitCode = 64;
   }
 }
