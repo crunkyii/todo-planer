@@ -41,6 +41,8 @@ void main() {
       expect(parseLaunchCommand(['todoplaner://add?title=Mathe%20lernen']), const NewTask(title: 'Mathe lernen'));
       expect(parseLaunchCommand(['todoplaner://add?title=%C3%9Cbung+%26+Test']), const NewTask(title: 'Übung & Test'));
       expect(parseLaunchCommand(['todoplaner://add?title=%20%20']), const NewTask());
+      // Zeilenumbrüche und mehrfacher Leerraum werden zu einem Leerzeichen (einzeiliges Feld).
+      expect(parseLaunchCommand(['todoplaner://add?title=a%0Ab%0D%0A%09c%20%20d']), const NewTask(title: 'a b c d'));
       // Kaputte Kodierung: trotzdem das leere Formular.
       expect(parseLaunchCommand(['todoplaner://add?title=%E0%A4%A']), const NewTask());
       final long = parseLaunchCommand(['todoplaner://add?title=${'a' * 500}'])! as NewTask;
@@ -71,7 +73,14 @@ void main() {
         'woche': AppTab.week,
         'Statistik': AppTab.stats,
         'Optionen': AppTab.settings,
+        'einstellungen': AppTab.settings,
         'settings': AppTab.settings,
+        'options': AppTab.settings,
+        'tasks': AppTab.tasks,
+        'calendar': AppTab.calendar,
+        'week': AppTab.week,
+        'stats': AppTab.stats,
+        'statistics': AppTab.stats,
       };
       cases.forEach((name, tab) {
         expect(parseLaunchCommand(['todoplaner://tab/$name']), OpenTab(tab), reason: name);
@@ -90,6 +99,9 @@ void main() {
       );
       expect(parseLaunchCommand(['todoplaner://tab/kalender?zeile=x']), const OpenTab(AppTab.calendar));
       expect(parseLaunchCommand(['todoplaner://tab/aufgaben?zeile=%E0%A4%A']), const OpenTab(AppTab.tasks));
+      // Ohne „//“ und mit Leerraum rundherum (so kommt es manchmal aus der Kommandozeile).
+      expect(parseLaunchCommand(['todoplaner:tab/kalender']), const OpenTab(AppTab.calendar));
+      expect(parseLaunchCommand(['  todoplaner://tab/woche \n']), const OpenTab(AppTab.week));
     });
 
     test('Unbekanntes startet die App normal', () {
@@ -99,6 +111,8 @@ void main() {
       expect(parseLaunchCommand(['todoplaner://tab']), isNull);
       expect(parseLaunchCommand(['todoplaner://tab/garten']), isNull);
       expect(parseLaunchCommand(['todoplaner://delete-all']), isNull);
+      // Ein Link, den Uri.tryParse ablehnt, zählt nicht als „erster Link“.
+      expect(parseLaunchCommand(['todoplaner://[kaputt', 'todoplaner://add']), const NewTask());
       // Der erste Link zählt.
       expect(
         parseLaunchCommand(['x', 'todoplaner://tab/kalender', 'todoplaner://add']),
@@ -157,6 +171,45 @@ void main() {
         const MethodChannel('todo_liste/launch'),
         null,
       );
+    });
+
+    test('Start-Argument wartet auf den ersten Zuhörer und kommt genau einmal', () {
+      final launch = LaunchCommands(['--x', 'todoplaner://tab/statistik']);
+      final got = <LaunchCommand>[];
+      launch.onCommand = got.add;
+      expect(got, [const OpenTab(AppTab.stats)]);
+      launch.onCommand = null;
+      launch.onCommand = got.add; // z. B. die Shell wird neu gebaut
+      expect(got, [const OpenTab(AppTab.stats)], reason: 'nicht noch einmal');
+      final none = <LaunchCommand>[];
+      LaunchCommands(['--verbose']).onCommand = none.add;
+      expect(none, isEmpty);
+    });
+
+    testWidgets('Kanal vom Windows-Runner: nur „open“ mit einer Liste wird zugestellt', (tester) async {
+      const channel = MethodChannel('todo_liste/launch');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      Future<void> send(String method, Object? args) => messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, args)),
+        (_) {},
+      );
+      final launch = LaunchCommands();
+      final got = <LaunchCommand>[];
+      launch.onCommand = got.add;
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        launch.attach();
+        await send('open', [r'C:\App\todo_liste.exe', 'todoplaner://tab/kalender']);
+        await send('open', 'todoplaner://add');
+        await send('anders', ['todoplaner://add']);
+        await send('open', ['todoplaner://garten']);
+        await send('open', ['todoplaner://add?title=Hallo']);
+        expect(got, [const OpenTab(AppTab.calendar), const NewTask(title: 'Hallo')]);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        messenger.setMockMethodCallHandler(channel, null);
+      }
     });
   });
 
