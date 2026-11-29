@@ -93,7 +93,7 @@ class FlickExport {
   Future<void> removeAll() {
     final d = dir, icons = iconDir;
     if (d == null || icons == null) return _queue;
-    _last = null;
+    _known = false;
     final sep = Platform.pathSeparator;
     return _queue = _queue
         .then((_) async {
@@ -118,9 +118,10 @@ class FlickExport {
   /// Löscht einen leeren Ordner (Tests: ein gerade offener Ordner).
   final Future<void> Function(Directory) _deleteDir;
 
-  /// Zuletzt geschriebener Stand: `null` = noch nie geschrieben oder ausgeschaltet, [_retry] =
-  /// der letzte Versuch hat nicht ganz geklappt.
-  Object? _last;
+  /// Zuletzt geschriebener Stand: `null` = ausgeschaltet, [_retry] = unbekannt oder der letzte
+  /// Versuch hat nicht ganz geklappt. Am Anfang unbekannt – sonst würde ein erstes „aus“ (`null`)
+  /// nach dem Start übersprungen und alte Ordner blieben für immer liegen.
+  Object? _last = _retry;
 
   /// Gleicht keinem Stand, auch nicht `null` – so schreibt der nächste [push] auf jeden Fall.
   static const _retry = Object();
@@ -132,6 +133,9 @@ class FlickExport {
     final sig = names?.join('\n');
     if (dir == null || sig == _last) return _queue;
     _last = sig;
+    // „Aus“, nichts in Arbeit und kein Ordner da: nichts aufzuräumen (der übliche Start).
+    if (names == null && _pending == 0 && !_rootExists()) return _queue;
+    _pending++;
     return _queue = _queue
         .then((_) async {
           // Ein alter Ordner war gerade offen: beim nächsten Mal noch einmal abgleichen.
@@ -141,7 +145,18 @@ class FlickExport {
           // Ordner gesperrt oder ohne Rechte: beim nächsten Mal noch einmal versuchen.
           _last = _retry;
           debugPrint('Flick-Liste nicht geschrieben: ${e.runtimeType}');
-        });
+        })
+        .whenComplete(() => _pending--);
+  }
+
+  int _pending = 0;
+
+  bool _rootExists() {
+    try {
+      return Directory(dir!).existsSync();
+    } on FileSystemException {
+      return true;
+    }
   }
 
   /// Ergebnis: `false`, wenn ein alter, leerer Ordner nicht gelöscht werden konnte.

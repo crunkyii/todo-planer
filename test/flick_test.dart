@@ -340,11 +340,25 @@ void main() {
       expect(folders(dir), ['00 · Kopf']);
     });
 
-    test('Ausschalten ohne vorheriges Schreiben fasst nichts an', () async {
-      final dir = Directory('${tmp.path}${Platform.pathSeparator}Heute')..createSync();
-      Directory('${dir.path}${Platform.pathSeparator}01 · Alt').createSync();
+    test('Ausschalten nach dem Start räumt die Liste vom letzten Mal auf, Fremdes bleibt', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute')..createSync();
+      Directory('${dir.path}${sep}01 · Alt').createSync();
+      Directory('${dir.path}${sep}Eigenes').createSync();
+      File('${dir.path}${sep}Eigenes${sep}notiz.txt').writeAsStringSync('x');
+      final f = FlickExport(dir: dir.path);
+      await f.push(null);
+      expect(folders(dir), ['Eigenes'], reason: 'leere Zeilen-Ordner weg, nicht leere bleiben');
+      File('${dir.path}${sep}Eigenes${sep}notiz.txt').deleteSync();
+      Directory('${dir.path}${sep}02 · Neu').createSync();
+      await f.push(null);
+      expect(folders(dir), hasLength(2), reason: 'derselbe Stand schreibt kein zweites Mal');
+    });
+
+    test('Ausschalten ohne Ordner legt nichts an', () async {
+      final dir = Directory('${tmp.path}${Platform.pathSeparator}Heute');
       await FlickExport(dir: dir.path).push(null);
-      expect(folders(dir), hasLength(1));
+      expect(dir.existsSync(), isFalse);
     });
 
     test('Plugin entfernt: Liste, Symbole und der leere Ordner „Flick“ verschwinden, Fremdes bleibt', () async {
