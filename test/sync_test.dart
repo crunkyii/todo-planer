@@ -516,6 +516,30 @@ void main() {
     expect(a.settings.dirty, isFalse);
   });
 
+  test('Sprache ging nicht mit: Einstellungen eines anderen Geräts setzen sie nicht zurück', () async {
+    server.reject = (table, row) => table == 'settings' && !const {null, 'de', 'en'}.contains(row['lang']);
+    final a = await device();
+    a.settings.update((s) => s.lang = 'it');
+    await a.sync.sync();
+    expect(a.settings.langUnsent, isTrue);
+
+    final b = await device();
+    await b.sync.sync();
+    b.settings.update((s) => s.theme = 'ozean');
+    await b.sync.sync();
+
+    await a.sync.sync();
+    expect(a.settings.theme, 'ozean', reason: 'der Rest kommt vom anderen Gerät');
+    expect(a.settings.lang, 'it');
+    expect(a.settings.dirty, isTrue, reason: 'Sprache bleibt vorgemerkt');
+
+    server.reject = null;
+    await a.sync.sync();
+    expect(server.rows('settings').single['lang'], 'it');
+    expect(server.rows('settings').single['theme'], 'ozean');
+    expect(a.settings.dirty, isFalse);
+  });
+
   test('Sprache nachgereicht nach einem Neustart: der volle Stand ist neuer, andere Geräte übernehmen ihn', () async {
     server.reject = (table, row) => table == 'settings' && !const {null, 'de', 'en'}.contains(row['lang']);
     final a = await device();

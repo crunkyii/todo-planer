@@ -419,8 +419,15 @@ class SettingsStore extends ChangeNotifier {
   bool mergeRemote(Map<String, Object?> row) {
     final remoteAt = _time(row['updated_at']);
     if (remoteAt == null || !remoteAt.isAfter(updatedAt)) return false;
+    // Ging die hier gewählte Sprache nicht mit (älteres schema.sql, [langUnsent]), bleibt sie
+    // und weiter vorgemerkt – sonst setzte die Zeile eines anderen Geräts sie still zurück.
+    final keepLang = dirty && langUnsent ? lang : null;
     _apply(row);
-    dirty = false;
+    if (keepLang != null) {
+      lang = keepLang;
+    } else {
+      dirty = false;
+    }
     _saveLater(_saveSettings());
     notifyListeners();
     return true;
