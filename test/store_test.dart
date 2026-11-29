@@ -672,6 +672,18 @@ void main() {
       expect(store.taskById(id)!.subs.single.title, 'Teil neu');
     });
 
+    test('Vom Server nicht geliefert, beim nächsten Abruf wieder da: wieder nachladbar (DAT70-4)', () async {
+      final (task, _) = await onlineOnly();
+      final id = task['id'] as String;
+      store.addOlder([id], const [], const []);
+      expect(store.olderWaiting(), 0, reason: 'bis zum nächsten Abruf nicht noch einmal fragen');
+      await store.applyRemote(tasksTable, [
+        {...task, 'title': 'alt neu', 'updated_at': later()},
+      ]);
+      expect(store.olderWaiting(), 1);
+      expect(store.olderIdsToLoad(limit: 5), [id]);
+    });
+
     test('Nachladen mit veraltetem Stand: am anderen Gerät gelöschte Aufgabe erscheint nicht wieder', () async {
       final (task, sub) = await onlineOnly();
       final id = task['id'] as String;

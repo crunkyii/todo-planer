@@ -1320,6 +1320,8 @@ class Store extends ChangeNotifier {
             }
           }
           if (x.isOldDone(now)) {
+            // Der Server hat sie wieder geliefert: „Ältere laden“ darf sie erneut anfragen.
+            _olderMissing.remove(x.id);
             final a = x.archived;
             if (_archived[x.id] != a) {
               _archived[x.id] = a;
