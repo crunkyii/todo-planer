@@ -22,9 +22,16 @@ import 'launch_commands.dart';
 /// Nur unter Windows, nur mit installiertem Plugin „Flick“ (Optionen → Erweiterungen) und nur, wenn
 /// „Heutige Aufgaben für Flick“ an ist.
 class FlickExport {
+  /// [dir] braucht einen Elternordner (daneben liegen die Symbole); Trenner am Ende fallen weg.
   FlickExport({String? dir, @visibleForTesting Future<void> Function(Directory)? deleteDir})
-    : dir = dir ?? defaultDir(),
+    : dir = _checked(dir ?? defaultDir()),
       _deleteDir = deleteDir ?? _delete;
+
+  static String? _checked(String? dir) {
+    if (dir == null) return null;
+    flickIconDir(dir);
+    return dir.replaceAll(RegExp(r'[\\/]+$'), '');
+  }
 
   /// Ohne Ordner: schreibt nie und zeigt keine Zeilen in den Optionen (Tests).
   FlickExport.off() : dir = null, _deleteDir = _delete;
@@ -325,9 +332,12 @@ enum FlickIcon {
 }
 
 /// Ordner der Symbole zum Listen-Ordner [dir] (`…/Flick/Heute` → `…/Flick/Icons`), mit `/`.
+/// Wirft [ArgumentError], wenn [dir] keinen Elternordner hat.
 String flickIconDir(String dir) {
-  final d = dir.replaceAll(r'\', '/');
-  return '${d.substring(0, d.lastIndexOf('/'))}/Icons';
+  final d = dir.replaceAll(r'\', '/').replaceAll(RegExp(r'/+$'), '');
+  final cut = d.lastIndexOf('/');
+  if (cut <= 0) throw ArgumentError.value(dir, 'dir', 'Ordner ohne Elternordner');
+  return '${d.substring(0, cut)}/Icons';
 }
 
 /// Die Shortcuts für die `config.toml` von Flick (Optionen → „Flick-Shortcuts kopieren“).

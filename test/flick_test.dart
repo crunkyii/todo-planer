@@ -429,6 +429,14 @@ void main() {
       }
     });
 
+    test('Symbol-Ordner: Trenner am Ende stört nicht, ohne Elternordner ein klarer Fehler', () {
+      expect(flickIconDir(r'C:\Flick\Heute\'), 'C:/Flick/Icons');
+      expect(flickIconDir('/tmp/Flick/Heute/'), '/tmp/Flick/Icons');
+      expect(FlickExport(dir: r'C:\Flick\Heute\').dir, r'C:\Flick\Heute');
+      expect(() => flickIconDir('Heute'), throwsArgumentError);
+      expect(() => FlickExport(dir: 'Heute'), throwsArgumentError);
+    });
+
     test('Shortcuts für Flick: Pfad mit / und Platzhalter, die Flick verlangt', () {
       final toml = flickShortcuts(l10n('de'), r'C:\Users\Max Mustermann\AppData\Local\ToDo Planer\Flick\Heute');
       const icons = 'C:/Users/Max Mustermann/AppData/Local/ToDo Planer/Flick/Icons';
