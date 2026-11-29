@@ -173,16 +173,19 @@ void main() {
       );
     });
 
-    test('Start-Argument wartet auf den ersten Zuhörer und kommt genau einmal', () {
+    test('Start-Argument wartet auf den ersten Zuhörer und kommt genau einmal', () async {
       final launch = LaunchCommands(['--x', 'todoplaner://tab/statistik']);
       final got = <LaunchCommand>[];
       launch.onCommand = got.add;
+      await Future<void>.value(); // zugestellt wird erst nach initState (Microtask)
       expect(got, [const OpenTab(AppTab.stats)]);
       launch.onCommand = null;
       launch.onCommand = got.add; // z. B. die Shell wird neu gebaut
+      await Future<void>.value();
       expect(got, [const OpenTab(AppTab.stats)], reason: 'nicht noch einmal');
       final none = <LaunchCommand>[];
       LaunchCommands(['--verbose']).onCommand = none.add;
+      await Future<void>.value();
       expect(none, isEmpty);
     });
 

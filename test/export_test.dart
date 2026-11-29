@@ -166,7 +166,7 @@ void main() {
     expect(txt.split('\r\n').where((z) => z.startsWith('- ')), hasLength(1));
   });
 
-  test('Wochenplan: nach Tag und Beginn sortiert, einmalige Blöcke mit ihrer Woche', () async {
+  test('Wochenplan: erst jede Woche nach Tag und Beginn, dann einmalige Blöcke mit ihrer Woche', () async {
     final week = DateTime(2026, 11, 16);
     void add(String name, List<int> days, int start, int end, {required bool repeat}) => store.addBlocks(
       name: name,
@@ -183,9 +183,9 @@ void main() {
     final plan = data.tables[2];
     expect(plan.title, l.weeklyPlan);
     expect(plan.rows, [
-      ['Montag', '08:00', '09:30', 'Kurs', 'Nur Woche ab 16.11.2026'],
       ['Montag', '18:00', '19:00', 'Sport', 'Ja'],
       ['Mittwoch', '18:00', '19:00', 'Sport', 'Ja'],
+      ['Montag', '08:00', '09:30', 'Kurs', 'Nur Woche ab 16.11.2026'],
     ]);
     final txt = exportTxt(data);
     expect(txt, contains('WOCHENPLAN (3)'));

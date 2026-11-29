@@ -427,14 +427,15 @@ void main() {
     try {
       final w = HomeWidgets();
       var first = 0, second = 0;
-      await w.listen(() => first++);
+      void firstShell() => first++;
+      await w.listen(firstShell);
       expect(first, 1, reason: 'Start über „+“');
       initial = null;
 
       await tipFromWidget();
       expect(first, 2, reason: 'App hört zu: sofort');
 
-      w.onNewTask = null; // wie beim Schließen der Shell
+      w.unlisten(firstShell); // wie beim Schließen der Shell
       await tipFromWidget();
       expect(first, 2);
       await w.listen(() => second++);

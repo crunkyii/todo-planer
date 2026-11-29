@@ -217,7 +217,7 @@ Future<Directory> _tempDir() async {
 }
 
 /// Antwort in [chunks] Stücken, danach optional der Fehler [error].
-http.StreamedResponse _chunked(List<int> bytes, int chunks, {Object? error, int? contentLength}) {
+http.StreamedResponse _chunked(List<int> bytes, int chunks, {Exception? error, int? contentLength}) {
   final size = (bytes.length / chunks).ceil();
   Stream<List<int>> parts() async* {
     for (var i = 0; i < bytes.length; i += size) {

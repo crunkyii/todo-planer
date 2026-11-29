@@ -324,10 +324,11 @@ void main() {
       final first = a.sync.sync();
       // Während des Abgleichs ändert sich etwas und es wird zweimal nachgefragt.
       final t = a.store.addTask(title: 'währenddessen', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
-      await a.sync.sync();
-      await a.sync.sync();
+      // Diese beiden warten auch auf den Folge-Abgleich, darum erst nach `first` abwarten.
+      final again = [a.sync.sync(), a.sync.sync()];
       await first;
       expect(a.sync.syncing, isTrue, reason: 'der Folge-Abgleich läuft schon');
+      await Future.wait(again);
       await a.sync.idle();
       server.stall = null;
       expect(a.sync.syncing, isFalse);
