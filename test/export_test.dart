@@ -70,7 +70,7 @@ void main() {
     store.addBlocks(name: 'Bald', color: '#000000', days: [2], start: 600, end: 660, repeat: false, weekStart: ws);
     store.addBlocks(name: 'Mo', color: '#000000', days: [0], start: 480, end: 540, repeat: true, weekStart: ws);
     store.addBlocks(name: 'So', color: '#000000', days: [6], start: 480, end: 540, repeat: true, weekStart: ws);
-    final names = () => buildExport(store, l, f).tables[2].rows.map((r) => r[3]).toList();
+    List<String> names() => buildExport(store, l, f).tables[2].rows.map((r) => r[3]).toList();
     expect(names(), ['Mo', 'So', 'Bald', 'Später']);
     weekFirstDay = 6;
     addTearDown(() => weekFirstDay = 0);
