@@ -82,11 +82,12 @@ class Cloud {
 
   Future<void> init(CloudConfig c) async {
     if (_active?.url == c.url && _active?.key == c.key) return;
-    if (_active != null) {
-      // Ab hier gilt die alte Instanz nicht mehr – auch wenn das Starten der neuen scheitert.
-      _active = null;
-      await Supabase.instance.dispose();
-    }
+    // Während des Wechsels gilt die Wolke als nicht bereit: Sonst lieferten [session] und [user]
+    // noch den abgebauten alten Client oder schon eine Sitzung der neuen Datenbank, bevor deren
+    // Besitzer geprüft ist.
+    final previous = _active;
+    _active = null;
+    if (previous != null) await Supabase.instance.dispose();
     // Angemeldet wird nur mit E-Mail und Passwort. Sonst nähme das Paket jeden Link, der die App
     // öffnet (`todoplaner://…#access_token=…`), als Anmelde-Rückruf – ein fremder Link könnte
     // die App so ohne Passwort in ein anderes Konto umschalten.

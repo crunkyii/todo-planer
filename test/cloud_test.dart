@@ -146,7 +146,12 @@ void main() {
 
       final other = await FakeSupabase.start();
       addTearDown(other.stop);
-      await cloud.init(CloudConfig(other.url, 'sb_publishable_test_key_123'));
+      final switching = cloud.init(CloudConfig(other.url, 'sb_publishable_test_key_123'));
+      // Während des Wechsels weder bereit noch angemeldet (PDAT01-1).
+      expect(cloud.ready, isFalse);
+      expect(cloud.session, isNull);
+      await switching;
+      expect(cloud.ready, isTrue);
       expect(identical(cloud.client, first), isFalse);
       expect(cloud.client.rest.url, startsWith(other.url));
     });
