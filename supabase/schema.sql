@@ -124,8 +124,9 @@ create table if not exists public.settings (
 );
 
 -- Längen-Grenzen: Die App begrenzt auf sichtbare Zeichen (30, 200, …). Postgres zählt
--- Codepunkte, und ein Emoji kann aus bis zu ~10 bestehen – daher hier das Zehnfache als
--- reine Schutzgrenze. Auch für schon angelegte Datenbanken neu setzen:
+-- Codepunkte, und ein sichtbares Zeichen kann beliebig viele haben (kein fester Faktor) –
+-- daher hier das Zehnfache, und die App lässt beim Tippen nicht mehr Codepunkte zu
+-- (CodePointLimit in lib/widgets/ui.dart). Auch für schon angelegte Datenbanken neu setzen:
 alter table public.categories  drop constraint if exists categories_name_check;
 alter table public.categories  add  constraint categories_name_check  check (char_length(name) between 1 and 300);
 alter table public.tasks       drop constraint if exists tasks_title_check;

@@ -234,6 +234,23 @@ class AppButton extends StatelessWidget {
   }
 }
 
+/// So viele Codepunkte erlaubt der Server je sichtbares Zeichen (`supabase/schema.sql`,
+/// Längen-Grenzen: das Zehnfache von `maxLength`).
+const codePointsPerChar = 10;
+
+/// Lässt keine Eingabe mit mehr als [max] Codepunkten zu. `maxLength` zählt sichtbare Zeichen,
+/// und eines davon kann beliebig viele Codepunkte haben (Emoji-Folgen, kombinierende Zeichen).
+/// Ohne diese Grenze lehnte der Server einen in der App gültigen Text ab, und die Zeile hinge
+/// für immer in der Warteschlange.
+class CodePointLimit extends TextInputFormatter {
+  CodePointLimit(this.max);
+  final int max;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.text.runes.length > max && newValue.text.runes.length > oldValue.text.runes.length ? oldValue : newValue;
+}
+
 /// Eingabefeld (.input) mit Label darüber (.field/.lbl).
 class AppField extends StatelessWidget {
   const AppField({
@@ -390,6 +407,7 @@ class AppInput extends StatelessWidget {
         onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         maxLength: maxLength,
         maxLengthEnforcement: MaxLengthEnforcement.enforced,
+        inputFormatters: [if (maxLength case final max?) CodePointLimit(max * codePointsPerChar)],
         // Normale Textfelder (Titel, Namen): Wortvorschläge der Tastatur, Autokorrektur und
         // großer Satzanfang. Nicht bei Passwort, E-Mail, Adressen oder Schlüsseln.
         autocorrect: plainText,
