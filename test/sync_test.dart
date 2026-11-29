@@ -945,6 +945,76 @@ void main() {
       expect(server.rows('tasks').firstWhere((r) => r['id'] == old.id)['synced_at'], syncedAt);
     });
 
+    test('Änderung während des Auslagerns: diesmal nichts, beim nächsten Mal schon', () async {
+      final db = _HookDb();
+      final a = await device(db: db);
+      final old = oldDone(a, 'alt', daysAgo: 6);
+      await a.sync.sync();
+      expect(await localIds(a, tasksTable), contains(old.id), reason: 'noch nicht alt genug');
+      final real = clock;
+      clock = () => real().add(const Duration(days: 2));
+      try {
+        // Genau während der Abfrage der Warteschlange kommt eine Änderung dazu.
+        db.onDirtyTaskIds = () {
+          db.onDirtyTaskIds = null;
+          a.store.addTask(title: 'zwischendurch', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+        };
+        expect(await a.store.archiveOldDone(), 0);
+        expect(await localIds(a, tasksTable), contains(old.id));
+        await a.sync.sync();
+        expect(await localIds(a, tasksTable), isNot(contains(old.id)));
+      } finally {
+        clock = real;
+      }
+    });
+
+    test('Gelöschte alte Aufgabe: nur der Zähler bleibt, nichts zum Nachladen', () async {
+      final a = await device();
+      final old = oldDone(a, 'alt');
+      a.sync.online = false;
+      a.store.deleteTask(a.store.taskById(old.id)!);
+      a.sync.online = true;
+      final before = stats(a.store);
+      await a.sync.sync();
+      expect(await localIds(a, tasksTable), isEmpty);
+      expect(a.store.taskById(old.id), isNull, reason: 'gelöscht bleibt gelöscht, nicht unter den älteren');
+      expect(a.store.olderWaiting(), 0);
+      expect(stats(a.store), before);
+      expect(server.rows('tasks').single['deleted'], true);
+    });
+
+    test('Ausgelagerte Aufgabe bearbeitet: nur das geänderte Feld setzt sich am Server durch', () async {
+      final a = await device();
+      final t = oldDone(a, 'alt');
+      await a.sync.sync();
+      expect(a.store.taskById(t.id), isNotNull, reason: 'bleibt in der Sitzung zu sehen');
+      expect(await localIds(a, tasksTable), isEmpty);
+
+      final b = await device();
+      await b.sync.sync();
+      expect(await b.sync.loadOlderDone(), isTrue);
+      final onB = b.store.taskById(t.id)!;
+      await tick();
+      b.store.updateTask(onB, title: 'Titel von B', categoryId: t.categoryId, dueDate: t.dueDate, dueTime: null, subs: const []);
+      await b.sync.sync();
+
+      await tick();
+      final onA = a.store.taskById(t.id)!;
+      a.store.updateTask(
+        onA,
+        title: onA.title,
+        categoryId: t.categoryId,
+        dueDate: t.dueDate,
+        dueTime: null,
+        subs: const [],
+        notes: 'Notiz von A',
+      );
+      await a.sync.sync();
+      final row = server.rows('tasks').single;
+      expect((row['title'], row['notes']), ('Titel von B', 'Notiz von A'));
+      expect(a.store.taskById(t.id)!.title, 'Titel von B');
+    });
+
     test('Eine Unteraufgabe in der Warteschlange hält die ganze Aufgabe am Gerät', () async {
       final a = await device();
       final old = oldDone(a, 'alt', subs: [(title: 'Teil', done: false)]);
@@ -2178,4 +2248,18 @@ void main() {
       expect(sql.indexOf('revoke all on public.%I from anon'), lessThan(sql.indexOf('grant select on public.%I to anon')));
     });
   });
+}
+
+/// Lokale Datenbank, die während der Abfrage der Warteschlange etwas tun kann.
+class _HookDb extends LocalDb {
+  _HookDb() : super(NativeDatabase.memory());
+
+  void Function()? onDirtyTaskIds;
+
+  @override
+  Future<Set<String>> dirtyTaskIds() async {
+    final ids = await super.dirtyTaskIds();
+    onDirtyTaskIds?.call();
+    return ids;
+  }
 }
