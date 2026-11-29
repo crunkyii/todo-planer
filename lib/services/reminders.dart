@@ -322,8 +322,17 @@ class Reminders {
     if (!_ready) return true;
     _alarms.clear();
     try {
-      // Am Handy bleibt stehen, was schon angezeigt wird; nur das Geplante fällt weg.
-      if (_canSchedule) await (Platform.isAndroid ? _plugin.cancelAllPendingNotifications() : _plugin.cancelAll());
+      // Was schon angezeigt wird, bleibt stehen (Info-Center); nur das Geplante fällt weg. Unter
+      // Windows kennt das Plugin kein cancelAllPendingNotifications – dort einzeln löschen.
+      if (_canSchedule) {
+        if (Platform.isAndroid) {
+          await _plugin.cancelAllPendingNotifications();
+        } else {
+          for (final p in await _plugin.pendingNotificationRequests()) {
+            await _plugin.cancel(id: p.id);
+          }
+        }
+      }
       if (!enabled || items.isEmpty) return true;
       if (Platform.isAndroid && !_asked) {
         _asked = true;
