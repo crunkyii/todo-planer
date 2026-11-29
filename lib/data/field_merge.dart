@@ -26,6 +26,13 @@ DateTime _time(Object? v) => DateTime.parse(v as String).toUtc();
 /// Wie [_time], aber `null` statt eines Wurfs, wenn der Wert kein Text ist.
 DateTime? _timeOrNull(Object? v) => v is String ? _time(v) : null;
 
+/// Ein Zeitstempel je Gruppe, wie die App und der Server ihn schreiben: ISO 8601 mit Zeitzone.
+/// Dieselbe Regel steht in `sync_field_times` (`supabase/schema.sql`); eine Zeit ohne Zone
+/// läse das Gerät als Ortszeit, der Server als UTC. `null`, wenn der Wert nicht so aussieht.
+final _stampFormat = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$');
+
+DateTime? _stampOrNull(Object? v) => v is String && _stampFormat.hasMatch(v) ? _time(v) : null;
+
 /// Die Zeitstempel je Gruppe einer Zeile – oder `null`, wenn sie keine brauchbaren hat. Dann
 /// gilt für diese Zeile wie früher: Die ganze Zeile mit dem neueren `updated_at` gewinnt.
 ///
@@ -39,7 +46,7 @@ Map<String, DateTime>? validFieldTimes(Map<String, Object?> row) {
     if (raw is! Map || raw.isEmpty) return null;
     final times = <String, DateTime>{};
     for (final e in raw.entries) {
-      final (key, time) = (e.key, _timeOrNull(e.value));
+      final (key, time) = (e.key, _stampOrNull(e.value));
       if (key is! String || time == null) return null;
       times[key] = time;
     }

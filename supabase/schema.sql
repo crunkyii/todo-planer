@@ -202,7 +202,17 @@ as $$
 declare
   latest timestamptz;
 begin
-  if times is null or jsonb_typeof(times) <> 'object' or times = '{}'::jsonb then
+  if times is null or jsonb_typeof(times) <> 'object' or times = '{}'::jsonb or updated_at is null then
+    return null;
+  end if;
+  -- Dieselbe Regel wie validFieldTimes in der App: nur Zeitpunkte als Text mit Zeitzone
+  -- (ISO 8601). Der Cast allein nähme auch null, Zahlen, Zeiten ohne Zone und Wörter wie
+  -- now, today oder infinity an.
+  if exists (
+    select 1 from jsonb_each(times)
+    where jsonb_typeof(value) <> 'string'
+       or value #>> '{}' !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$'
+  ) then
     return null;
   end if;
   select max(value::timestamptz) into latest from jsonb_each_text(times);
@@ -294,6 +304,10 @@ begin
       );
       new := jsonb_populate_record(new, keep);
     end if;
+  elsif grps is not null
+    and public.sync_field_times(to_jsonb(new) -> 'field_times', new.updated_at) is null then
+    -- Neue Zeile: Unbrauchbare Zeitstempel verfallen wie beim Ändern.
+    new := jsonb_populate_record(new, jsonb_build_object('field_times', null));
   end if;
   new.synced_at := now();
   return new;
@@ -317,6 +331,9 @@ begin
   foreach t in array array['categories', 'tasks', 'subtasks', 'habits', 'habit_logs', 'week_blocks', 'board_columns', 'settings'] loop
     execute format('drop trigger if exists %I on public.%I', t || '_sync_guard', t);
     if field_groups ? t then
+      -- Schutzgrenze für die Zeitstempel je Feld (die App braucht nur wenige hundert Byte)
+      execute format('alter table public.%I drop constraint if exists %I', t, t || '_field_times_check');
+      execute format('alter table public.%I add constraint %I check (field_times is null or octet_length(field_times::text) <= 4000)', t, t || '_field_times_check');
       execute format('create trigger %I before insert or update on public.%I for each row execute function public.sync_guard(%L)', t || '_sync_guard', t, field_groups -> t);
     else
       execute format('create trigger %I before insert or update on public.%I for each row execute function public.sync_guard()', t || '_sync_guard', t);

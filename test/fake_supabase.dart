@@ -263,13 +263,18 @@ class FakeSupabase {
   void _upsert(String table, List<String> keys, Map<String, Object?> row, String at) {
     final list = rows(table);
     final i = list.indexWhere((r) => keys.every((k) => r[k] == row[k]));
+    final groups = _groups[table] ?? const <String, List<String>>{};
     if (i < 0) {
-      list.add({...row, 'synced_at': at});
+      // Neue Zeile: Unbrauchbare Zeitstempel verfallen wie beim Ändern.
+      final add = {...row, 'synced_at': at};
+      if (groups.isNotEmpty && knowsFieldTimes && add[fieldTimesColumn] != null && validFieldTimes(add) == null) {
+        add[fieldTimesColumn] = null;
+      }
+      list.add(add);
       return;
     }
     // Spalten, die nicht mitgeschickt werden, behalten ihren Wert (ON CONFLICT DO UPDATE).
     final old = list[i], neu = {...old, ...row};
-    final groups = _groups[table] ?? const <String, List<String>>{};
     final oldAt = DateTime.parse(old['updated_at'] as String), newAt = DateTime.parse(neu['updated_at'] as String);
     final newTimes = groups.isEmpty ? null : validFieldTimes(neu);
     final oldTimes = groups.isEmpty ? null : validFieldTimes(old);

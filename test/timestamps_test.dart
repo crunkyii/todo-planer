@@ -97,6 +97,18 @@ void main() {
     });
   });
 
+  test('validFieldTimes: nur Zeitpunkte mit Zeitzone, wie sync_field_times am Server (TSW04-1)', () {
+    Map<String, Object?> row(Object? title) => {
+      'updated_at': iso(t1),
+      fieldTimesColumn: {'title': title, 'due': iso(t1)},
+    };
+    expect(validFieldTimes(row(iso(t0))), isNotNull);
+    expect(validFieldTimes(row('2026-11-18T10:00:00+00:00')), isNotNull, reason: 'so schreibt der Trigger');
+    for (final bad in [null, 20261118, 'now', 'infinity', '2026-11-18T10:00:00', '2026-11-18 10:00:00Z']) {
+      expect(validFieldTimes(row(bad)), isNull, reason: '$bad');
+    }
+  });
+
   test('nextStamp: jetzt – oder knapp nach dem bisherigen Stand, wenn die Uhr nachgeht', () {
     expect(nextStamp(t1, t0), t1);
     expect(nextStamp(t0, t1), t1.add(const Duration(microseconds: 1)));
