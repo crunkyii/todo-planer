@@ -42,8 +42,10 @@ String? _jwtRole(String jwt) {
   }
 }
 
-/// Normalisiert die eingegebene URL (Leerzeichen und `/` am Ende weg).
-String normalizeUrl(String url) => url.trim().replaceAll(RegExp(r'/+$'), '');
+/// Normalisiert die eingegebene URL (Leerzeichen und `/` am Ende weg, klein geschrieben).
+/// Eine gültige URL besteht nur aus Schema und Host; klein geschrieben bildet das Paket daraus
+/// die richtige Realtime-Adresse (`http` → `ws`), und dieselbe Datenbank gilt nie als „andere“.
+String normalizeUrl(String url) => url.trim().replaceAll(RegExp(r'/+$'), '').toLowerCase();
 
 /// Verbindungstest: fragt die Tabelle `categories` ab. Ohne Anmeldung liefert RLS eine leere
 /// Liste – ein Fehler heißt: falsche URL/Key oder SQL nicht ausgeführt. Geprüft ist damit nur

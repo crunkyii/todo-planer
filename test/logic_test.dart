@@ -304,6 +304,10 @@ void main() {
       expect(validateSetup(normalizeUrl('$url//'), 'sb_publishable_1234567890abc'), isNull);
     });
 
+    test('URL wird klein geschrieben (Realtime-Adresse, gleiche Datenbank)', () {
+      expect(normalizeUrl(' HTTPS://ABCDEFGH.Supabase.CO/ '), url);
+    });
+
     test('falsche URL und Secret Key werden abgelehnt', () {
       expect(validateSetup('http://abc.supabase.co', 'sb_publishable_1234567890abc'), SetupError.url);
       expect(validateSetup('https://example.com', 'sb_publishable_1234567890abc'), SetupError.url);
