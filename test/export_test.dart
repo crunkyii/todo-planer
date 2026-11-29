@@ -132,8 +132,16 @@ void main() {
     expect(pdf.length, greaterThan(1000));
     final csv = await exportBytes(data, ExportFormat.csv);
     expect(csv.sublist(0, 3), [0xEF, 0xBB, 0xBF]);
+    expect(utf8.decode(csv.sublist(3)), contains('\r\nTitel;Kategorie;'));
+    final en = await exportBytes(data, ExportFormat.csv, commaCsv: true);
+    expect(en.sublist(0, 3), [0xEF, 0xBB, 0xBF]);
+    expect(utf8.decode(en.sublist(3)), contains('\r\nTitel,Kategorie,'), reason: 'Englisch: Komma');
     final txt = await exportBytes(data, ExportFormat.txt);
+    expect(txt.sublist(0, 3), isNot([0xEF, 0xBB, 0xBF]), reason: 'Text ohne BOM');
     expect(utf8.decode(txt), contains('Jährlich: Ja'));
+    expect(utf8.decode(txt), contains('Lieblingsfarbe: grün\r\n'));
+    expect(utf8.decode(txt).replaceAll('\r\n', ''), isNot(contains('\n')), reason: 'nur \\r\\n');
+    expect(txt, containsAllInOrder(utf8.encode('grün')));
     expect(exportFileName(ExportFormat.pdf), 'todo-liste-2026-11-18.pdf');
   });
 
@@ -158,6 +166,45 @@ void main() {
     expect(txt.split('\r\n').where((z) => z.startsWith('- ')), hasLength(1));
   });
 
+  test('Wochenplan: nach Tag und Beginn sortiert, einmalige Blöcke mit ihrer Woche', () async {
+    final week = DateTime(2026, 11, 16);
+    void add(String name, List<int> days, int start, int end, {required bool repeat}) => store.addBlocks(
+      name: name,
+      color: '#3D9BE9',
+      days: days,
+      start: start,
+      end: end,
+      repeat: repeat,
+      weekStart: week,
+    );
+    add('Sport', [2, 0], 18 * 60, 19 * 60, repeat: true);
+    add('Kurs', [0], 8 * 60, 9 * 60 + 30, repeat: false);
+    final data = buildExport(store, l, f);
+    final plan = data.tables[2];
+    expect(plan.title, l.weeklyPlan);
+    expect(plan.rows, [
+      ['Montag', '08:00', '09:30', 'Kurs', 'Nur Woche ab 16.11.2026'],
+      ['Montag', '18:00', '19:00', 'Sport', 'Ja'],
+      ['Mittwoch', '18:00', '19:00', 'Sport', 'Ja'],
+    ]);
+    final txt = exportTxt(data);
+    expect(txt, contains('WOCHENPLAN (3)'));
+    const kurs = 'Tag: Montag | Von: 08:00 | Bis: 09:30 | Jede Woche: Nur Woche ab 16.11.2026';
+    expect(txt, contains('- Kurs\r\n  $kurs\r\n'));
+    final pdf = await exportBytes(data, ExportFormat.pdf);
+    expect(ascii.decode(pdf.sublist(0, 5)), '%PDF-');
+  });
+
+  test('Englisch: Datum, Uhrzeit und Komma-Tabelle', () async {
+    final le = l10n('en');
+    final data = buildExport(store, le, Fmt(le));
+    final birthday = data.tables.first.rows.firstWhere((r) => r.first.contains('Geburtstag'));
+    expect(birthday.sublist(2, 4), ['12/3/2026', '08:00']);
+    final csv = utf8.decode((await exportBytes(data, ExportFormat.csv, commaCsv: true)).sublist(3));
+    expect(csv, contains('${[le.colTitle, le.colCategory, le.colDue].join(',')},'));
+    expect(csv, contains('"Einkaufen; Milch",Termin,11/18/2026,,'));
+  });
+
   test('Tabelle: Anführungszeichen, - und @ am Anfang, Komma auf Englisch', () {
     const data = ExportData(
       title: 'T',
@@ -175,6 +222,31 @@ void main() {
     );
     expect(exportCsv(data), 'A\r\nx;y\r\n"sagt ""hallo""";\'-5\r\n\'@home;"a,b"\r\n');
     expect(exportCsv(data, sep: ','), contains('\'@home,"a,b"'));
+  });
+
+  test('Tabelle: + Tab und CR am Anfang entschärft, Zeilenumbrüche in Anführungszeichen', () {
+    const data = ExportData(
+      title: 'T',
+      stamp: 'S',
+      tables: [
+        ExportTable(
+          'A',
+          ['x'],
+          [
+            ['+1'],
+            ['\tx'],
+            ['\rx'],
+            ['a\nb'],
+            ['a\r\nb'],
+            ['Zeile\n=SUMME(A1)'],
+          ],
+        ),
+      ],
+    );
+    expect(
+      exportCsv(data),
+      'A\r\nx\r\n\'+1\r\n\'\tx\r\n"\'\rx"\r\n"a\nb"\r\n"a\r\nb"\r\n"Zeile\n=SUMME(A1)"\r\n',
+    );
   });
 
   test('PDF: 400 Aufgaben, sehr lange Titel und 60 Unteraufgaben ergeben ein endliches Dokument', () async {
