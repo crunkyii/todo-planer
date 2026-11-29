@@ -611,6 +611,28 @@ void main() {
       expect(await scheduleEach([r(1)], (_) async => fail('veraltet'), stale: () => true, now: () => n), isTrue);
     });
 
+    test('Linux: nach der echten Uhr – nach dem Ruhezustand sofort, nicht um die Schlafdauer später', () {
+      var n = DateTime(2026, 11, 18, 9);
+      final shown = <int>[];
+      final alarms = WallClockAlarms((r) => shown.add(r.id), now: () => n);
+      addTearDown(alarms.clear);
+      Reminder r(int id, int min) => Reminder(id: id, at: n.add(Duration(minutes: min)), title: '', body: '');
+      alarms
+        ..add(r(2, 120))
+        ..add(r(1, 10))
+        ..add(r(3, 180));
+      expect(alarms.nextWait, const Duration(seconds: 30), reason: 'nie lange auf einen Timer verlassen');
+      // Zwei Stunden zugeklappt: Dart-Timer standen still, die Uhr nicht.
+      n = n.add(const Duration(hours: 2));
+      alarms.check();
+      expect(shown, [1, 2]);
+      expect(alarms.pending.map((x) => x.id), [3]);
+      n = n.add(const Duration(minutes: 59, seconds: 50));
+      expect(alarms.nextWait, const Duration(seconds: 10), reason: 'kurz davor auf die Sekunde');
+      alarms.clear();
+      expect(alarms.nextWait, isNull);
+    });
+
     testWidgets('Schalter: nur mit Android, fragt nur beim Einschalten, abwählbar', (tester) async {
       final l = l10n('de');
       final reminders = _FakeReminders();

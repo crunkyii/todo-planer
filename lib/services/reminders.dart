@@ -150,11 +150,66 @@ Future<bool> scheduleEach(
   return ok;
 }
 
+/// Linux: meldet Erinnerungen nach der echten Uhrzeit. Ein Dart-Timer läuft nach einer Uhr, die im
+/// Ruhezustand stillsteht – ein langer Timer käme nach zwei Stunden zugeklapptem Laptop zwei Stunden
+/// zu spät. Darum wartet hier jeder Timer höchstens [tick] und vergleicht dann mit der Uhrzeit.
+class WallClockAlarms {
+  WallClockAlarms(this._show, {DateTime Function()? now, this.tick = const Duration(seconds: 30)})
+    : _now = now ?? clock;
+  final void Function(Reminder r) _show;
+  final DateTime Function() _now;
+  final Duration tick;
+  final List<Reminder> _pending = [];
+  Timer? _timer;
+
+  /// Was noch aussteht, nach Zeitpunkt sortiert.
+  List<Reminder> get pending => List.unmodifiable(_pending);
+
+  void add(Reminder r) {
+    _pending
+      ..add(r)
+      ..sort((a, b) => a.at.compareTo(b.at));
+    _arm();
+  }
+
+  void clear() {
+    _timer?.cancel();
+    _timer = null;
+    _pending.clear();
+  }
+
+  /// Meldet alles, was nach der Uhr fällig ist, und wartet dann auf das Nächste.
+  @visibleForTesting
+  void check() {
+    final n = _now();
+    while (_pending.isNotEmpty && !_pending.first.at.isAfter(n)) {
+      _show(_pending.removeAt(0));
+    }
+    _arm();
+  }
+
+  /// Die nächste Wartezeit: bis zum nächsten Eintrag, aber nie länger als [tick].
+  @visibleForTesting
+  Duration? get nextWait {
+    if (_pending.isEmpty) return null;
+    final wait = _pending.first.at.difference(_now());
+    return wait.isNegative ? Duration.zero : (wait < tick ? wait : tick);
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    final wait = nextWait;
+    _timer = wait == null ? null : Timer(wait, check);
+  }
+}
+
 /// Erinnerungen per System-Benachrichtigung (Android, Windows). Unter Linux kann das
-/// Plugin nicht vorplanen – dort erinnert die App, solange sie läuft (Timer).
+/// Plugin nicht vorplanen – dort erinnert die App, solange sie läuft ([WallClockAlarms]).
 class Reminders {
   final _plugin = FlutterLocalNotificationsPlugin();
-  final List<Timer> _timers = [];
+  late final _alarms = WallClockAlarms(
+    (r) => _plugin.show(id: r.id, title: r.title, body: r.body, notificationDetails: _details),
+  );
   bool _ready = false;
   bool _asked = false;
   String _channelName = 'Reminders';
@@ -244,10 +299,7 @@ class Reminders {
 
   Future<bool> _reschedule(List<Reminder> items, int run, {required bool enabled, required bool exact}) async {
     if (!_ready) return true;
-    for (final t in _timers) {
-      t.cancel();
-    }
-    _timers.clear();
+    _alarms.clear();
     try {
       // Am Handy bleibt stehen, was schon angezeigt wird; nur das Geplante fällt weg.
       if (_canSchedule) await (Platform.isAndroid ? _plugin.cancelAllPendingNotifications() : _plugin.cancelAll());
@@ -271,11 +323,8 @@ class Reminders {
             exact: precise,
           );
         } else {
-          final wait = r.at.difference(DateTime.now());
-          if (wait.inDays > 7) return;
-          _timers.add(
-            Timer(wait, () => _plugin.show(id: r.id, title: r.title, body: r.body, notificationDetails: _details)),
-          );
+          if (r.at.difference(clock()).inDays > 7) return;
+          _alarms.add(r);
         }
       });
     } on Object catch (e) {
