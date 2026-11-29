@@ -12,15 +12,15 @@
     <string name="widget_habits_desc">Tes habitudes et si elles sont faites aujourd\'hui</string>
     <string name="widget_new_task">Nouvelle tâche</string>
     <!-- Ersatz, wenn die App noch keine Texte geschrieben hat (ältere Daten); {} = Platzhalter. -->
-    <string name="widget_fb_today">Aujourd'hui</string>
+    <string name="widget_fb_today">Aujourd\'hui</string>
     <string name="widget_fb_tomorrow">Demain</string>
     <string name="widget_fb_yesterday">Hier</string>
     <string name="widget_fb_overdue">En retard</string>
     <string name="widget_fb_upcoming">À venir</string>
     <string name="widget_fb_habits">Habitudes</string>
     <string name="widget_fb_nothing_due">Rien à faire.</string>
-    <string name="widget_fb_no_habits">Pas encore d'habitudes.</string>
+    <string name="widget_fb_no_habits">Pas encore d\'habitudes.</string>
     <string name="widget_fb_until">pour : {}</string>
-    <string name="widget_fb_habit_done">{}, fait aujourd'hui</string>
-    <string name="widget_fb_habit_open">{}, pas encore fait aujourd'hui</string>
+    <string name="widget_fb_habit_done">{}, fait aujourd\'hui</string>
+    <string name="widget_fb_habit_open">{}, pas encore fait aujourd\'hui</string>
 </resources>
