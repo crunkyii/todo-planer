@@ -16,11 +16,14 @@ class FailingDb extends LocalDb {
 
   bool failPut = false, failPutAll = false, failArchive = false;
 
+  /// Nur Schreibvorgänge in diese Tabelle scheitern.
+  String? failPutTable;
+
   static Future<void> _error() => Future.error(StateError('Datenbank gesperrt'));
 
   @override
   Future<void> put(TableSpec t, Map<String, Object?> row, {required bool dirty}) =>
-      failPut ? _error() : super.put(t, row, dirty: dirty);
+      failPut || t.name == failPutTable ? _error() : super.put(t, row, dirty: dirty);
 
   @override
   Future<void> putAll(TableSpec t, Iterable<Map<String, Object?>> rows, {required bool dirty}) =>
@@ -90,6 +93,23 @@ void main() {
       expect(failures, hasLength(1));
       expect(store.tasks.map((t) => t.title), ['gespeichert'], reason: 'nicht Gespeichertes darf nicht stehen bleiben');
       expect(store.taskById(keep.id), isNotNull);
+    });
+
+    test('Aufgabe und Unteraufgaben gehen zusammen in die Datenbank oder gar nicht', () async {
+      // Befund DAT40-7: früher stand die Aufgabe danach ohne ihre Unteraufgaben in der Datenbank.
+      db.failPutTable = subtasksTable.name;
+      store.addTask(
+        title: 'halb',
+        categoryId: cat(),
+        dueDate: today(),
+        dueTime: null,
+        subs: const [(title: 'a', done: false)],
+      );
+      await store.flush();
+      await store.reloaded;
+      db.failPutTable = null;
+      expect(await db.all(tasksTable), isEmpty, reason: 'keine Aufgabe ohne ihre Unteraufgaben');
+      expect(store.tasks, isEmpty);
     });
 
     test('refreshPending zählt auch nach einem Schreibfehler', () async {

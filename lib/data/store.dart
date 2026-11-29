@@ -373,6 +373,7 @@ class Store extends ChangeNotifier {
 
   /// Wartet, bis alle lokalen Schreibvorgänge fertig sind (für Sync und Tests).
   Future<void> flush() async {
+    _commit();
     while (_writes.isNotEmpty) {
       await Future.wait(List.of(_writes));
     }
@@ -433,7 +434,32 @@ class Store extends ChangeNotifier {
       case final Subtask s:
         pendingTaskIds.add(s.taskId);
     }
-    _track(db.put(t, json, dirty: true));
+    _queue(() => db.put(t, json, dirty: true));
+  }
+
+  /// Schreibschritte, die noch nicht an die Datenbank gegangen sind.
+  final List<Future<void> Function()> _batch = [];
+
+  /// Merkt einen Schreibschritt vor. Alles, was ein Aufruf synchron vormerkt (Aufgabe samt
+  /// Unteraufgaben, Kategorie löschen samt Umhängen …), schreibt [_commit] in einer
+  /// Transaktion: Endet die App mittendrin, bleibt kein halber Stand.
+  void _queue(Future<void> Function() step) {
+    if (_batch.isEmpty) scheduleMicrotask(_commit);
+    _batch.add(step);
+  }
+
+  /// Schreibt die vorgemerkten Schritte in Reihenfolge in einer Transaktion.
+  void _commit() {
+    if (_batch.isEmpty) return;
+    final steps = List.of(_batch);
+    _batch.clear();
+    _track(
+      db.transaction(() async {
+        for (final step in steps) {
+          await step();
+        }
+      }),
+    );
   }
 
   /// Schickt die Werte der Spalte [column] noch einmal hoch, als wären sie gerade geändert worden
@@ -524,7 +550,7 @@ class Store extends ChangeNotifier {
     void restore(TableSpec table, String id, Map<String, Object?> Function() fallback) {
       final key = _savedKey(table, id);
       final row = _saved[key] = _olderSaved.remove(key) ?? fallback();
-      _track(db.put(table, row, dirty: false));
+      _queue(() => db.put(table, row, dirty: false));
     }
 
     restore(tasksTable, t.id, t.toJson);
@@ -537,7 +563,7 @@ class Store extends ChangeNotifier {
 
   /// Die Aufgabe liegt wieder am Gerät: Ihr Merkzettel fällt weg, sonst zählte sie doppelt.
   void _unarchive(String id) {
-    if (_archived.remove(id) != null) _track(db.removeArchived(id));
+    if (_archived.remove(id) != null) _queue(() => db.removeArchived(id));
   }
 
   /// Alle Ansichten neu zeichnen, ohne etwas zu ändern (z. B. neuer Tag um Mitternacht).
@@ -560,6 +586,7 @@ class Store extends ChangeNotifier {
   void _notifyUploadState() => super.notifyListeners();
 
   void _changed() {
+    _commit();
     _attachTouchedSubs();
     notifyListeners();
     onLocalChange?.call();
