@@ -55,10 +55,19 @@ Future<void> _keygen() async {
   );
 }
 
-Future<SimpleKeyPair> _loadKey() async {
-  final file = keyFile();
+Future<SimpleKeyPair> _loadKey() => loadSigningKey(keyFile());
+
+/// Liest den privaten Schlüssel aus [file]. Ist die Datei beschädigt, nennt der Fehler nur den Pfad:
+/// `FormatException` und Co. hängen sonst den gelesenen Inhalt an – also fast den Schlüssel selbst.
+Future<SimpleKeyPair> loadSigningKey(File file) async {
   if (!file.existsSync()) throw StateError('Kein Schlüssel unter ${file.path} – zuerst „keygen“ ausführen.');
-  return _ed.newKeyPairFromSeed(base64Decode(file.readAsStringSync().trim()));
+  try {
+    final pair = await _ed.newKeyPairFromSeed(base64Decode(file.readAsStringSync().trim()));
+    await pair.extractPublicKey();
+    return pair;
+  } catch (_) {
+    throw StateError('Schlüsseldatei unlesbar: ${file.path}');
+  }
 }
 
 /// Adresse und Signatur von [file] im Release [version] – so, wie sie in `latest.json` stehen.
