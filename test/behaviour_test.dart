@@ -1591,7 +1591,14 @@ void main() {
             (req) async =>
                 req.url == latestManifestUrl ? http.Response(manifest, 200) : http.Response.bytes(installer, 200),
           ),
-          platform: WindowsUpdate(launch: (path) async => launched.add(path)),
+          platform: WindowsUpdate(
+            tempDir: () async {
+              final d = Directory.systemTemp.createTempSync('updater-test-');
+              addTearDown(() => d.deleteSync(recursive: true));
+              return d;
+            },
+            launch: (path) async => launched.add(path),
+          ),
         );
       }))!;
       final app = await makeServices(updater: updater);

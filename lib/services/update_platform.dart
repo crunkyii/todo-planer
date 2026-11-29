@@ -41,10 +41,12 @@ class WindowsUpdate implements UpdatePlatform {
 
   /// Nur die mit dem Installer installierte App aktualisiert sich selbst – daneben liegt dann
   /// `unins000.exe`. Entpackte ZIPs und Entwickler-Builds bleiben unberührt.
-  static bool get installed {
-    final exe = File(Platform.resolvedExecutable);
-    return Platform.isWindows && File('${exe.parent.path}${Platform.pathSeparator}unins000.exe').existsSync();
-  }
+  static bool get installed => Platform.isWindows && installedAt(Platform.resolvedExecutable);
+
+  /// Liegt neben [exePath] der Uninstaller des Installers?
+  @visibleForTesting
+  static bool installedAt(String exePath) =>
+      File('${File(exePath).parent.path}${Platform.pathSeparator}unins000.exe').existsSync();
 
   /// Ablage der Downloads: `%LOCALAPPDATA%\ToDo Planer\updates`. Der Ordner gehört sicher nur dem
   /// Benutzer – `%TEMP%` kann auf einen gemeinsam beschreibbaren Ordner zeigen (z. B. `C:\Temp`), dort

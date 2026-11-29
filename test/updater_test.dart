@@ -179,6 +179,56 @@ class _FakeAndroid {
   return (updater: updater, launched: launched, requests: requests, dirs: dirs);
 }
 
+/// Eigener Download-Ordner je Test; wird nach dem Test weggeräumt.
+final _tempDirs = <Directory>[];
+Future<Directory> _tempDir() async {
+  final d = Directory.systemTemp.createTempSync('updater-test-');
+  _tempDirs.add(d);
+  addTearDown(() {
+    if (d.existsSync()) d.deleteSync(recursive: true);
+  });
+  return d;
+}
+
+/// Updater, dessen Update-Datei [file] liefert (Stück für Stück, wie ein echter Server).
+/// `latest.json` kommt aus [manifest] und kann sich zwischen zwei Prüfungen ändern.
+({Updater updater, List<String> launched, List<Uri> requests}) _makeStream({
+  required String Function() manifest,
+  required Future<http.StreamedResponse> Function() file,
+}) {
+  final launched = <String>[];
+  final requests = <Uri>[];
+  final client = MockClient.streaming((req, _) async {
+    requests.add(req.url);
+    if (req.url.toString() == _manifest) {
+      return http.StreamedResponse(Stream.value(utf8.encode(manifest())), 200);
+    }
+    return file();
+  });
+  final updater = Updater(
+    currentVersion: '1.0.0',
+    supported: true,
+    client: client,
+    manifestUrl: Uri.parse(_manifest),
+    publicKey: _publicKey,
+    platform: WindowsUpdate(tempDir: _tempDir, launch: (path) async => launched.add(path)),
+  );
+  return (updater: updater, launched: launched, requests: requests);
+}
+
+/// Antwort in [chunks] Stücken, danach optional der Fehler [error].
+http.StreamedResponse _chunked(List<int> bytes, int chunks, {Object? error, int? contentLength}) {
+  final size = (bytes.length / chunks).ceil();
+  Stream<List<int>> parts() async* {
+    for (var i = 0; i < bytes.length; i += size) {
+      yield bytes.sublist(i, (i + size).clamp(0, bytes.length));
+    }
+    if (error != null) throw error;
+  }
+
+  return http.StreamedResponse(parts(), 200, contentLength: contentLength ?? bytes.length);
+}
+
 void main() {
   test('Update-Probe: nur eine Debug-APK wird angeboten, nie eine mit der ID der echten App', () {
     List<int> zip(String name) => [0x50, 0x4b, 1, 2, ...ascii.encode('res/x.xml'), 0, ...ascii.encode(name), 0, 9];
@@ -211,6 +261,23 @@ void main() {
       expect(parseVersion(r'1.2.3+..\x'), isNull);
       expect(parseVersion('1.2.3\n'), isNull);
       expect(parseVersion('1.2.3+4'), [1, 2, 3]);
+    });
+  });
+
+  group('Fester Vertrag mit installierten Apps', () {
+    // Ändert sich einer dieser Werte, finden alle schon installierten Apps kein Update mehr.
+    test('Aufbau der signierten Nachricht', () {
+      const zero = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+      final hash = List.filled(32, 0);
+      expect(utf8.decode(signedMessage('1.2.3', hash)), 'todo-planer-update\n1.2.3\n$zero\n');
+      expect(utf8.decode(signedMessage('1.2.3', hash, android: true)), 'todo-planer-update-android\n1.2.3\n$zero\n');
+    });
+
+    test('Release-Adressen und Schlüssel', () {
+      const repo = 'https://github.com/crunkyii/todo-planer/releases';
+      expect(releaseDownloadBase, '$repo/download/');
+      expect(latestManifestUrl.toString(), '$repo/latest/download/latest.json');
+      expect(updatePublicKey, 'V1d6vuvYDMZgex4hxbgqzKApaL5rHfgQSnz2nsRy08Q=');
     });
   });
 
@@ -427,6 +494,68 @@ void main() {
       expect(updater.found, isNull);
     });
 
+    test('zweiter Aufruf während einer Prüfung oder eines Downloads tut nichts', () async {
+      final body = await _manifestBody();
+      final hold = Completer<void>();
+      final t = _makeStream(
+        manifest: () => body,
+        file: () async {
+          await hold.future;
+          return _chunked(_installer, 1);
+        },
+      );
+      final first = t.updater.check();
+      await t.updater.check();
+      await first;
+      expect(t.requests, hasLength(1));
+      expect(t.updater.state, UpdateState.available);
+
+      final install = t.updater.install();
+      await pumpEventQueue();
+      expect(t.updater.state, UpdateState.downloading);
+      await t.updater.check();
+      expect(t.updater.state, UpdateState.downloading, reason: 'Prüfung überschreibt das Update nicht');
+      expect(t.requests, hasLength(2), reason: 'nur latest.json und die Datei');
+      hold.complete();
+      await install;
+      expect(t.launched, hasLength(1));
+    });
+
+    test('früherer Fund verschwindet, wenn das Release zurückgezogen wurde', () async {
+      var body = await _manifestBody();
+      final t = _makeStream(manifest: () => body, file: () async => _chunked(utf8.encode('kaputt'), 1));
+      await t.updater.check();
+      await t.updater.install();
+      expect((t.updater.state, t.updater.found?.version), (UpdateState.failed, '1.1.0'));
+      body = await _manifestBody(version: '1.0.0', signature: await _signature('1.0.0', _installer));
+      await t.updater.check();
+      expect((t.updater.state, t.updater.found), (UpdateState.upToDate, null));
+    });
+
+    test('latest.json ohne Längenangabe: die Grenze greift beim Lesen', () async {
+      final big = utf8.encode(' ' * (Updater.maxManifestBytes + 1));
+      final client = MockClient.streaming(
+        (req, _) async => http.StreamedResponse(Stream.fromIterable([big.sublist(0, 10), big.sublist(10)]), 200),
+      );
+      final u = Updater(currentVersion: '1.0.0', supported: true, client: client, manifestUrl: Uri.parse(_manifest));
+      await u.check();
+      expect(u.state, UpdateState.failed);
+    });
+
+    testWidgets('Server antwortet nicht: nach der Zeitgrenze fehlgeschlagen', (tester) async {
+      final u = Updater(
+        currentVersion: '1.0.0',
+        supported: true,
+        client: MockClient.streaming((req, _) => Completer<http.StreamedResponse>().future),
+        manifestUrl: Uri.parse(_manifest),
+      );
+      unawaited(u.check());
+      await tester.pump(const Duration(seconds: 19));
+      expect(u.state, UpdateState.checking);
+      await tester.pump(const Duration(seconds: 2));
+      expect(u.state, UpdateState.failed);
+    });
+
     test('zu große latest.json wird abgebrochen', () async {
       final t = _make(manifest: ' ' * (Updater.maxManifestBytes + 1));
       await t.updater.check();
@@ -533,7 +662,7 @@ void main() {
         supported: true,
         client: MockClient((_) async => http.Response('', 503)),
         publicKey: _publicKey,
-        platform: WindowsUpdate(launch: (path) async => t.launched.add(path)),
+        platform: WindowsUpdate(tempDir: _tempDir, launch: (path) async => t.launched.add(path)),
       )..found = t.updater.found;
       broken.state = UpdateState.available;
       await broken.install();
@@ -577,6 +706,47 @@ void main() {
       await updater.install();
       expect(updater.state, UpdateState.failed);
       expect(leftOver, 0);
+    });
+
+    test('Datei in vielen Stücken: Prüfsumme und Inhalt stimmen, Fortschritt bis 1 in ganzen Prozent', () async {
+      final big = List.generate(5000, (i) => i % 251);
+      final body = jsonEncode({'version': '1.1.0', 'url': _installerUrl, 'signature': await _signature('1.1.0', big)});
+      final t = _makeStream(manifest: () => body, file: () async => _chunked(big, 1000));
+      await t.updater.check();
+      final seen = <double>[];
+      t.updater.addListener(() => seen.add(t.updater.progress));
+      await t.updater.install();
+      expect(t.updater.state, UpdateState.installing);
+      expect(File(t.launched.single).readAsBytesSync(), big);
+      expect(t.updater.progress, 1.0);
+      expect(seen.length, lessThanOrEqualTo(103), reason: 'nicht bei jedem der 1000 Stücke');
+      expect(seen, orderedEquals([...seen]..sort()));
+    });
+
+    test('Abbruch mitten im Download: fehlgeschlagen, nichts gestartet, halbe Datei weg', () async {
+      final body = await _manifestBody();
+      final t = _makeStream(
+        manifest: () => body,
+        file: () async => _chunked(_installer, 3, error: const SocketException('weg')),
+      );
+      await t.updater.check();
+      await t.updater.install();
+      expect(t.updater.state, UpdateState.failed);
+      expect(t.launched, isEmpty);
+      expect(_tempDirs.last.listSync(), isEmpty);
+    });
+
+    test('Update-Datei größer als erlaubt: fehlgeschlagen, nichts gestartet', () async {
+      final body = await _manifestBody();
+      final t = _makeStream(
+        manifest: () => body,
+        file: () async => _chunked(_installer, 1, contentLength: Updater.maxInstallerBytes + 1),
+      );
+      await t.updater.check();
+      await t.updater.install();
+      expect(t.updater.state, UpdateState.failed);
+      expect(t.launched, isEmpty);
+      expect(_tempDirs.last.listSync(), isEmpty);
     });
 
     test('ohne vorherige Prüfung passiert nichts', () async {
@@ -785,6 +955,28 @@ void main() {
       WindowsUpdate.removeOldDownloads(env: {'LOCALAPPDATA': temp.path}, temp: Directory('${temp.path}${sep}weg'));
     });
 
+    test('forAndroid: der Updater benutzt Android, die Test-Kopie behält ihren Ordner', () async {
+      final android = _FakeAndroid();
+      final release = await Updater.forAndroid('1.0.0', AndroidUpdate(android.channel));
+      expect((release.supported, release.asksUser), (true, true));
+
+      final debug = _FakeAndroid(package: '$releaseAppId.debug');
+      final old = File('${debug.dir.path}/todo-planer-0.9.0.apk')..writeAsStringSync('alt');
+      await Updater.forAndroid('1.0.0', AndroidUpdate(debug.channel));
+      expect(old.existsSync(), isTrue, reason: 'Test-Kopie bleibt unberührt');
+    });
+
+    test('forAndroid: scheitert nur das Aufräumen, aktualisiert sich die App trotzdem', () async {
+      const channel = MethodChannel('todo_liste/update-ohne-ordner');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'info') return {'package': releaseAppId, 'cert': releaseCertSha256};
+        throw PlatformException(code: 'dir');
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      expect((await Updater.forAndroid('1.0.0', const AndroidUpdate(channel))).supported, isTrue);
+    });
+
     test('alte Downloads werden beim Start weggeräumt', () async {
       final android = _FakeAndroid();
       File('${android.dir.path}/todo-planer-0.9.0.apk').writeAsStringSync('alt');
@@ -800,6 +992,27 @@ void main() {
       await t.updater.check();
       expect(t.requests, isEmpty);
       expect(t.updater.state, UpdateState.idle);
+    });
+  });
+
+  group('Windows', () {
+    test('installiert heißt: neben der EXE liegt unins000.exe', () async {
+      final dir = await _tempDir();
+      final exe = '${dir.path}${Platform.pathSeparator}todo_liste.exe';
+      expect(WindowsUpdate.installedAt(exe), isFalse);
+      File('${dir.path}${Platform.pathSeparator}unins000.exe').writeAsStringSync('');
+      expect(WindowsUpdate.installedAt(exe), isTrue);
+    });
+
+    test('alte Downloads: nur Ordner mit dem eigenen Anfang verschwinden', () async {
+      final root = await _tempDir();
+      final sep = Platform.pathSeparator;
+      final old = Directory('${root.path}${sep}todo-planer-update-abc')..createSync();
+      File('${old.path}${sep}todo-planer-1.0.0-setup.exe').writeAsStringSync('alt');
+      final other = Directory('${root.path}${sep}anderes-programm')..createSync();
+      final file = File('${root.path}${sep}todo-planer-update-datei')..writeAsStringSync('x');
+      WindowsUpdate.removeOldDownloads(env: {'LOCALAPPDATA': root.path}, temp: root);
+      expect((old.existsSync(), other.existsSync(), file.existsSync()), (false, true, true));
     });
   });
 }
