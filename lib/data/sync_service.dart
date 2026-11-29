@@ -89,6 +89,13 @@ class SyncService extends ChangeNotifier {
   Timer? _debounce;
   bool _again = false;
 
+  /// Nach „Wieder online“ angekündigt: Die Meldung „Alles synchronisiert“ steht aus, bis ein
+  /// Lauf ohne Fehler durch ist – auch wenn das ein Folge-Lauf oder eine Wiederholung ist.
+  bool _announce = false;
+
+  /// Nach [dispose]: kein neuer Lauf, keine Meldung mehr.
+  bool _disposed = false;
+
   static const _overlap = Duration(seconds: 5);
 
   /// So viele Zeilen gehen in einem Paket hoch …
@@ -142,10 +149,22 @@ class SyncService extends ChangeNotifier {
       _events.add(const WentOffline());
       return;
     }
-    final n = store.pending + (settings.dirty ? 1 : 0);
-    _events.add(BackOnline(n));
-    unawaited(sync(announce: n > 0));
+    unawaited(_backOnline());
   }
+
+  /// Zählt die Warteschlange neu, bevor „Wieder online – n Änderungen“ gemeldet wird: Der
+  /// gemerkte Wert kann von einem abgebrochenen Lauf stammen.
+  Future<void> _backOnline() async {
+    await store.refreshPending();
+    if (_disposed || !online) return;
+    final n = store.pending + (_settingsToSend ? 1 : 0);
+    _events.add(BackOnline(n));
+    await sync(announce: n > 0);
+  }
+
+  /// Gehen die Einstellungen beim nächsten Upload mit? Nicht, wenn derselbe Stand schon ohne
+  /// Sprache oben ist ([_sentWithoutLang]).
+  bool get _settingsToSend => settings.dirty && settings.updatedAt != _sentWithoutLang;
 
   /// Das Ziel, an dem gerade Änderungen gemeldet werden (siehe [attach]).
   SyncBackend? _listening;
@@ -203,6 +222,7 @@ class SyncService extends ChangeNotifier {
     _retry?.cancel();
     _failures = 0;
     _again = false;
+    _announce = false;
     _missing.clear();
     _schemaHintShown = false;
     _schemaHintWaiting = false;
@@ -217,6 +237,7 @@ class SyncService extends ChangeNotifier {
   /// [remote] = der Anstoß kam vom Server oder vom Zurückkommen in die App (etwas länger warten,
   /// weil solche Meldungen oft im Bündel eintreffen). Abgeglichen wird immer in beide Richtungen.
   void schedule({bool remote = false}) {
+    if (_disposed) return;
     _debounce?.cancel();
     _debounce = Timer(Duration(milliseconds: remote ? 600 : 400), sync);
   }
@@ -266,11 +287,13 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Lädt die Warteschlange hoch und holt Neues vom Server.
+  /// Läuft schon einer, folgt gleich danach ein weiterer; `await sync()` wartet auch auf ihn.
   Future<void> sync({bool announce = false}) async {
-    if (!_canSync || !online) return;
+    if (_disposed || !_canSync || !online) return;
+    if (announce) _announce = true;
     if (syncing) {
       _again = true;
-      return;
+      return idle();
     }
     syncing = true;
     _syncRuns++;
@@ -281,6 +304,8 @@ class SyncService extends ChangeNotifier {
       final db = backend!;
       await store.flush();
       await _push(db);
+      // Wolken-Symbol und Zähler gleich nach dem Hochladen – auch wenn der Abruf danach scheitert.
+      await store.refreshPending();
       await _pull(db);
       // Vor dem Auslagern: Was danach (z. B. Kategorien zusammenführen) umgehängt wird, bleibt
       // so am Gerät, bis es hochgeladen ist – sonst behielte es online die alte Kategorie.
@@ -288,7 +313,11 @@ class SyncService extends ChangeNotifier {
       // Erst jetzt ist alles oben: ältere erledigte Aufgaben liegen ab hier nur noch online.
       await store.archiveOldDone();
       store.markSynced();
-      if (announce && rejected == 0) _events.add(const AllSynced());
+      // Steht ein Folge-Lauf an, meldet erst der „Alles synchronisiert“.
+      if (!_again) {
+        if (_announce && rejected == 0 && !_disposed) _events.add(const AllSynced());
+        _announce = false;
+      }
       lastError = null;
       _failures = 0;
       _retry?.cancel();
@@ -302,9 +331,9 @@ class SyncService extends ChangeNotifier {
       syncing = false;
       _running = null;
       done.complete();
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
-    if (_again) {
+    if (_again && !_disposed) {
       _again = false;
       unawaited(sync());
     }
@@ -477,7 +506,7 @@ class SyncService extends ChangeNotifier {
     }
     rejected = bad;
     rejectedCode = code;
-    if (settings.dirty && settings.updatedAt != _sentWithoutLang) {
+    if (_settingsToSend) {
       // Ging die Sprache zuletzt nicht mit, bekommt der volle Stand einen neuen Zeitstempel –
       // mit dem alten hielten andere Geräte ihn für schon bekannt.
       if (settings.langUnsent) settings.restampForResend();
@@ -630,7 +659,7 @@ class SyncService extends ChangeNotifier {
       return false;
     } finally {
       loadingOlder = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -657,9 +686,12 @@ class SyncService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _again = false;
     _debounce?.cancel();
     _retry?.cancel();
     unawaited(_connSub?.cancel());
+    unawaited(_stopListening());
     unawaited(sql.stopListening());
     unawaited(_events.close());
     super.dispose();

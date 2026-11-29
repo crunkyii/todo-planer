@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -96,10 +97,18 @@ class Store extends ChangeNotifier {
   ]);
 
   /// Aufgaben mit Änderungen, die noch nicht hochgeladen sind (Wolken-Symbol offline).
-  final Set<String> pendingTaskIds = {};
+  /// Kommt wie [pending] aus der Datenbank ([refreshPending]); nach außen nur lesbar.
+  Set<String> get pendingTaskIds => UnmodifiableSetView(_pendingTaskIds);
+  Set<String> _pendingTaskIds = {};
+
+  /// Wann eine Aufgabe zuletzt lokal geändert wurde (Zähler [_touchSeq]): Was während einer
+  /// Abfrage in [refreshPending] dazukommt, steht noch nicht in deren Ergebnis.
+  final Map<String, int> _touchedAt = {};
+  int _touchSeq = 0;
 
   /// Wie viele Zeilen (aller Tabellen) noch auf den Upload warten.
-  int pending = 0;
+  int get pending => _pending;
+  int _pending = 0;
 
   /// Wird nach jeder lokalen Änderung aufgerufen – `AppServices` stößt damit den Sync an.
   /// (Erinnerungen und Widgets hängen als normale Zuhörer am Store.)
@@ -233,15 +242,15 @@ class Store extends ChangeNotifier {
         }
         if (r['dirty'] != 1) continue;
         // Wolken-Symbol: Aufgaben, deren eigene Zeile oder eine Unteraufgabe noch wartet.
-        if (t == tasksTable) pendingTaskIds.add(r['id'] as String);
-        if (t == subtasksTable) pendingTaskIds.add(r['task_id'] as String);
+        if (t == tasksTable) _pendingTaskIds.add(r['id'] as String);
+        if (t == subtasksTable) _pendingTaskIds.add(r['task_id'] as String);
       }
     }
     for (final a in archived) {
       _archived[a.id] = a;
     }
     _attachSubs();
-    pending = waiting;
+    _pending = waiting;
     skippedLocal = skipped;
     notifyListeners();
   }
@@ -303,7 +312,8 @@ class Store extends ChangeNotifier {
     _archived.clear();
     _older.clear();
     _olderMissing.clear();
-    pendingTaskIds.clear();
+    _pendingTaskIds.clear();
+    _touchedAt.clear();
     _subsTouched.clear();
   }
 
@@ -345,7 +355,7 @@ class Store extends ChangeNotifier {
     _wipes++;
     await flush();
     _clearMemory();
-    pending = 0;
+    _pending = 0;
     notifyListeners();
     await db.wipe();
     await refreshPending();
@@ -430,9 +440,9 @@ class Store extends ChangeNotifier {
     }
     switch (model) {
       case final Task x:
-        pendingTaskIds.add(x.id);
+        _markPending(x.id);
       case final Subtask s:
-        pendingTaskIds.add(s.taskId);
+        _markPending(s.taskId);
     }
     _queue(() => db.put(t, json, dirty: true));
   }
@@ -593,31 +603,38 @@ class Store extends ChangeNotifier {
     unawaited(refreshPending());
   }
 
+  void _markPending(String taskId) {
+    _pendingTaskIds.add(taskId);
+    _touchedAt[taskId] = ++_touchSeq;
+  }
+
+  /// Zählt die Warteschlange neu und setzt das Wolken-Symbol nach dem Stand der Datenbank –
+  /// was noch `dirty` ist, behält es, was oben ist, verliert es.
   Future<void> refreshPending() async {
     final wipes = _wipes;
+    final start = _touchSeq;
     final int n;
+    final Set<String> ids;
     try {
       await flush();
       n = await db.pendingCount();
+      ids = await db.dirtyTaskIds();
     } on Object catch (e) {
       debugPrint('Warteschlange nicht zählbar: ${e.runtimeType}');
       return;
     }
     if (wipes != _wipes) return;
-    if (n != pending) {
-      pending = n;
-      _notifyUploadState();
-    }
+    // Während der Abfrage geändert: noch nicht im Ergebnis, wartet aber.
+    ids.addAll([for (final MapEntry(:key, :value) in _touchedAt.entries) if (value > start) key]);
+    _touchedAt.removeWhere((_, v) => v <= start);
+    if (n == _pending && setEquals(ids, _pendingTaskIds)) return;
+    _pending = n;
+    _pendingTaskIds = ids;
+    _notifyUploadState();
   }
 
-  /// Nach erfolgreichem Upload: Wolken-Symbol entfernen.
-  void markSynced() {
-    if (pendingTaskIds.isNotEmpty) {
-      pendingTaskIds.clear();
-      _notifyUploadState();
-    }
-    unawaited(refreshPending());
-  }
+  /// Nach dem Upload: Warteschlange und Wolken-Symbol neu aus der Datenbank.
+  void markSynced() => unawaited(refreshPending());
 
   // ---------- Sync-Warteschlange (nur für den SyncService) ----------
 

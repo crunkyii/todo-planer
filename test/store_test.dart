@@ -54,8 +54,13 @@ void main() {
     store.addListener(() => calls++);
     final before = store.revision;
 
+    // Wie nach einem Upload: Die Zeilen sind oben, das Wolken-Symbol geht weg.
+    for (final tbl in syncTables) {
+      await store.markClean(tbl, await store.dirtyRows(tbl));
+    }
     store.markSynced();
     await store.refreshPending();
+    expect(store.pendingTaskIds, isEmpty);
     expect(calls, greaterThan(0), reason: 'Wolken-Symbole und Zähler melden sich weiter');
     expect(store.revision, before, reason: 'an den Daten hat sich nichts geändert');
 

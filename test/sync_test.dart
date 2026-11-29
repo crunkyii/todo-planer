@@ -567,6 +567,87 @@ void main() {
     expect(b.settings.lang, 'it');
   });
 
+  group('Upload-Stand und Meldungen (DAT40-5, DAT79-2, DAT74-2, DAT76-1, DAT74-3)', () {
+    test('Wolken-Symbol folgt der Datenbank: abgelehnte bleiben, hochgeladene gehen auch ohne Abruf', () async {
+      final a = await device();
+      final c = cat(a);
+      final ok = a.store.addTask(title: 'eins', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      final bad = a.store.addTask(title: 'kaputt', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      expect(a.store.pendingTaskIds, {ok.id, bad.id});
+      expect(() => a.store.pendingTaskIds.add('x'), throwsUnsupportedError, reason: 'nach außen nur lesbar');
+
+      server.reject = (table, row) => row['title'] == 'kaputt';
+      await a.sync.sync();
+      await a.store.refreshPending();
+      expect(a.store.pendingTaskIds, {bad.id}, reason: 'die abgelehnte Zeile wartet weiter');
+
+      server.reject = null;
+      server.failReads = true;
+      a.store.addTask(title: 'drei', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull, reason: 'der Abruf scheitert');
+      expect(server.rows('tasks').map((r) => r['title']), containsAll(['kaputt', 'drei']));
+      expect(a.store.pendingTaskIds, isEmpty, reason: 'alles ist oben, obwohl der Abruf scheiterte');
+      expect(a.store.pending, 0);
+      server.failReads = false;
+    });
+
+    test('Ankündigung während eines Abgleichs: Meldung und await gelten bis zum Folge-Lauf', () async {
+      final a = await device();
+      final events = <SyncEvent>[];
+      final sub = a.sync.events.listen(events.add);
+      a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      final first = a.sync.sync();
+      expect(a.sync.syncing, isTrue);
+      await a.sync.sync(announce: true);
+      expect(a.sync.syncing, isFalse, reason: 'await sync() wartet auch auf den Folge-Lauf');
+      await first;
+      await tick();
+      await sub.cancel();
+      expect(events.whereType<AllSynced>(), hasLength(1));
+    });
+
+    test('Wieder online: die Zahl kommt frisch aus der Warteschlange', () async {
+      final conn = FakeConnectivity();
+      final a = await device();
+      final sync = SyncService(store: a.store, settings: a.settings, cloud: FakeCloud(server.url), connectivity: conn);
+      addTearDown(sync.dispose);
+      await sync.start();
+      sync.active = true;
+      a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      await a.store.refreshPending();
+      expect(a.store.pending, greaterThan(0));
+      // Hochladen klappt, der Abruf nicht: Der Lauf bricht ab.
+      server.failReads = true;
+      await sync.sync();
+      server.failReads = false;
+
+      final events = <SyncEvent>[];
+      final sub = sync.events.listen(events.add);
+      conn.set(false);
+      await tick();
+      conn.set(true);
+      await tick();
+      await sync.idle();
+      await sub.cancel();
+      expect(events.whereType<BackOnline>().single.pending, 0);
+    });
+
+    test('Nach dispose: kein neuer Lauf, ein laufender endet ohne Fehler', () async {
+      final a = await device();
+      final sync = SyncService(store: a.store, settings: a.settings, cloud: FakeCloud(server.url));
+      a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      final running = sync.sync();
+      sync.schedule();
+      sync.dispose();
+      await running;
+      sync.schedule();
+      await sync.sync();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(sync.syncing, isFalse);
+    });
+  });
+
   test('Realtime: das eigene Echo stößt keinen neuen Abgleich an', () async {
     final a = await device();
     a.settings.update((s) => s.theme = 'ozean');
