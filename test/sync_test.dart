@@ -666,6 +666,44 @@ void main() {
     expect(a.sync.bringsNews('unbekannt', row), isTrue);
   });
 
+  test('Realtime: Haken und Zeilen ohne lesbaren Zeitstempel', () async {
+    final a = await device();
+    a.store.addHabit(name: 'Wasser', color: '#3D9BE9');
+    a.store.toggleHabitDay(a.store.habits.single.id, isoDate(today()));
+    await a.sync.sync();
+    final log = server.rows('habit_logs').single;
+    expect(a.sync.bringsNews('habit_logs', log), isFalse, reason: 'eigener Haken');
+    final later = DateTime.parse(log['updated_at']! as String).add(const Duration(seconds: 1)).toIso8601String();
+    expect(a.sync.bringsNews('habit_logs', {...log, 'updated_at': later}), isTrue, reason: 'anderes Gerät');
+
+    final t = a.store.addTask(title: 'Referat', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+    await a.sync.sync();
+    expect(a.sync.bringsNews('tasks', {'id': t.id, 'updated_at': 'kaputt'}), isTrue, reason: 'im Zweifel abgleichen');
+  });
+
+  test('Server ohne eine Pflicht-Spalte (sehr altes schema.sql): Hinweis einmal, die Aufgabe wartet', () async {
+    server.unknownColumns.add('notes');
+    final a = await device();
+    final events = <SyncEvent>[];
+    final sub = a.sync.events.listen(events.add);
+    final c = cat(a);
+    a.store.addTask(title: 'Referat', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    await a.sync.sync();
+    await a.sync.sync();
+    await tick();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1));
+    expect(server.rows('tasks'), isEmpty);
+    expect(server.rows('categories').map((r) => r['id']), contains(c), reason: 'andere Tabellen gehen durch');
+    expect(await a.pending(), 1);
+    expect(server.calls['POST tasks'], lessThanOrEqualTo(4), reason: 'kein endloses Wiederholen');
+
+    server.unknownColumns.clear();
+    await a.sync.sync();
+    expect(server.rows('tasks'), hasLength(1));
+    expect(await a.pending(), 0);
+    await sub.cancel();
+  });
+
   test('Neustart: die Warteschlange überlebt und wird später hochgeladen', () async {
     final db = LocalDb(NativeDatabase.memory());
     final a = await device(db: db);
@@ -984,6 +1022,104 @@ void main() {
       expect(await fetch, isNull);
       expect(await load, isFalse);
       expect(b.store.olderWaiting(), 1, reason: 'nichts als „fehlt am Server“ gemerkt');
+    });
+
+    test('Nachladen: zweiter Aufruf während des Ladens tut nichts, der Ladekreis-Merker stimmt', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.calls.clear();
+      var notified = 0;
+      b.sync.addListener(() => notified++);
+      server.stall = const Duration(milliseconds: 20);
+      final first = b.sync.loadOlderDone();
+      expect(b.sync.loadingOlder, isTrue);
+      expect(await b.sync.loadOlderDone(), isFalse, reason: 'läuft schon');
+      expect(await first, isTrue);
+      expect(b.sync.loadingOlder, isFalse);
+      expect(notified, 2);
+      expect((server.calls['GET tasks'], server.calls['GET subtasks']), (1, 1));
+
+      server.calls.clear();
+      expect(await b.sync.loadOlderDone(), isTrue, reason: 'nichts mehr zu laden');
+      expect(server.calls, isEmpty);
+      server.stall = null;
+    });
+
+    test('Nachladen scheitert: der Ladekreis-Merker geht wieder aus', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.failReads = true;
+      expect(await b.sync.loadOlderDone(), isFalse);
+      expect(b.sync.loadingOlder, isFalse);
+      server.failReads = false;
+    });
+
+    test('Abgleich während des Nachladens: das Nachladen fragt noch einmal und zeigt den neuen Stand', () async {
+      final a = await device();
+      final t = oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      await tick();
+      var reads = 0;
+      server.onRead = (uri) async {
+        if (uri.pathSegments.last != 'tasks' || !(uri.queryParameters['id'] ?? '').startsWith('in.')) return;
+        if (++reads > 1) return;
+        // Die erste Antwort ist schon fertig (alter Stand). Jetzt ändert A, und B gleicht ab.
+        a.store.updateTask(
+          a.store.taskById(t.id) ?? t,
+          title: 'alt',
+          categoryId: t.categoryId,
+          dueDate: t.dueDate,
+          dueTime: null,
+          subs: const [],
+          notes: 'neu',
+        );
+        await a.sync.sync();
+        unawaited(b.sync.sync());
+      };
+      expect(await b.sync.loadOlderDone(), isTrue);
+      server.onRead = null;
+      expect(reads, 2, reason: 'eine Wiederholung nach dem Abgleich');
+      expect(b.store.taskById(t.id)!.notes, 'neu');
+    });
+
+    test('Abgleich bei jedem Lesen: das Nachladen kehrt nach drei Versuchen trotzdem zurück', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      var reads = 0;
+      server.onRead = (uri) async {
+        if (uri.pathSegments.last != 'tasks' || !(uri.queryParameters['id'] ?? '').startsWith('in.')) return;
+        reads++;
+        unawaited(b.sync.sync());
+      };
+      expect(await b.sync.loadOlderDone(), isTrue);
+      server.onRead = null;
+      await b.sync.idle();
+      expect(reads, 3);
+    });
+
+    test('Nur die Unteraufgaben scheitern: Nachladen meldet den Fehler, die Aufgabe bleibt zum Nachladen', () async {
+      final a = await device();
+      oldDone(a, 'alt', subs: const [(title: 'Teil', done: true)]);
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.unknownTables.add('subtasks');
+      expect(await b.sync.loadOlderDone(), isFalse);
+      server.unknownTables.clear();
+      expect(b.store.olderWaiting(), 1);
+      expect(await b.sync.loadOlderDone(), isTrue);
+      expect(b.store.olderWaiting(), 0);
     });
 
     test('Wieder öffnen: die alte Aufgabe liegt wieder am Gerät und wird normal abgeglichen', () async {

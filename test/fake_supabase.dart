@@ -53,6 +53,10 @@ class FakeSupabase {
   /// Anzahl der Anfragen je „METHODE tabelle“ (z. B. `GET tasks`).
   final Map<String, int> calls = {};
 
+  /// Läuft bei jedem Abruf, nachdem die Antwort feststeht und bevor sie rausgeht – so kann ein
+  /// Test zwischen Lesen und Ankommen etwas am Server oder an einem Gerät ändern.
+  Future<void> Function(Uri uri)? onRead;
+
   var _clock = DateTime.utc(2026, 11, 18, 12);
 
   String get url => 'http://localhost:${_server.port}';
@@ -192,10 +196,12 @@ class FakeSupabase {
         out = result;
       }
     }
+    final text = out == null ? '' : jsonEncode(out);
+    if (req.method == 'GET' && onRead != null) await onRead!(req.uri);
     req.response
       ..statusCode = status
       ..headers.contentType = ContentType.json
-      ..write(out == null ? '' : jsonEncode(out));
+      ..write(text);
     await req.response.close();
   }
 
