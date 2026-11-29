@@ -41,13 +41,21 @@ const _blockDays = 14;
 /// Höchstens so viele Aufgaben bzw. Blöcke werden auf einmal geplant.
 const _taskLimit = 40, _blockLimit = 60;
 
+/// Mindestabstand zu „jetzt“: Was früher fällig ist, wird nicht mehr geplant. Bis zum Planen
+/// vergeht Zeit (beim ersten Mal der Erlaubnis-Dialog), und einen vergangenen Zeitpunkt lehnt
+/// das Plugin ab.
+const remindMinLead = Duration(seconds: 5);
+
+/// Ob [at] noch weit genug in der Zukunft liegt, um sich zu melden.
+bool _stillAhead(DateTime at, DateTime now) => at.isAfter(now.add(remindMinLead));
+
 /// Wählt die nächsten offenen Aufgaben mit Uhrzeit aus, die sich melden sollen (höchstens [_taskLimit]).
 List<Reminder> upcomingReminders(Iterable<Task> tasks, String Function(Task) body, {DateTime? now}) {
   final n = now ?? clock();
   final list = [
     for (final t in tasks)
       if (!t.done && !t.deleted && t.hasTime && t.remind != remindNone)
-        if (_before(t.due, t.remind) case final at when at.isAfter(n)) (t, at),
+        if (_before(t.due, t.remind) case final at when _stillAhead(at, n)) (t, at),
   ]..sort((a, b) => a.$2.compareTo(b.$2));
   return [
     for (final (t, at) in list.take(_taskLimit))
@@ -74,7 +82,7 @@ List<Reminder> upcomingBlockReminders(
       if (b.remind == remindNone) continue;
       if (b.taskId case final id? when !b.repeat && (taskDone?.call(id) ?? false)) continue;
       final at = _before(DateTime(day.year, day.month, day.day, 0, b.start), b.remind);
-      if (at.isAfter(n) && at.isBefore(end)) list.add((b, day, at));
+      if (_stillAhead(at, n) && at.isBefore(end)) list.add((b, day, at));
     }
   }
   list.sort((a, b) => a.$3.compareTo(b.$3));
@@ -227,6 +235,7 @@ class Reminders {
       var precise = exact && exactAllowed.value == true;
       for (final r in items) {
         if (run != _run) return;
+        if (!_stillAhead(r.at, clock())) continue;
         if (_canSchedule) {
           precise = await scheduleExactOrInexact(
             (mode) => _plugin.zonedSchedule(

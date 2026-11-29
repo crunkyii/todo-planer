@@ -91,6 +91,14 @@ void main() {
       expect(tasks([_task(day, time: 600, done: true)]), isEmpty);
     });
 
+    test('Knapp vor „jetzt“ (unter 5 Sekunden) wird nicht mehr geplant – das Plugin lehnte es ab', () {
+      final day = DateTime(2026, 11, 18);
+      List<Reminder> at(DateTime n) => upcomingReminders([_task(day, time: 600)], (t) => '', now: n);
+      expect(at(DateTime(2026, 11, 18, 9, 59, 57)), isEmpty);
+      expect(at(DateTime(2026, 11, 18, 9, 59, 50)), hasLength(1));
+      expect(blocks(_block(), at: DateTime(2026, 11, 18, 9, 44, 57)).first.at, DateTime(2026, 11, 25, 9, 45));
+    });
+
     test('Sortiert nach der Benachrichtigung, nicht nach der Fälligkeit', () {
       final day = DateTime(2026, 11, 20);
       final list = tasks([_task(day, time: 600, id: 'spät'), _task(day, time: 660, remind: 24 * 60, id: 'früh')]);
