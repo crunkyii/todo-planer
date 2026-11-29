@@ -279,7 +279,7 @@ class _Grid extends StatelessWidget {
                         top: (h - start) * Sizes.hour - 7,
                         right: 6,
                         child: Text(
-                          hmString(h * 60),
+                          f.time(h * 60),
                           style: TextStyle(fontSize: Fs.tiny, height: 1.3, color: tok.sub, fontFeatures: Fs.tabular),
                         ),
                       ),

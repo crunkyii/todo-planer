@@ -10,7 +10,6 @@ import '../services/marketplace.dart';
 import '../services/updater.dart';
 import '../theme/color_math.dart';
 import '../theme/tokens.dart';
-import '../util/dates.dart';
 import '../util/fmt.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/pressable.dart';
@@ -126,13 +125,13 @@ class SettingsTab extends StatelessWidget {
                   ),
                   SelectRow<int>(
                     title: l.dayStarts,
-                    options: _hours(SettingsStore.dayStartMin, SettingsStore.dayStartMax),
+                    options: _hours(context, SettingsStore.dayStartMin, SettingsStore.dayStartMax),
                     value: s.dayStart,
                     onChanged: (v) => s.update((x) => x.dayStart = v),
                   ),
                   SelectRow<int>(
                     title: l.dayEnds,
-                    options: _hours(SettingsStore.dayEndMin, SettingsStore.dayEndMax),
+                    options: _hours(context, SettingsStore.dayEndMin, SettingsStore.dayEndMax),
                     value: s.dayEnd,
                     onChanged: (v) => s.update((x) => x.dayEnd = v),
                   ),
@@ -164,7 +163,10 @@ class SettingsTab extends StatelessWidget {
   }
 
   /// Stunden von [from] bis [to] als „06:00“.
-  static List<(int, String)> _hours(int from, int to) => [for (var h = from; h <= to; h++) (h, hmString(h * 60))];
+  static List<(int, String)> _hours(BuildContext context, int from, int to) {
+    final f = Fmt.of(context);
+    return [for (var h = from; h <= to; h++) (h, f.time(h * 60))];
+  }
 
   List<Widget> _cloudRows(BuildContext context, AppServices app) {
     final l = context.l;
