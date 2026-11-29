@@ -69,6 +69,7 @@ void main() {
     test('Uhrzeit-Text', () {
       expect(hmString(8 * 60 + 5), '08:05');
       expect(parseHm('16:30'), 990);
+      expect(parseHm('24:00:00'), 23 * 60 + 59); // Postgres erlaubt 24:00, bleibt am selben Tag
     });
   });
 
@@ -81,6 +82,10 @@ void main() {
       expect(dayDiff(DateTime(2028, 3, 1), DateTime(2028, 2, 1)), 29);
       expect(isoDate(DateTime(2026, 1, 5)), '2026-01-05');
       expect(parseIsoDate('2028-02-29T10:00:00'), DateTime(2028, 2, 29));
+      expect(parseIsoDate('2028-02-29 10:00:00+00'), DateTime(2028, 2, 29));
+      expect(parseIsoDate('10000-01-01'), DateTime(10000, 1, 1));
+      expect(parseIsoDate('0044-03-15 BC'), DateTime(-43, 3, 15));
+      expect(() => parseIsoDate('2028-2-29'), throwsFormatException);
     });
 
     test('Woche beginnt am Montag, auch über Monat und Jahr hinweg', () {
