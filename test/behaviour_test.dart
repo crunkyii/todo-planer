@@ -2207,6 +2207,27 @@ void main() {
       }
     });
 
+    testWidgets('„SQL kopieren“ legt die ganze schema.sql aus dem App-Paket in die Zwischenablage', (tester) async {
+      final l = l10n('de');
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final app = await makeServices(syncMode: null, cloud: FakeCloud('http://localhost:1')..signedIn = false);
+      await pumpApp(tester, app);
+      await _tap(tester, find.text(l.createAccount));
+      await tester.ensureVisible(find.text(l.copySql));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text(l.copySql));
+      expect(copied, isNotNull);
+      expect(copied!.trimRight(), endsWith("notify pgrst, 'reload schema';"));
+      expect(copied, contains('create table if not exists public.tasks'));
+      expect(find.text(l.sqlCopied), findsOneWidget);
+      await finishApp(tester, app);
+    });
+
     testWidgets('Erster Start: Konto erstellen oder anmelden – beides führt über die Datenbank zur passenden Seite', (
       tester,
     ) async {
