@@ -230,13 +230,16 @@ String _rowText(Task t, AppLocalizations l, Fmt f, {required bool overdue}) {
 List<({String name, Task? task})> _flickRows(Store store, AppLocalizations l, DateTime n) {
   final f = Fmt(l);
   int offset(Task t) => store.catOf(t.categoryId).offset;
-  final rows = <(Task, String)>[];
+  // Wie in der App: erst der Abschnitt „Überfällig“, dann „Heute“, jeweils nach Erledigen-Tag.
+  final overdue = <(Task, String)>[], todays = <(Task, String)>[];
   for (final t in openTasksByDo(store.tasks, offset)) {
     final s = sectionOf(t, offset(t), now: n);
     if (s != Section.overdue && s != Section.today) continue;
     if (!shownInList(store.catOf(t.categoryId).listFrom, s)) continue;
-    rows.add((t, _rowText(t, l, f, overdue: s == Section.overdue)));
+    final overdueRow = s == Section.overdue;
+    (overdueRow ? overdue : todays).add((t, _rowText(t, l, f, overdue: overdueRow)));
   }
+  final rows = [...overdue, ...todays];
   final shown = rows.take(FlickExport.maxEntries - 1).toList();
   return [
     (name: flickFolderName(0, l.flickHeader(f.longDate(n), rows.length)), task: null),

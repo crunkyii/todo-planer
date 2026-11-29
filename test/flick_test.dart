@@ -240,6 +240,20 @@ void main() {
       await app.store.db.close();
     });
 
+    test('Mit Vorlauf: erst alle überfälligen, dann die heutigen – wie in der App', () async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      app.store.ensureDefaultCategories([(name: 'Test', color: '#34C38F', offset: 2)]);
+      final cat = app.store.categories.first.id;
+      // Fällig morgen, Erledigen-Tag gestern: „Heute“. Fällig heute 08:00 (vorbei): „Überfällig“.
+      app.store.addTask(title: 'Test morgen', categoryId: cat, dueDate: addDays(today(), 1), dueTime: null, subs: const []);
+      app.store.addTask(title: 'Termin', categoryId: cat, dueDate: today(), dueTime: 8 * 60, subs: const []);
+      expect(flickTodayEntries(app.store, l).skip(1).map(_visible), ['⚠ 08∶00 Termin (überfällig)', 'Test morgen']);
+      await app.store.refreshPending();
+      await app.store.db.close();
+    });
+
     test('Nichts fällig; „In Aufgaben zeigen: Nie“ bleibt draußen', () async {
       useFixedClock();
       final app = await makeServices(lang: 'en');
