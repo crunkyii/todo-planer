@@ -895,6 +895,38 @@ void main() {
     expect(await again.pending(), 0);
   });
 
+  test('Wolken-Symbol (pendingTaskIds): nach Änderung, nach Neustart und bis zum Upload', () async {
+    final db = LocalDb(NativeDatabase.memory());
+    final a = await device(db: db);
+    a.sync.online = false;
+    final t = a.store.addTask(
+      title: 'offline',
+      categoryId: cat(a),
+      dueDate: today(),
+      dueTime: null,
+      subs: const [(title: 'Teil', done: false)],
+    );
+    expect(a.store.pendingTaskIds, {t.id});
+    await a.store.flush();
+
+    final again = await device(db: db); // „App neu gestartet“
+    expect(again.store.pendingTaskIds, {t.id}, reason: 'aus der Warteschlange der lokalen Datenbank');
+    await again.sync.sync();
+    expect(again.store.pendingTaskIds, isEmpty);
+
+    // Nur eine Unteraufgabe geändert: die Aufgabe bekommt das Symbol.
+    again.sync.online = false;
+    again.store.toggleSub(again.store.taskById(t.id)!.subs.single);
+    expect(again.store.pendingTaskIds, {t.id});
+  });
+
+  test('Kategorie einer Aufgabe ohne jede Kategorie am Gerät: Platzhalter statt Absturz', () async {
+    final a = await device();
+    expect(a.store.categories, isEmpty);
+    final c = a.store.catOf('gibt-es-nicht');
+    expect((c.id, c.name, c.offset), ('gibt-es-nicht', '', 0));
+  });
+
   test('Ohne Anmeldung wird nichts übertragen', () async {
     final a = await device();
     (a.sync.cloud as FakeCloud).signedIn = false;
