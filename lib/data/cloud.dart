@@ -51,15 +51,17 @@ String normalizeUrl(String url) => url.trim().replaceAll(RegExp(r'/+$'), '').toL
 /// Liste – ein Fehler heißt: falsche URL/Key oder SQL nicht ausgeführt. Geprüft ist damit nur
 /// diese eine Tabelle, nicht die übrigen, die Trigger oder der Stand des Schemas (das meldet
 /// erst der Abgleich, siehe `SchemaOutdated`).
-Future<bool> testConnection(String url, String key) async => await findConnectionProblem(url, key) == null;
+/// [timeout] ist nur für Tests kürzer.
+Future<bool> testConnection(String url, String key, {Duration timeout = const Duration(seconds: 12)}) async =>
+    await findConnectionProblem(url, key, timeout: timeout) == null;
 
 /// Wie [testConnection], gibt aber den Grund zurück (`null` = erreichbar und eingerichtet).
 /// Wirft nie; das Aufräumen des Test-Clients hat eine eigene Zeitgrenze.
-Future<Object?> findConnectionProblem(String url, String key) async {
+Future<Object?> findConnectionProblem(String url, String key, {Duration timeout = const Duration(seconds: 12)}) async {
   SupabaseClient? client;
   try {
     client = SupabaseClient(url, key, authOptions: const AuthClientOptions(autoRefreshToken: false));
-    await client.from('categories').select('id').limit(1).timeout(const Duration(seconds: 12));
+    await client.from('categories').select('id').limit(1).timeout(timeout);
     return null;
   } on Object catch (e) {
     return e;

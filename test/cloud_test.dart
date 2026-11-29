@@ -52,6 +52,37 @@ void main() {
     expect(cloud.user, isNull);
   });
 
+  group('Verbindungstest (testConnection)', () {
+    late FakeSupabase server;
+    setUp(() async => server = await FakeSupabase.start());
+    tearDown(() => server.stop());
+
+    test('eingerichtete Datenbank: erreichbar, genau eine Abfrage', () async {
+      expect(await testConnection(server.url, 'k'), isTrue);
+      expect(server.calls['GET categories'], 1);
+    });
+
+    test('SQL nicht ausgeführt (Tabelle fehlt) oder Server-Fehler: nicht erreichbar', () async {
+      server.unknownTables.add('categories');
+      expect(await testConnection(server.url, 'k'), isFalse);
+      server
+        ..unknownTables.clear()
+        ..failReads = true;
+      expect(await testConnection(server.url, 'k'), isFalse);
+    });
+
+    test('falsche Adresse: nicht erreichbar statt Absturz', () async {
+      expect(await testConnection('http://localhost:1', 'k'), isFalse);
+    });
+
+    test('Server antwortet nicht: nach der Zeitgrenze nicht erreichbar', () async {
+      server.stall = const Duration(seconds: 2);
+      final watch = Stopwatch()..start();
+      expect(await testConnection(server.url, 'k', timeout: const Duration(milliseconds: 200)), isFalse);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+  });
+
   group('Einrichtung prüfen (validateSetup)', () {
     const url = 'https://abcdefgh.supabase.co';
     String jwt(String payload) =>
