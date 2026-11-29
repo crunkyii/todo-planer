@@ -1753,6 +1753,9 @@ void main() {
       expect(anon, [
         "execute format('revoke all on public.%I from anon', t);",
         "execute format('grant select on public.%I to anon', t);",
+        // AUTH-10: entzieht nur Rechte
+        'revoke execute on function public.sync_field_times(jsonb, timestamptz) from public, anon;',
+        'revoke execute on function public.sync_guard() from public, anon;',
       ]);
       expect(sql, contains("if t = 'categories' then\n      execute format('grant select on public.%I to anon', t);\n    end if;"));
       expect(sql.indexOf('revoke all on public.%I from anon'), lessThan(sql.indexOf('grant select on public.%I to anon')));

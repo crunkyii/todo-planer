@@ -25,7 +25,7 @@ import 'harness.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   const other = 'alt.supabase.co|anderes-konto';
 
@@ -351,5 +351,8 @@ class _RecordingReminders extends Reminders {
   List<Reminder>? last;
 
   @override
-  Future<void> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) async => last = items;
+  Future<bool> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) async {
+    last = items;
+    return true;
+  }
 }
