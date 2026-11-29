@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -449,6 +451,58 @@ void main() {
       );
       expect(friendlyErrorMessage(de, const PostgrestException(message: ' ')), de.errUnexpected);
       expect(friendlyErrorMessage(de, const PostgrestException(message: 'Tabelle fehlt', code: 'PGRST205')), de.errTableMissing);
+    });
+
+    test('Netzwerk: alle Arten, auch nur als Text', () {
+      for (final e in <Object>[
+        TimeoutException('x'),
+        const HandshakeException('x'),
+        AuthRetryableFetchException(message: 'x'), // ohne Status: keine Antwort
+        http.ClientException('Connection closed'),
+        Exception('Failed host lookup: abc.supabase.co'),
+        Exception('Connection refused'),
+        Exception('Network is unreachable'),
+      ]) {
+        expect(isNetworkError(e), isTrue, reason: '$e');
+        expect(friendlyErrorMessage(de, e), de.errNetwork, reason: '$e');
+      }
+      expect(isNetworkError(StateError('x')), isFalse);
+    });
+
+    test('Anmeldung: jeder bekannte Code und der 400-Rückfall', () {
+      String msg(String? code, {String message = 'm', String? status}) =>
+          friendlyErrorMessage(de, AuthException(message, code: code, statusCode: status));
+      expect(msg('email_not_confirmed'), de.errEmailNotConfirmed);
+      expect(msg('user_already_exists'), de.errAccountExists);
+      expect(msg('email_exists'), de.errAccountExists);
+      expect(msg('weak_password'), de.errWeakPassword);
+      expect(msg('over_email_send_rate_limit'), de.errRateLimit);
+      expect(msg('over_request_rate_limit'), de.errRateLimit);
+      expect(msg('signup_disabled'), de.errSignupDisabled);
+      expect(msg('session_expired'), de.errSessionExpired);
+      expect(msg('refresh_token_not_found'), de.errSessionExpired);
+      expect(msg(null, message: 'Invalid login credentials', status: '400'), de.errWrongLogin);
+      const invalid = 'Invalid login credentials';
+      expect(msg(null, message: invalid, status: '401'), de.errAuthGeneric(invalid));
+      expect(msg(null, message: 'anderer Grund', status: '400'), de.errAuthGeneric('anderer Grund'));
+    });
+
+    test('Datenbank: Rechte, fehlende Tabelle, sonst die Meldung', () {
+      String msg(String code) => friendlyErrorMessage(de, PostgrestException(message: 'Grund', code: code));
+      expect(msg('42501'), de.errNoPermission);
+      expect(msg('42P01'), de.errTableMissing);
+      expect(msg('PGRST205'), de.errTableMissing);
+      expect(msg('23514'), de.errDbGeneric('Grund'));
+    });
+
+    test('Log-Zeile: Art, Code und Status, nie die Meldung', () {
+      const secret = 'max@example.com';
+      final auth = errorLogLine(const AuthException(secret, code: 'invalid_credentials', statusCode: '400'));
+      expect(auth, 'AuthException code=invalid_credentials status=400');
+      final db = errorLogLine(const PostgrestException(message: secret, code: '42501'));
+      expect(db, 'PostgrestException code=42501');
+      expect(errorLogLine(StateError(secret)), 'StateError');
+      expect(errorLogLine(Exception(secret)), isNot(contains(secret)));
     });
   });
 
