@@ -367,7 +367,7 @@ class Store extends ChangeNotifier {
   /// Legt die Standard-Kategorien an, falls keine (nicht gelöschte) da ist – also auch, wenn alle
   /// nur noch als gelöscht markiert sind (z. B. ein anderes Gerät hat offline die letzte gelöscht).
   void ensureDefaultCategories(List<DefaultCategory> defaults) {
-    if (_cats.values.any((c) => !c.deleted)) return;
+    if (defaults.isEmpty || _cats.values.any((c) => !c.deleted)) return;
     var pos = 0;
     for (final d in defaults) {
       _put(
@@ -1155,7 +1155,9 @@ class Store extends ChangeNotifier {
   bool toggleAllHabitsToday() {
     final k = isoDate(today());
     final hs = habits;
-    final all = hs.isNotEmpty && hs.every((h) => habitDone(h.id, k));
+    // Ohne Gewohnheiten gibt es nichts abzuhaken – kein Schreiben, kein Sync-Anstoß.
+    if (hs.isEmpty) return false;
+    final all = hs.every((h) => habitDone(h.id, k));
     for (final h in hs) {
       // Schon im Zielzustand: nicht neu stempeln und nicht noch einmal hochladen.
       if (habitDone(h.id, k) != !all) _setLog(h.id, k, !all);

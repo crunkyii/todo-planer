@@ -33,6 +33,19 @@ void main() {
     expect(store.categories.map((c) => c.name), ['Hausübung', 'Aufgabe']);
   });
 
+  test('Leere Listen: keine Kategorie, keine Gewohnheit – nichts geändert (DAT48-1, DAT66-1)', () async {
+    final empty = Store(LocalDb(NativeDatabase.memory()));
+    addTearDown(empty.db.close);
+    await empty.load();
+    var calls = 0;
+    empty.onLocalChange = () => calls++;
+    final before = empty.revision;
+    empty.ensureDefaultCategories(const []);
+    expect(empty.toggleAllHabitsToday(), isFalse, reason: 'nichts abgehakt');
+    expect(empty.revision, before);
+    expect(calls, 0, reason: 'kein Sync-Anstoß');
+  });
+
   test('Aufgabe anlegen, abhaken und wieder laden', () async {
     final t = add('Mathe', subs: [(title: 'Seite 12', done: false)]);
     store.toggleTask(t);
