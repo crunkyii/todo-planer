@@ -53,7 +53,7 @@ class Updater extends ChangeNotifier {
 
   /// Größer wird weder `latest.json` noch die Update-Datei angenommen.
   static const maxManifestBytes = 64 * 1024;
-  static const maxInstallerBytes = 300 * 1024 * 1024;
+  static const maxInstallerBytes = maxUpdateBytes;
   static const _timeout = Duration(seconds: 20);
 
   /// Gesamtzeit für `latest.json` bzw. die Datei: [_timeout] greift nur bei einer Pause, eine

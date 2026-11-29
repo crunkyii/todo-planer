@@ -124,8 +124,10 @@ Future<SimpleKeyPair> loadSigningKey(File file) async {
 Future<Map<String, String>> _entry(File file, String version, SimpleKeyPair pair, {bool android = false}) =>
     signedEntry(file.uri.pathSegments.last, file.readAsBytesSync(), version, pair, android: android);
 
-/// Prüft [entry] gegen [file], wie es die App nach dem Download macht: mit dem eingebauten Schlüssel.
+/// Prüft [entry] gegen [file], wie es die App nach dem Download macht: Größe und Signatur mit dem
+/// eingebauten Schlüssel. Die Adresse in [entry] prüft nur `UpdateManifest.parse` (eigene Release-Seite).
 Future<void> _verify(UpdateFile? entry, File file, String version, {bool android = false}) async {
+  checkUpdateSize(file.path, file.lengthSync());
   final hash = await Sha256().hash(file.readAsBytesSync());
   final ok =
       entry != null &&
@@ -139,17 +141,40 @@ Future<void> _verify(UpdateFile? entry, File file, String version, {bool android
   if (!ok) throw StateError('Die Signatur für ${file.path} würde in der App durchfallen.');
 }
 
-File _existing(String path, String ending) {
+/// Eine leere oder zu große Datei würde die App beim Download ablehnen.
+void checkUpdateSize(String path, int bytes) {
+  if (bytes == 0) throw StateError('Datei ist leer: $path');
+  if (bytes > maxUpdateBytes) {
+    throw StateError('Datei ist größer als ${maxUpdateBytes ~/ (1024 * 1024)} MB – die App nähme sie nicht an: $path');
+  }
+}
+
+/// Version ohne Bau-Nummer: Der Tag des Releases heißt `v1.2.3`, nicht `v1.2.3+4`.
+void checkReleaseVersion(String version) {
+  if (parseVersion(version) == null || version.contains('+')) {
+    throw ArgumentError('Ungültige Version (erwartet x.y.z ohne +Bau-Nummer): $version');
+  }
+}
+
+/// Die Datei muss so heißen, wie Skript, Installer und App sie erwarten – dann passt auch die
+/// Adresse in `latest.json` (keine Sonderzeichen, die GitHub beim Hochladen ändern würde).
+void checkReleaseName(String path, String version, {required bool android}) {
+  final expected = android ? 'todo-planer-$version.apk' : 'todo-planer-$version-setup.exe';
+  final name = File(path).uri.pathSegments.last;
+  if (name != expected) throw ArgumentError('Erwartet „$expected“ für Version $version: $path');
+}
+
+File _existing(String path, String version, {required bool android}) {
+  checkReleaseName(path, version, android: android);
   final file = File(path);
-  if (!path.toLowerCase().endsWith(ending)) throw ArgumentError('Erwartet eine $ending-Datei: $path');
   if (!file.existsSync()) throw ArgumentError('Datei fehlt: $path');
   return file;
 }
 
 Future<void> _sign(String installerPath, String version, String? apkPath) async {
-  if (parseVersion(version) == null) throw ArgumentError('Ungültige Version: $version');
-  final installer = _existing(installerPath, '.exe');
-  final apk = apkPath == null ? null : _existing(apkPath, '.apk');
+  checkReleaseVersion(version);
+  final installer = _existing(installerPath, version, android: false);
+  final apk = apkPath == null ? null : _existing(apkPath, version, android: true);
   final pair = await _loadKey();
   // Mit einem anderen Schlüssel als dem in der App würde jede installierte App das Update ablehnen.
   final public = base64Encode((await pair.extractPublicKey()).bytes);
@@ -164,7 +189,8 @@ Future<void> _sign(String installerPath, String version, String? apkPath) async 
   };
   final out = File('${installer.parent.path}${Platform.pathSeparator}latest.json');
   final body = '${const JsonEncoder.withIndent('  ').convert(manifest)}\n';
-  // So liest und prüft sie auch die App – was hier nicht durchgeht, käme dort nie an.
+  // So liest und prüft sie auch die App – was hier nicht durchgeht, käme dort nie an. Version und
+  // Dateinamen sind oben schon an das Release gebunden (checkReleaseVersion, checkReleaseName).
   final parsed = UpdateManifest.parse(body);
   await _verify(parsed.windows, installer, version);
   if (apk != null) await _verify(parsed.android, apk, version, android: true);

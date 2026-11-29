@@ -12,6 +12,10 @@ final latestManifestUrl = Uri.parse('https://github.com/crunkyii/todo-planer/rel
 /// dazu liegt nur am Rechner, an dem Releases gebaut werden (siehe `tool/release/sign.dart`).
 const updatePublicKey = 'V1d6vuvYDMZgex4hxbgqzKApaL5rHfgQSnz2nsRy08Q=';
 
+/// Größer nimmt die App keine Update-Datei an (`Updater.maxInstallerBytes`). Steht hier, weil auch
+/// `tool/release/sign.dart` die Grenze prüft und `updater.dart` sich nicht mit `dart run` laden lässt.
+const maxUpdateBytes = 300 * 1024 * 1024;
+
 /// „1.2.3“ (auch „1.2.3+4“) als Zahlenliste; `null`, wenn es keine solche Version ist.
 List<int>? parseVersion(String v) {
   final m = RegExp(r'^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(\+\d{1,9})?$').firstMatch(v);

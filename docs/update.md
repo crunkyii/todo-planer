@@ -54,7 +54,7 @@ Der Code dazu: [`lib/services/updater.dart`](../lib/services/updater.dart) (Prü
 
 ## Ein Release bauen
 
-Einmalig das Schlüsselpaar anlegen. Der private Schlüssel landet in `~/.todo-planer/update-signing.key` (anderer Ort: Umgebungsvariable `TODO_PLANER_SIGNING_KEY` – nie in den Projektordner, dort könnte er mit einem Commit ins Repository kommen), der öffentliche wird ausgegeben und gehört als `updatePublicKey` in `lib/services/update_manifest.dart`:
+Einmalig das Schlüsselpaar anlegen. Der private Schlüssel landet in `~/.todo-planer/update-signing.key` (anderer Ort: Umgebungsvariable `TODO_PLANER_SIGNING_KEY` mit einem absoluten Pfad außerhalb des Repos – nie in den Projektordner, dort könnte er mit einem Commit ins Repository kommen), der öffentliche wird ausgegeben und gehört als `updatePublicKey` in `lib/services/update_manifest.dart`:
 
 ```bash
 dart run tool/release/sign.dart keygen
@@ -72,7 +72,7 @@ Zuerst prüft das Skript, dass der Arbeitsordner keine offenen Änderungen hat, 
 
 Die drei Dateien aus `build/dist/` – `todo-planer-<Version>-setup.exe`, `todo-planer-<Version>.apk` und `latest.json` – an das GitHub-Release mit dem Tag `v<Version>` hängen. In den Release-Text die SHA-256-Prüfsumme des Installers schreiben (`Get-FileHash build/dist/todo-planer-<Version>-setup.exe`). Ab dann finden installierte Apps die neue Version.
 
-Geht der private Schlüssel verloren, können installierte Apps keine Updates mehr prüfen; dann braucht es einen neuen Schlüssel und eine von Hand installierte Version.
+Geht der private Schlüssel verloren, können installierte Apps keine Updates mehr prüfen; dann braucht es einen neuen Schlüssel (`sign.dart keygen --neu`) und eine von Hand installierte Version. Auf einem neuen Build-Rechner deshalb die vorhandene Schlüsseldatei kopieren, nicht neu erzeugen – `keygen` verweigert das, solange `updatePublicKey` gesetzt ist.
 
 ---
 
