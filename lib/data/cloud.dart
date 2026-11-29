@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'settings_store.dart';
@@ -88,7 +89,11 @@ class Cloud {
     // Besitzer geprüft ist.
     final previous = _active;
     _active = null;
-    if (previous != null) await Supabase.instance.dispose();
+    if (previous != null) {
+      // Die Sitzung der alten Datenbank nicht am Gerät (und am Server gültig) liegen lassen.
+      await _forgetSession();
+      await Supabase.instance.dispose();
+    }
     // Angemeldet wird nur mit E-Mail und Passwort. Sonst nähme das Paket jeden Link, der die App
     // öffnet (`todoplaner://…#access_token=…`), als Anmelde-Rückruf – ein fremder Link könnte
     // die App so ohne Passwort in ein anderes Konto umschalten.
@@ -98,6 +103,17 @@ class Cloud {
       authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
     );
     _active = c;
+  }
+
+  /// Meldet vor dem Wechsel ab (nur diese Sitzung, andere Geräte bleiben angemeldet). Ohne Netz bleibt das Token am Server gültig, die lokale Sitzung
+  /// entfernt das Paket trotzdem (vor der Anfrage an den Server).
+  Future<void> _forgetSession() async {
+    if (client.auth.currentSession == null) return;
+    try {
+      await client.auth.signOut().timeout(_authTimeout);
+    } on Object catch (e) {
+      debugPrint('Abmelden vor dem Datenbank-Wechsel fehlgeschlagen: ${e.runtimeType}');
+    }
   }
 
   Session? get session => ready ? client.auth.currentSession : null;

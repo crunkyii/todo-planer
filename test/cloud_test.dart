@@ -167,5 +167,44 @@ void main() {
       expect(identical(cloud.client, first), isFalse);
       expect(cloud.client.rest.url, startsWith(other.url));
     });
+
+    // DAT01-3: Beim Wechsel der Datenbank wird die alte Sitzung abgemeldet, nicht nur liegen gelassen.
+    test('Cloud.init: Wechsel der Datenbank meldet die alte Sitzung ab', () async {
+      String part(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+      final exp = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
+      final token = '${part({'alg': 'HS256'})}.${part({'sub': 'u1', 'role': 'authenticated', 'exp': exp})}.sig';
+      final session = {
+        'access_token': token,
+        'refresh_token': 'refresh-1',
+        'token_type': 'bearer',
+        'expires_in': 3600,
+        'expires_at': exp,
+        'user': {
+          'id': 'u1',
+          'aud': 'authenticated',
+          'app_metadata': <String, Object?>{},
+          'user_metadata': <String, Object?>{},
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      };
+      // Beide Testserver laufen auf localhost – das Paket legt die Sitzung für beide unter
+      // demselben Schlüssel ab. Ohne Abmelden wäre man in der neuen Datenbank sofort angemeldet.
+      SharedPreferences.setMockInitialValues({'sb-localhost-auth-token': jsonEncode(session)});
+      final cloud = Cloud();
+      await cloud.init(CloudConfig(server.url, 'sb_publishable_test_key_123'));
+      addTearDown(Supabase.instance.dispose);
+      expect(cloud.user?.id, 'u1');
+      // Das Paket stellt die gespeicherte Sitzung im Hintergrund wieder her – abwarten.
+      await cloud.authChanges.firstWhere((s) => s.event == AuthChangeEvent.initialSession);
+
+      final other = await FakeSupabase.start();
+      addTearDown(other.stop);
+      await cloud.init(CloudConfig(other.url, 'sb_publishable_test_key_123'));
+      expect(server.calls['POST logout'], 1, reason: 'am alten Server abgemeldet');
+      expect(cloud.session, isNull);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(prefs.getString('sb-localhost-auth-token'), isNull);
+    });
   });
 }
