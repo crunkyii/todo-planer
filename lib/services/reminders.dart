@@ -127,6 +127,29 @@ Future<bool> scheduleExactOrInexact(
   return false;
 }
 
+/// Plant [items] einzeln mit [schedule]. Scheitert einer, kommen die übrigen trotzdem dran.
+/// Was inzwischen zu knapp oder vorbei ist ([remindMinLead]), wird übersprungen. Hört auf, sobald
+/// [stale] `true` liefert (eine neuere Planung läuft). Ergebnis: ob keiner gescheitert ist.
+Future<bool> scheduleEach(
+  List<Reminder> items,
+  Future<void> Function(Reminder r) schedule, {
+  bool Function()? stale,
+  DateTime Function()? now,
+}) async {
+  var ok = true;
+  for (final r in items) {
+    if (stale?.call() ?? false) break;
+    if (!_stillAhead(r.at, (now ?? clock)())) continue;
+    try {
+      await schedule(r);
+    } on Object catch (e) {
+      ok = false;
+      debugPrint('Erinnerung konnte nicht geplant werden: ${e.runtimeType}');
+    }
+  }
+  return ok;
+}
+
 /// Erinnerungen per System-Benachrichtigung (Android, Windows). Unter Linux kann das
 /// Plugin nicht vorplanen – dort erinnert die App, solange sie läuft (Timer).
 class Reminders {
@@ -210,16 +233,17 @@ class Reminders {
   /// Plant alle Erinnerungen neu. [enabled] = Schalter „Erinnerungen“,
   /// [exact] = pünktlich, sofern das System es erlaubt. Läuft noch eine Planung,
   /// hört sie auf – sonst legte sie nach dem Löschen hier noch Veraltetes an.
-  Future<void> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) {
+  /// Ergebnis: `false`, wenn etwas nicht geplant werden konnte – dann lohnt ein neuer Versuch.
+  Future<bool> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) {
     final run = ++_run;
-    final next = _last.then((_) => run == _run ? _reschedule(items, run, enabled: enabled, exact: exact) : null);
+    final next = _last.then<bool>((_) => run == _run ? _reschedule(items, run, enabled: enabled, exact: exact) : true);
     // Die Kette darf an einem Fehler nicht hängen bleiben: sonst liefe keine spätere Planung mehr.
     _last = next.then<void>((_) {}, onError: (Object e) => debugPrint('Planung fehlgeschlagen: ${e.runtimeType}'));
     return next;
   }
 
-  Future<void> _reschedule(List<Reminder> items, int run, {required bool enabled, required bool exact}) async {
-    if (!_ready) return;
+  Future<bool> _reschedule(List<Reminder> items, int run, {required bool enabled, required bool exact}) async {
+    if (!_ready) return true;
     for (final t in _timers) {
       t.cancel();
     }
@@ -227,15 +251,13 @@ class Reminders {
     try {
       // Am Handy bleibt stehen, was schon angezeigt wird; nur das Geplante fällt weg.
       if (_canSchedule) await (Platform.isAndroid ? _plugin.cancelAllPendingNotifications() : _plugin.cancelAll());
-      if (!enabled || items.isEmpty) return;
+      if (!enabled || items.isEmpty) return true;
       if (Platform.isAndroid && !_asked) {
         _asked = true;
         await _android?.requestNotificationsPermission();
       }
       var precise = exact && exactAllowed.value == true;
-      for (final r in items) {
-        if (run != _run) return;
-        if (!_stillAhead(r.at, clock())) continue;
+      return await scheduleEach(items, stale: () => run != _run, (r) async {
         if (_canSchedule) {
           precise = await scheduleExactOrInexact(
             (mode) => _plugin.zonedSchedule(
@@ -250,14 +272,15 @@ class Reminders {
           );
         } else {
           final wait = r.at.difference(DateTime.now());
-          if (wait.inDays > 7) continue;
+          if (wait.inDays > 7) return;
           _timers.add(
             Timer(wait, () => _plugin.show(id: r.id, title: r.title, body: r.body, notificationDetails: _details)),
           );
         }
-      }
+      });
     } on Object catch (e) {
       debugPrint('Erinnerungen konnten nicht geplant werden: ${e.runtimeType}');
+      return false;
     }
   }
 }

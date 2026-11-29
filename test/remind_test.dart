@@ -60,7 +60,10 @@ class _FakeReminders extends Reminders {
   }
 
   @override
-  Future<void> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) async => lastExact = exact;
+  Future<bool> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) async {
+    lastExact = exact;
+    return true;
+  }
 }
 
 void main() {
@@ -587,6 +590,25 @@ void main() {
           [genau, ungenau],
         ],
       );
+    });
+
+    test('Scheitert ein Eintrag, werden die übrigen trotzdem geplant', () async {
+      final n = DateTime(2026, 11, 18, 9);
+      Reminder r(int id, {int min = 60}) => Reminder(
+        id: id,
+        at: n.add(Duration(minutes: min)),
+        title: '$id',
+        body: '',
+      );
+      final planned = <int>[];
+      final ok = await scheduleEach([r(1), r(2), r(3, min: 0), r(4)], (x) async {
+        if (x.id == 2) throw PlatformException(code: 'invalid_date');
+        planned.add(x.id);
+      }, now: () => n);
+      expect(ok, isFalse);
+      expect(planned, [1, 4], reason: '3 ist inzwischen zu knapp und fällt still weg');
+      expect(await scheduleEach([r(1)], (_) async {}, now: () => n), isTrue);
+      expect(await scheduleEach([r(1)], (_) async => fail('veraltet'), stale: () => true, now: () => n), isTrue);
     });
 
     testWidgets('Schalter: nur mit Android, fragt nur beim Einschalten, abwählbar', (tester) async {

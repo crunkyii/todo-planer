@@ -431,7 +431,15 @@ class AppServices extends ChangeNotifier {
           '${isoDate(today())}|${settings.remind}|$exact|${items.map((r) => '${r.id}@${r.at.millisecondsSinceEpoch}:${r.title}:${r.body}').join(',')}';
       if (sig == _reminderSig) return;
       _reminderSig = sig;
-      unawaited(reminders.reschedule(items, enabled: settings.remind, exact: exact));
+      // Ging etwas schief, plant die nächste Änderung alles noch einmal.
+      void retry() {
+        if (_reminderSig == sig) _reminderSig = null;
+      }
+      unawaited(
+        reminders.reschedule(items, enabled: settings.remind, exact: exact).then((ok) {
+          if (!ok) retry();
+        }, onError: (Object _) => retry()),
+      );
     });
   }
 
