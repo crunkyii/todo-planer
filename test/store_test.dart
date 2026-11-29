@@ -823,4 +823,140 @@ void main() {
       expect(store.pending, again.pending);
     });
   });
+
+  group('Einzelne Store-Funktionen', () {
+    Future<Map<String, Object?>> row(TableSpec t, String id) async {
+      await store.flush();
+      return (await store.db.all(t)).firstWhere((r) => r['id'] == id);
+    }
+
+    Future<bool> dirty(TableSpec t, String id) async => (await store.db.dirtyRows(t)).any((r) => r['id'] == id);
+
+    Future<void> clean() async {
+      await store.flush();
+      for (final t in [categoriesTable, tasksTable, subtasksTable, habitsTable, blocksTable, boardColumnsTable]) {
+        await store.markClean(t, await store.db.dirtyRows(t));
+      }
+    }
+
+    test('setTaskTime: ohne Änderung nichts, sonst Uhrzeit und Erinnerung, ohne remind bleibt sie', () async {
+      final t = store.addTask(
+        title: 'Block',
+        categoryId: store.categories.first.id,
+        dueDate: today(),
+        dueTime: 600,
+        remind: 30,
+        subs: const [],
+      );
+      await clean();
+      final before = await row(tasksTable, t.id);
+      var calls = 0;
+      store.addListener(() => calls++);
+
+      store.setTaskTime(store.taskById(t.id)!, 600);
+      store.setTaskTime(store.taskById(t.id)!, 600, remind: 30);
+      expect(calls, 0);
+      expect(await dirty(tasksTable, t.id), isFalse);
+      expect((await row(tasksTable, t.id))['updated_at'], before['updated_at']);
+
+      store.setTaskTime(store.taskById(t.id)!, 720, remind: remindNone);
+      var x = store.taskById(t.id)!;
+      expect((x.dueTime, x.remind), (720, remindNone));
+      expect(await dirty(tasksTable, t.id), isTrue);
+      final saved = await row(tasksTable, t.id);
+      expect((saved['due_time'], saved['remind_min']), ('12:00', remindNone));
+
+      store.setTaskTime(x, 780);
+      x = store.taskById(t.id)!;
+      expect((x.dueTime, x.remind), (780, remindNone), reason: 'remind weggelassen: alter Wert bleibt');
+    });
+
+    test('updateHabit: nur die geänderte Gruppe bekommt einen neuen Stempel, ohne Änderung bleibt updated_at', () async {
+      store.addHabit(name: 'Lesen', color: '#000000');
+      final h = store.habits.single;
+      await clean();
+      final before = await row(habitsTable, h.id);
+      final oldTimes = decodeFieldTimes(before[fieldTimesColumn]) as Map;
+
+      store.updateHabit(h, color: '#FFFFFF');
+      final after = await row(habitsTable, h.id);
+      final times = decodeFieldTimes(after[fieldTimesColumn]) as Map;
+      expect((after['name'], after['color']), ('Lesen', '#FFFFFF'));
+      expect(await dirty(habitsTable, h.id), isTrue);
+      expect(DateTime.parse(times['color'] as String).isAfter(DateTime.parse(oldTimes['color'] as String)), isTrue);
+      expect(
+        (times['name'], times['position'], times['deleted']),
+        (oldTimes['name'], oldTimes['position'], oldTimes['deleted']),
+      );
+      expect(after['updated_at'], times['color']);
+
+      store.updateHabit(store.habitById(h.id)!, name: 'Lesen', color: '#FFFFFF');
+      expect((await row(habitsTable, h.id))['updated_at'], after['updated_at'], reason: 'nichts geändert');
+    });
+
+    test('deleteBlock: weg aus blocks, in der Warteschlange; Rückgängig holt ihn zurück', () async {
+      store.addBlocks(name: 'Sport', color: '#000000', days: [0], start: 600, end: 660, repeat: true, weekStart: today());
+      final b = store.blocks.single;
+      await clean();
+      final undo = store.deleteBlock(b);
+      expect(store.blocks, isEmpty);
+      expect(store.blocksFor(0, monday(today())), isEmpty);
+      expect(await dirty(blocksTable, b.id), isTrue);
+      expect((await row(blocksTable, b.id))['deleted'], 1);
+
+      await clean();
+      undo();
+      expect(store.blocks.map((x) => x.id), [b.id]);
+      expect(await dirty(blocksTable, b.id), isTrue);
+      expect((await row(blocksTable, b.id))['deleted'], 0);
+    });
+
+    test('deleteBoardColumn: Rückgängig ist wieder da und kommt am anderen Gerät an', () async {
+      store.saveBoardColumn(
+        null,
+        name: 'Schule',
+        color: '#000000',
+        categories: [],
+        periods: [],
+        status: ColumnStatus.all,
+        query: '',
+      );
+      final c = store.boardColumns.single;
+      final other = Store(LocalDb(NativeDatabase.memory()));
+      addTearDown(() async {
+        await other.refreshPending();
+        await other.db.close();
+      });
+      await other.load();
+      Future<void> send() async {
+        await store.flush();
+        await other.applyRemote(boardColumnsTable, await store.db.dirtyRows(boardColumnsTable));
+        await clean();
+      }
+
+      await send();
+      expect(other.boardColumns.map((x) => x.id), [c.id]);
+      final undo = store.deleteBoardColumn(c);
+      await send();
+      expect(other.boardColumns, isEmpty);
+      undo();
+      expect(store.boardColumns.map((x) => x.id), [c.id]);
+      await send();
+      expect(other.boardColumns.map((x) => x.name), ['Schule']);
+    });
+
+    test('markAllDirty: alles wieder in der Warteschlange (Umzug in ein neues Konto)', () async {
+      final t = add('Mathe', subs: [(title: 'x', done: false)]);
+      store.addHabit(name: 'Lesen', color: '#000000');
+      await clean();
+      await store.refreshPending();
+      expect(store.pending, 0);
+      await store.markAllDirty();
+      expect(store.pending, greaterThan(0));
+      expect(await dirty(tasksTable, t.id), isTrue);
+      expect(await dirty(subtasksTable, t.subs.single.id), isTrue);
+      expect(await dirty(habitsTable, store.habits.single.id), isTrue);
+      expect(await dirty(categoriesTable, store.categories.first.id), isTrue);
+    });
+  });
 }
