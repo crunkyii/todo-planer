@@ -58,6 +58,8 @@ class HomeWidgets {
       if (await _channel.invokeMethod<String>('initialAction') == 'new_task') _newTask();
     } on MissingPluginException {
       // Tests und andere Plattformen: kein Widget-Kanal.
+    } on PlatformException catch (e) {
+      debugPrint('Widget-Start nicht abgefragt: ${e.code}');
     }
   }
 
@@ -78,6 +80,10 @@ class HomeWidgets {
       // Tests: kein Widget-Kanal.
     } on PlatformException catch (e) {
       debugPrint('Widget-Gewohnheiten nicht übernommen: ${e.code}');
+    } on Object catch (e) {
+      // Nicht quittiert: Der Merkzettel kommt beim nächsten Mal wieder. Der Start der App und
+      // die Abfrage eines „+“-Tipps danach hängen nicht daran.
+      debugPrint('Widget-Gewohnheiten nicht übernommen: ${e.runtimeType}');
     }
   }
 
@@ -98,12 +104,14 @@ class HomeWidgets {
     _last = json;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(prefsKey, json);
+      if (!await prefs.setString(prefsKey, json)) throw StateError('nicht gespeichert');
       await _channel.invokeMethod<void>('update');
     } on MissingPluginException {
       // Tests: kein Widget-Kanal.
-    } on PlatformException catch (e) {
-      debugPrint('Widgets nicht aktualisiert: ${e.code}');
+    } on Object catch (e) {
+      // Beim nächsten Anstoß denselben Stand noch einmal versuchen.
+      if (_last == json) _last = null;
+      debugPrint('Widgets nicht aktualisiert: ${e is PlatformException ? e.code : e.runtimeType}');
     }
   }
 }

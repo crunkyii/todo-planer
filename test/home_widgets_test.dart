@@ -263,6 +263,56 @@ void main() {
     await finishApp(tester, app);
   });
 
+  testWidgets('scheitert das Aktualisieren, wird derselbe Stand beim nächsten Mal wieder versucht', (tester) async {
+    // Befund ERR-10: Vorher galt der Stand schon vor dem Schreiben als erledigt.
+    useFixedClock();
+    final l = l10n('de');
+    final app = await makeServices();
+    seedDemo(app.store, l);
+    var updates = 0;
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'update' && ++updates == 1) throw PlatformException(code: 'kaputt');
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final w = HomeWidgets();
+      await w.push(app.store, l, themeId: 'wald');
+      await w.push(app.store, l, themeId: 'wald');
+      await w.push(app.store, l, themeId: 'wald');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    expect(updates, 2, reason: 'nach dem Fehler noch einmal, danach unverändert nicht mehr');
+    await finishApp(tester, app);
+  });
+
+  testWidgets('Fehler beim Abholen der Haken oder des „+“-Starts landen nicht beim Aufrufer', (tester) async {
+    // Befunde SVC18-1, SVC19-1.
+    final app = await makeServices();
+    final calls = <String>[];
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'takeHabitToggles') return 'kein json';
+      if (call.method == 'initialAction') throw PlatformException(code: 'kaputt');
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await HomeWidgets().listen(() {}, store: app.store);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    expect(calls, contains('initialAction'));
+    await finishApp(tester, app);
+  });
+
   test('„+“ im Widget wird nachgereicht, sobald die App zuhört', () async {
     final w = HomeWidgets();
     var opened = 0;
