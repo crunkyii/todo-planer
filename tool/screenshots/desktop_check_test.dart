@@ -2,6 +2,9 @@
 // am Computer aussieht (erfundene Beispiel-Daten, ohne Gerät und ohne Datenbank):
 //
 //   flutter test tool/screenshots/desktop_check_test.dart --update-goldens
+//
+// Nur mit `--update-goldens` sinnvoll: `build/` ist nicht im Repo, ohne den Schalter fehlt jedes
+// Vergleichsbild und alle Tests schlagen fehl.
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -51,9 +54,16 @@ void main() {
         final app = await makeServices(mode: size.value.mode);
         seedDemo(app.store, l);
         await pumpApp(tester, app, size: size.value.size);
-        await s.open(tester, l);
-        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../build/shots/${size.key}-${s.file}.png'));
-        await finishApp(tester, app);
+        // Auch wenn der Vergleich scheitert aufräumen – sonst überdecken offene Timer die Ursache.
+        try {
+          await s.open(tester, l);
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('../../build/shots/${size.key}-${s.file}.png'),
+          );
+        } finally {
+          await finishApp(tester, app);
+        }
       });
     }
   }

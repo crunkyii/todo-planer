@@ -32,6 +32,9 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+# Vergleichsbilder fehlgeschlagener Golden-Tests
+/test/failures/
+/tool/screenshots/failures/
 
 # Symbolication related
 app.*.symbols
