@@ -53,12 +53,13 @@ object HabitToggles {
                 val h = habits.getJSONObject(i)
                 if (h.optString("id") != habitId) continue
                 val old = h.optJSONArray("days") ?: JSONArray()
+                val others = (0 until old.length()).map(old::optString).filter { it != today }
+                val was = others.size != old.length()
+                // Neuester Tag zuerst, wie die App schreibt (home_widgets.dart): Zieht die App den
+                // Haken nach, ist das JSON gleich, und Widgets.updateAll muss nicht neu zeichnen.
                 val days = JSONArray()
-                var was = false
-                for (j in 0 until old.length()) {
-                    if (old.optString(j) == today) was = true else days.put(old.optString(j))
-                }
                 if (!was) days.put(today)
+                others.forEach(days::put)
                 h.put("days", days)
                 result = !was
                 break

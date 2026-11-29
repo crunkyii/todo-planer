@@ -64,7 +64,11 @@ class WidgetListService : RemoteViewsService() {
             val cfg = WidgetConfig.load(context, widgetId)
             data = WidgetData.load(context)
             look = WidgetLook(context, cfg, data)
-            tasks = if (mode == ListMode.TODAY) data.dueToday(cfg.cats) else data.upcoming(cfg.cats, cfg.range)
+            tasks = when (mode) {
+                ListMode.TODAY -> data.dueToday(cfg.cats)
+                ListMode.UPCOMING -> data.upcoming(cfg.cats, cfg.range)
+                ListMode.HABITS -> emptyList()
+            }
         }
 
         override fun onDestroy() {}

@@ -36,7 +36,7 @@ object Widgets {
     const val EXTRA_HABIT_DAY = "habit_day"
     const val EXTRA_COUNT = "count_only"
 
-    private val listWidgets = mapOf(
+    private val listWidgets: Map<Class<*>, ListMode> = mapOf(
         TodayWidget::class.java to ListMode.TODAY,
         UpcomingWidget::class.java to ListMode.UPCOMING,
         HabitsWidget::class.java to ListMode.HABITS,
@@ -70,13 +70,29 @@ object Widgets {
         drawnNight = systemNight(context)
         val mgr = AppWidgetManager.getInstance(context)
         val data = WidgetData.load(context)
-        for ((cls, mode) in listWidgets) {
-            for (id in mgr.getAppWidgetIds(ComponentName(context, cls))) updateList(context, mgr, id, mode, data)
+        var any = false
+        for (cls in listWidgets.keys + CountWidget::class.java) {
+            val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
+            draw(context, mgr, cls, ids, data)
+            any = any || ids.isNotEmpty()
         }
-        val counts = mgr.getAppWidgetIds(ComponentName(context, CountWidget::class.java))
-        for (id in counts) updateCount(context, mgr, id, data)
-        val any = counts.isNotEmpty() || listWidgets.keys.any { mgr.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
         scheduleRefresh(context, if (any) data.nextChangeMillis() else null)
+    }
+
+    /**
+     * Android verlangt neue Zeilen für einzelne Widgets einer Art (beim Hinzufügen und im
+     * 30-Minuten-Takt, der für jede Art eigens läuft): nur diese zeichnen, nicht alle anderen mit.
+     */
+    fun update(context: Context, provider: Class<*>, ids: IntArray) {
+        if (ids.isEmpty()) return
+        val data = WidgetData.load(context)
+        draw(context, AppWidgetManager.getInstance(context), provider, ids, data)
+        scheduleRefresh(context, data.nextChangeMillis())
+    }
+
+    private fun draw(context: Context, mgr: AppWidgetManager, provider: Class<*>, ids: IntArray, data: WidgetData) {
+        val kind = listWidgets[provider]
+        for (id in ids) if (kind != null) updateList(context, mgr, id, kind, data) else updateCount(context, mgr, id, data)
     }
 
     /**
@@ -287,7 +303,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
 }
 
 abstract class BaseWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) = Widgets.updateAll(context)
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) = Widgets.update(context, javaClass, ids)
 
     /** Widget vom Startbildschirm entfernt: seine Einstellungen löschen. */
     override fun onDeleted(context: Context, ids: IntArray) = WidgetConfig.delete(context, ids)
