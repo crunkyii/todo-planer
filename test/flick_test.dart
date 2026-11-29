@@ -278,9 +278,48 @@ void main() {
         'Today, Wednesday, November 18 · nothing open',
         'Nothing due',
       ]);
+      final rows = flickTodayEntries(app.store, l);
+      expect(flickTaskForRow(app.store, l, rows[1]), isNull, reason: '„Nichts fällig“ hat keine Aufgabe');
       await app.store.refreshPending();
       await app.store.db.close();
     });
+
+    test('Höchstens ${FlickExport.maxEntries} Zeilen, Kopfzeile zählt alle, gleiche Titel getrennt', () async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      app.store.ensureDefaultCategories([(name: 'Aufgabe', color: '#34C38F', offset: 0)]);
+      final cat = app.store.categories.first.id;
+      for (var i = 0; i < 55; i++) {
+        final at = 12 * 60 + i;
+        app.store.addTask(title: 'Lesen', categoryId: cat, dueDate: today(), dueTime: at, subs: const []);
+      }
+      final rows = flickTodayEntries(app.store, l);
+      expect(rows, hasLength(FlickExport.maxEntries));
+      expect(_visible(rows.first), 'Heute, Mittwoch, 18. November · 55 offen');
+      expect(_visible(rows.last), '12∶48 Lesen', reason: 'die 49. Aufgabe; der Rest fehlt');
+      final picked = {for (final r in rows.skip(1)) flickTaskForRow(app.store, l, r)?.id};
+      expect(picked, hasLength(FlickExport.maxEntries - 1), reason: 'jede Zeile ihre eigene Aufgabe');
+      expect(picked, isNot(contains(null)));
+      await app.store.refreshPending();
+      await app.store.db.close();
+    });
+  });
+
+  group('FlickExport aus', () {
+    test('ohne Ordner: push, iconDir und writeIcons tun nichts', () async {
+      final f = FlickExport.off();
+      expect((f.dir, f.iconDir, f.hasFiles), (null, null, false));
+      await f.push(['00 · A']);
+      await f.writeIcons(_NoAssets());
+      await f.removeAll();
+    });
+
+    test('Standard-Ordner unter %LOCALAPPDATA%', () {
+      final base = Platform.environment['LOCALAPPDATA'];
+      final want = base == null || base.isEmpty ? null : '$base\\ToDo Planer\\Flick\\Heute';
+      expect(FlickExport.defaultDir(), want);
+    }, skip: !Platform.isWindows);
   });
 
   group('FlickExport', () {
@@ -365,6 +404,28 @@ void main() {
       Directory('${dir.path}${sep}02 · Neu').createSync();
       await f.push(null);
       expect(folders(dir), hasLength(2), reason: 'derselbe Stand schreibt kein zweites Mal');
+    });
+
+    test('Gleicher Stand schreibt nichts; schnelle Aufrufe laufen nacheinander', () async {
+      final dir = Directory('${tmp.path}${Platform.pathSeparator}Heute');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · A']);
+      dir.deleteSync(recursive: true);
+      await f.push(['00 · A']);
+      expect(dir.existsSync(), isFalse, reason: 'unverändert: kein Schreiben');
+
+      final runs = [f.push(['00 · A', '01 · B']), f.push(['00 · C']), f.push(['00 · C', '01 · D'])];
+      await Future.wait(runs);
+      expect(folders(dir), ['00 · C', '01 · D'], reason: 'der letzte Stand gewinnt');
+    });
+
+    test('Fehler beim Schreiben: kein Absturz, der gleiche Stand wird später noch einmal versucht', () async {
+      final dir = File('${tmp.path}${Platform.pathSeparator}Heute')..writeAsStringSync('im Weg');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · A']); // eine Datei statt des Ordners: create schlägt fehl
+      dir.deleteSync();
+      await f.push(['00 · A']);
+      expect(folders(Directory(dir.path)), ['00 · A']);
     });
 
     test('Ausschalten ohne Ordner legt nichts an', () async {
@@ -813,4 +874,10 @@ class _SliceBundle extends AssetBundle {
 
   @override
   Future<T> loadStructuredData<T>(String key, Future<T> Function(String value) parser) => throw UnimplementedError();
+}
+
+/// Ein Bündel ohne Inhalt: jeder Zugriff wäre ein Fehler.
+class _NoAssets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) => throw StateError('nichts laden: $key');
 }
