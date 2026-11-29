@@ -11,4 +11,16 @@
     <string name="widget_habits_name">Abitudini</string>
     <string name="widget_habits_desc">Le tue abitudini e se sono fatte oggi</string>
     <string name="widget_new_task">Nuova attività</string>
+    <!-- Ersatz, wenn die App noch keine Texte geschrieben hat (ältere Daten); {} = Platzhalter. -->
+    <string name="widget_fb_today">Oggi</string>
+    <string name="widget_fb_tomorrow">Domani</string>
+    <string name="widget_fb_yesterday">Ieri</string>
+    <string name="widget_fb_overdue">In ritardo</string>
+    <string name="widget_fb_upcoming">In arrivo</string>
+    <string name="widget_fb_habits">Abitudini</string>
+    <string name="widget_fb_nothing_due">Niente in scadenza.</string>
+    <string name="widget_fb_no_habits">Ancora nessuna abitudine.</string>
+    <string name="widget_fb_until">entro: {}</string>
+    <string name="widget_fb_habit_done">{}, fatto oggi</string>
+    <string name="widget_fb_habit_open">{}, da fare oggi</string>
 </resources>

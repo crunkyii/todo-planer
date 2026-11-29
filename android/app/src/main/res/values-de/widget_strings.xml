@@ -9,4 +9,16 @@
     <string name="widget_habits_name">Gewohnheiten</string>
     <string name="widget_habits_desc">Deine Gewohnheiten und ob sie heute erledigt sind</string>
     <string name="widget_new_task">Neue Aufgabe</string>
+    <!-- Ersatz, wenn die App noch keine Texte geschrieben hat (ältere Daten); {} = Platzhalter. -->
+    <string name="widget_fb_today">Heute</string>
+    <string name="widget_fb_tomorrow">Morgen</string>
+    <string name="widget_fb_yesterday">Gestern</string>
+    <string name="widget_fb_overdue">Überfällig</string>
+    <string name="widget_fb_upcoming">Demnächst</string>
+    <string name="widget_fb_habits">Gewohnheiten</string>
+    <string name="widget_fb_nothing_due">Nichts fällig.</string>
+    <string name="widget_fb_no_habits">Noch keine Gewohnheiten.</string>
+    <string name="widget_fb_until">bis: {}</string>
+    <string name="widget_fb_habit_done">{}, heute erledigt</string>
+    <string name="widget_fb_habit_open">{}, heute offen</string>
 </resources>

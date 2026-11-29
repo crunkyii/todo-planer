@@ -11,4 +11,16 @@
     <string name="widget_habits_name">Habits</string>
     <string name="widget_habits_desc">Your habits and whether they are done today</string>
     <string name="widget_new_task">New task</string>
+    <!-- Ersatz, wenn die App noch keine Texte geschrieben hat (ältere Daten); {} = Platzhalter. -->
+    <string name="widget_fb_today">Today</string>
+    <string name="widget_fb_tomorrow">Tomorrow</string>
+    <string name="widget_fb_yesterday">Yesterday</string>
+    <string name="widget_fb_overdue">Overdue</string>
+    <string name="widget_fb_upcoming">Upcoming</string>
+    <string name="widget_fb_habits">Habits</string>
+    <string name="widget_fb_nothing_due">Nothing due.</string>
+    <string name="widget_fb_no_habits">No habits yet.</string>
+    <string name="widget_fb_until">by: {}</string>
+    <string name="widget_fb_habit_done">{}, done today</string>
+    <string name="widget_fb_habit_open">{}, not done today</string>
 </resources>

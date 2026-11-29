@@ -132,19 +132,19 @@ object Widgets {
         val look = WidgetLook(context, cfg, data)
         val (title, count, empty) = when (mode) {
             ListMode.TODAY -> Triple(
-                data.label("today", "Heute"),
+                data.label("today", R.string.widget_fb_today),
                 data.dueToday(cfg.cats).size.toString(),
-                data.label("nothingDue", "Nichts fällig."),
+                data.label("nothingDue", R.string.widget_fb_nothing_due),
             )
             ListMode.UPCOMING -> Triple(
-                data.label("upcoming", "Demnächst"),
+                data.label("upcoming", R.string.widget_fb_upcoming),
                 data.upcomingCount(cfg.cats, cfg.range),
-                data.label("nothingDue", "Nichts fällig."),
+                data.label("nothingDue", R.string.widget_fb_nothing_due),
             )
             ListMode.HABITS -> Triple(
-                data.label("habits", "Gewohnheiten"),
+                data.label("habits", R.string.widget_fb_habits),
                 habitCount(data),
-                data.label("noHabits", "Noch keine Gewohnheiten."),
+                data.label("noHabits", R.string.widget_fb_no_habits),
             )
         }
         look.background(v)
@@ -175,7 +175,7 @@ object Widgets {
         v.setTextViewText(R.id.empty, empty)
         look.text(v, R.id.empty) { it.sub }
         look.tint(v, R.id.plus) { it.accent }
-        v.setContentDescription(R.id.plus, data.label("newTask", "Neue Aufgabe"))
+        v.setContentDescription(R.id.plus, data.label("newTask", R.string.widget_new_task))
         v.setViewVisibility(R.id.plus, if (mode == ListMode.HABITS) View.GONE else View.VISIBLE)
 
         // Jede Liste braucht eine eigene Adresse, sonst teilt Android sie zwischen den Widgets.
@@ -227,11 +227,11 @@ object Widgets {
         look.background(v)
         v.setTextViewText(R.id.number, due.size.toString())
         look.text(v, R.id.number) { it.accent }
-        v.setTextViewText(R.id.label, data.label("today", "Heute"))
+        v.setTextViewText(R.id.label, data.label("today", R.string.widget_fb_today))
         look.text(v, R.id.label) { it.text }
         look.text(v, R.id.extra) { it.overdue }
         v.setViewVisibility(R.id.extra, if (overdue > 0) View.VISIBLE else View.GONE)
-        v.setTextViewText(R.id.extra, "${data.label("overdue", "Überfällig")}: $overdue")
+        v.setTextViewText(R.id.extra, "${data.label("overdue", R.string.widget_fb_overdue)}: $overdue")
         v.setOnClickPendingIntent(R.id.root, openApp(context, null))
         mgr.updateAppWidget(id, v)
     }

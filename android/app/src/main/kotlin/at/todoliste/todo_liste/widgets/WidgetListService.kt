@@ -87,7 +87,7 @@ class WidgetListService : RemoteViewsService() {
                 v.setImageViewResource(R.id.mark, if (done) R.drawable.widget_check else R.drawable.widget_circle)
                 look.tint(v, R.id.mark) { if (done) h.color else it.sub }
                 // Der Zustand steht nur im Symbol (für den Bildschirmleser ausgeblendet): darum hier sagen.
-                val state = if (done) data.label("habitDone", "{}, heute erledigt") else data.label("habitOpen", "{}, heute offen")
+                val state = if (done) data.label("habitDone", R.string.widget_fb_habit_done) else data.label("habitOpen", R.string.widget_fb_habit_open)
                 v.setContentDescription(R.id.row, state.replace("{}", h.name))
             } else {
                 val t = tasks.getOrNull(position) ?: return v

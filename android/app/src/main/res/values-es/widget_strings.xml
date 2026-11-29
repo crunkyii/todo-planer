@@ -11,4 +11,16 @@
     <string name="widget_habits_name">Hábitos</string>
     <string name="widget_habits_desc">Tus hábitos y si están hechos hoy</string>
     <string name="widget_new_task">Nueva tarea</string>
+    <!-- Ersatz, wenn die App noch keine Texte geschrieben hat (ältere Daten); {} = Platzhalter. -->
+    <string name="widget_fb_today">Hoy</string>
+    <string name="widget_fb_tomorrow">Mañana</string>
+    <string name="widget_fb_yesterday">Ayer</string>
+    <string name="widget_fb_overdue">Con retraso</string>
+    <string name="widget_fb_upcoming">Próximas</string>
+    <string name="widget_fb_habits">Hábitos</string>
+    <string name="widget_fb_nothing_due">Nada pendiente.</string>
+    <string name="widget_fb_no_habits">Aún no hay hábitos.</string>
+    <string name="widget_fb_until">para: {}</string>
+    <string name="widget_fb_habit_done">{}, hecho hoy</string>
+    <string name="widget_fb_habit_open">{}, pendiente hoy</string>
 </resources>

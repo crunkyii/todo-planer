@@ -3,6 +3,7 @@ package at.todoliste.todo_liste.widgets
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import at.todoliste.todo_liste.R
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
@@ -52,6 +53,8 @@ class WidgetData private constructor(
     private val accentDark: Int?,
     /** Erster Tag der Woche wie in der App (0 = Montag) – für „Diese Woche“. */
     private val weekFirst: Int,
+    /** Texte aus den Android-Ressourcen (Systemsprache) für ältere Daten ohne [labels]. */
+    private val resText: (Int) -> String,
 ) {
     val today: Int = todayIndex()
     private val english = lang == "en"
@@ -59,7 +62,8 @@ class WidgetData private constructor(
     /** Ein Tag mitten im Satz („hasta mañana“): Spanisch, Französisch, Italienisch klein – wie Fmt.inText. */
     private fun inText(s: String): String = if (english || lang == "de") s else s.replaceFirstChar { it.lowercase() }
 
-    fun label(key: String, fallback: String): String = labels[key] ?: fallback
+    /** Text aus der App; fehlt er (ältere Daten), die Ressource [fallback] (R.string.…) in der Systemsprache. */
+    fun label(key: String, fallback: Int): String = labels[key] ?: resText(fallback)
 
     /** Die gewählten Kategorien, die es noch gibt (gelöschte zählen nicht mehr). */
     private fun chosen(cats: Set<String>): List<WCat> = categories.filter { it.id in cats }
@@ -210,9 +214,9 @@ class WidgetData private constructor(
 
     /** „Heute“, „Morgen“, „Gestern“, sonst „Mo 24.11.“ bzw. „Mo 11/24“. */
     fun dayLabel(day: Int): String = when (day - today) {
-        0 -> label("today", "Heute")
-        1 -> label("tomorrow", "Morgen")
-        -1 -> label("yesterday", "Gestern")
+        0 -> label("today", R.string.widget_fb_today)
+        1 -> label("tomorrow", R.string.widget_fb_tomorrow)
+        -1 -> label("yesterday", R.string.widget_fb_yesterday)
         else -> {
             val (_, m, d) = civilFromDays(day)
             val wd = weekdays.getOrNull(Math.floorMod(day + 3, 7)) ?: ""
@@ -236,8 +240,8 @@ class WidgetData private constructor(
         val day = if (t.due != today || (withDay && time == null)) dayLabel(t.due) else null
         val due = listOfNotNull(day, time).joinToString(", ")
         val parts = ArrayList<String>()
-        if (isLate(t)) parts += label("overdue", "Überfällig")
-        if (due.isNotEmpty()) parts += label("until", "bis: {}").replace("{}", inText(due))
+        if (isLate(t)) parts += label("overdue", R.string.widget_fb_overdue)
+        if (due.isNotEmpty()) parts += label("until", R.string.widget_fb_until).replace("{}", inText(due))
         return parts.joinToString(" · ")
     }
 
@@ -259,15 +263,16 @@ class WidgetData private constructor(
 
         fun load(context: Context): WidgetData {
             val raw = raw(context)
+            val resText: (Int) -> String = { context.getString(it) }
             return try {
-                parse(JSONObject(raw ?: "{}"))
+                parse(JSONObject(raw ?: "{}"), resText)
             } catch (e: Exception) {
                 // Kaputte oder alte Daten: leeres Widget statt Absturz.
-                parse(JSONObject())
+                parse(JSONObject(), resText)
             }
         }
 
-        private fun parse(o: JSONObject): WidgetData {
+        private fun parse(o: JSONObject, resText: (Int) -> String): WidgetData {
             val tasks = ArrayList<WTask>()
             o.optJSONArray("tasks")?.let { a ->
                 for (i in 0 until a.length()) {
@@ -323,6 +328,7 @@ class WidgetData private constructor(
                 accentLight = parseColor(o.optString("accent")),
                 accentDark = parseColor(o.optString("accentDark")),
                 weekFirst = o.optInt("wf", 0).coerceIn(0, 6),
+                resText = resText,
             )
         }
 
