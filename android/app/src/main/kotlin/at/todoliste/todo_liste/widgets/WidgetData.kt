@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Color
 import android.util.Log
 import at.todoliste.todo_liste.R
+import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
@@ -261,11 +263,47 @@ class WidgetData private constructor(
         fun raw(context: Context): String? =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
 
-        /** Nur für „Gewohnheit im Widget abhaken“: Haken sofort zeigen, bis die App nachzieht. */
-        // commit() statt apply(): Aufruf aus dem Receiver, der gleich danach enden kann.
+        /**
+         * Nur für „Gewohnheit im Widget abhaken“: Haken sofort zeigen, bis die App nachzieht. `commit()`
+         * statt `apply()`, weil der Aufrufer wissen muss, ob es gespeichert wurde.
+         */
         @SuppressLint("ApplySharedPref")
-        fun save(context: Context, json: String): Boolean =
+        private fun save(context: Context, json: String): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).commit()
+
+        /**
+         * Dreht in der gespeicherten Zusammenfassung „erledigt“ an [today] für die Gewohnheit [habitId]
+         * um und speichert sie (Format von `habits[].days` wie in home_widgets.dart, nur hier gelesen
+         * und geschrieben). Liefert den neuen Zustand; null, wenn es die Gewohnheit nicht (mehr) gibt,
+         * die Daten unlesbar sind oder [today] kein Tag ist. Mit [persist] vor dem Speichern (z. B. den
+         * Merkzettel schreiben); liefert es false, bleibt die Anzeige unverändert.
+         */
+        fun toggleHabit(context: Context, habitId: String, today: String, persist: (Boolean) -> Boolean): Boolean? {
+            val day = parseDay(today) ?: return null
+            val snap = try {
+                JSONObject(raw(context) ?: return null)
+            } catch (e: JSONException) {
+                return null
+            }
+            val habits = snap.optJSONArray("habits") ?: return null
+            for (i in 0 until habits.length()) {
+                val h = habits.optJSONObject(i) ?: continue
+                if (h.optString("id") != habitId) continue
+                val old = h.optJSONArray("days") ?: JSONArray()
+                // Als Tag vergleichen, nicht als Text – wie parse() die Tage liest.
+                val others = (0 until old.length()).map(old::optString).filter { parseDay(it) != day }
+                val done = others.size == old.length()
+                // Neuester Tag zuerst, wie die App schreibt (home_widgets.dart): Zieht die App den
+                // Haken nach, ist das JSON gleich, und Widgets.updateAll muss nicht neu zeichnen.
+                val days = JSONArray()
+                if (done) days.put(isoDay(day))
+                others.forEach(days::put)
+                h.put("days", days)
+                if (!persist(done)) return null
+                return if (save(context, snap.toString())) done else null
+            }
+            return null
+        }
 
         fun load(context: Context): WidgetData {
             val raw = raw(context)

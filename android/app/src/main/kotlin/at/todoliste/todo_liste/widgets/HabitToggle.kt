@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import at.todoliste.todo_liste.MainActivity
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -48,44 +47,20 @@ object HabitToggles {
      */
     // commit() statt apply(): Der Receiver kann gleich danach enden – vorher muss es gespeichert sein.
     @SuppressLint("ApplySharedPref")
-    fun toggle(context: Context, habitId: String, today: String): Boolean {
-        val (snap, done) = try {
-            val snap = JSONObject(WidgetData.raw(context) ?: return false)
-            val habits = snap.optJSONArray("habits") ?: return false
-            var result: Boolean? = null
-            for (i in 0 until habits.length()) {
-                val h = habits.getJSONObject(i)
-                if (h.optString("id") != habitId) continue
-                val old = h.optJSONArray("days") ?: JSONArray()
-                val others = (0 until old.length()).map(old::optString).filter { it != today }
-                val was = others.size != old.length()
-                // Neuester Tag zuerst, wie die App schreibt (home_widgets.dart): Zieht die App den
-                // Haken nach, ist das JSON gleich, und Widgets.updateAll muss nicht neu zeichnen.
-                val days = JSONArray()
-                if (!was) days.put(today)
-                others.forEach(days::put)
-                h.put("days", days)
-                result = !was
-                break
+    fun toggle(context: Context, habitId: String, today: String): Boolean =
+        WidgetData.toggleHabit(context, habitId, today) { done ->
+            // Merkzettel: je Gewohnheit und Tag der zuletzt gewünschte Zustand (`d`) samt Zeitpunkt des
+            // Tipps (`t`, ms seit 1970) – die App übernimmt ihn nur, wenn kein anderes Gerät die
+            // Gewohnheit an diesem Tag später geändert hat.
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val queue = try {
+                JSONObject(prefs.getString(KEY, null) ?: "{}")
+            } catch (e: JSONException) {
+                JSONObject()
             }
-            if (result == null) return false
-            snap to result
-        } catch (e: JSONException) {
-            return false
-        }
-        // Merkzettel: je Gewohnheit und Tag der zuletzt gewünschte Zustand (`d`) samt Zeitpunkt des
-        // Tipps (`t`, ms seit 1970) – die App übernimmt ihn nur, wenn kein anderes Gerät die
-        // Gewohnheit an diesem Tag später geändert hat.
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val queue = try {
-            JSONObject(prefs.getString(KEY, null) ?: "{}")
-        } catch (e: JSONException) {
-            JSONObject()
-        }
-        queue.put("$habitId|$today", JSONObject().put("d", done).put("t", System.currentTimeMillis()))
-        if (!prefs.edit().putString(KEY, queue.toString()).commit()) return false
-        return WidgetData.save(context, snap.toString())
-    }
+            queue.put("$habitId|$today", JSONObject().put("d", done).put("t", System.currentTimeMillis()))
+            prefs.edit().putString(KEY, queue.toString()).commit()
+        } != null
 
     /**
      * Gibt den Merkzettel an die App, ohne ihn zu leeren: Erst wenn die App ihn gespeichert hat,
