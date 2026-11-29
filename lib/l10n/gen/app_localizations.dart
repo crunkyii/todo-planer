@@ -3280,6 +3280,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.'**
   String get updateRejected;
+
+  /// Fehlermeldung: Der Anmelde-Server hat mit einem Fehler ab 500 geantwortet (Projekt pausiert oder überlastet) – keine Netzwerkstörung beim Nutzer.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.'**
+  String get errServerUnavailable;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

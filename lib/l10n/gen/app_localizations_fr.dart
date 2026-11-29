@@ -1859,4 +1859,7 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get updateRejected =>
       'Le fichier téléchargé n’est pas signé authentiquement et a été supprimé. Télécharge toi-même la nouvelle version depuis la page des versions.';
+
+  @override
+  String get errServerUnavailable => 'Le serveur est indisponible ou surchargé pour le moment. Réessaie plus tard.';
 }

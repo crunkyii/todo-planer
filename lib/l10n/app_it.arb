@@ -567,5 +567,6 @@
   "startErrorTitle": "Impossibile avviare l’app",
   "startErrorBody": "Chiudi l’app e riaprila. Se l’errore rimane, un aggiornamento potrebbe aiutare. Errore: {error}",
   "startErrorTooNew": "I dati su questo dispositivo provengono da una versione più recente dell’app. Installa l’ultima versione: fino ad allora i tuoi dati restano invariati.",
-  "updateRejected": "Il file scaricato non ha una firma autentica ed è stato scartato. Scarica tu la nuova versione dalla pagina delle release."
+  "updateRejected": "Il file scaricato non ha una firma autentica ed è stato scartato. Scarica tu la nuova versione dalla pagina delle release.",
+  "errServerUnavailable": "Il server non è disponibile o è sovraccarico in questo momento. Riprova più tardi."
 }

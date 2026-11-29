@@ -1845,4 +1845,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get updateRejected =>
       'The downloaded file is not genuinely signed and was discarded. Get the new version from the release page yourself.';
+
+  @override
+  String get errServerUnavailable => 'The server is unavailable or overloaded right now. Please try again later.';
 }

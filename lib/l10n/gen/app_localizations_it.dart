@@ -1855,4 +1855,8 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get updateRejected =>
       'Il file scaricato non ha una firma autentica ed è stato scartato. Scarica tu la nuova versione dalla pagina delle release.';
+
+  @override
+  String get errServerUnavailable =>
+      'Il server non è disponibile o è sovraccarico in questo momento. Riprova più tardi.';
 }

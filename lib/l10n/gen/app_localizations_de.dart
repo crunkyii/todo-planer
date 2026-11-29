@@ -1857,4 +1857,8 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get updateRejected =>
       'Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.';
+
+  @override
+  String get errServerUnavailable =>
+      'Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.';
 }
