@@ -118,6 +118,8 @@ bool isNetworkError(Object error) {
   }
   // gotrue wirft sie ohne Status, wenn keine Antwort kam, und mit Status bei Server-Fehlern ab 500.
   if (error is AuthRetryableFetchException) return error.statusCode == null;
+  // Server- und Datenbankfehler haben eigene Codes; ihr Text kann zufällig nach Netz klingen.
+  if (error is AuthException || error is PostgrestException) return false;
   // http.ClientException ("Failed host lookup", "Connection refused" …)
   final text = error.toString().toLowerCase();
   return text.contains('clientexception') ||

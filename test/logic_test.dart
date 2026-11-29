@@ -413,6 +413,10 @@ void main() {
         friendlyErrorMessage(de, AuthRetryableFetchException(message: 'upstream', statusCode: '503')),
         de.errServerUnavailable,
       );
+      // Server-Fehler, deren Text nach Netz klingt, sind keine Netzfehler (SVC01-1).
+      expect(isNetworkError(const PostgrestException(message: 'connection refused', code: '42501')), isFalse);
+      expect(isNetworkError(const AuthException('network is unreachable', code: 'unexpected_failure')), isFalse);
+      expect(isNetworkError(Exception('ClientException: Failed host lookup')), isTrue);
       // Lehnt der Server eine richtig geschriebene Adresse ab, zeigt die App seine Meldung
       // und behauptet nicht „ungültige E-Mail“.
       for (final code in ['validation_failed', 'email_address_invalid', 'email_address_not_authorized']) {
