@@ -140,8 +140,8 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     unawaited(_sub?.cancel());
     unawaited(_writeSub?.cancel());
-    _widgets.onNewTask = null;
     // Nur abmelden, wenn nicht schon ein neuer App-Bildschirm übernommen hat (Wechsel mit Animation).
+    _widgets.unlisten(_newTask);
     if (_launch.handler == _onLaunch) _launch.onCommand = null;
     _resume?.dispose();
     ui.dispose();

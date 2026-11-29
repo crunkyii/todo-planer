@@ -339,6 +339,49 @@ void main() {
     await finishApp(tester, app);
   });
 
+  testWidgets('Abmelden der alten Shell nimmt der neuen weder „+“ noch die Gewohnheiten', (tester) async {
+    final app = await makeServices();
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var takes = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'takeHabitToggles') takes++;
+      return null;
+    });
+    Future<void> tapPlus() => messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('action', 'new_task')),
+      (_) {},
+    );
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final w = HomeWidgets();
+      var oldOpened = 0, newOpened = 0;
+      void oldShell() => oldOpened++;
+      void newShell() => newOpened++;
+      await w.listen(oldShell, store: app.store);
+      await w.listen(newShell, store: app.store);
+      w.unlisten(oldShell); // dispose der alten Shell kommt nach listen der neuen
+      await tapPlus();
+      expect((oldOpened, newOpened), (0, 1));
+      takes = 0;
+      await w.applyHabitToggles();
+      expect(takes, 1, reason: 'die neue Shell übernimmt weiter');
+
+      w.unlisten(newShell); // z. B. abgemeldet: keine Shell mehr
+      await w.applyHabitToggles();
+      expect(takes, 1, reason: 'Merkzettel bleibt in Android liegen');
+      await tapPlus();
+      expect(newOpened, 1, reason: 'wird gemerkt, bis wieder jemand zuhört');
+      await w.listen(newShell, store: app.store);
+      expect(newOpened, 2);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    await finishApp(tester, app);
+  });
+
   testWidgets('Fehler beim Abholen der Haken oder des „+“-Starts landen nicht beim Aufrufer', (tester) async {
     // Befunde SVC18-1, SVC19-1.
     final app = await makeServices();

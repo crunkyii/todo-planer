@@ -29,7 +29,7 @@ class HomeWidgets {
   static const maxTasks = 60;
 
   /// Wird aufgerufen, wenn im Widget auf „+“ getippt wurde.
-  VoidCallback? onNewTask;
+  VoidCallback? _onNewTask;
   bool _pendingNewTask = false;
   bool _listening = false;
 
@@ -45,7 +45,7 @@ class HomeWidgets {
   /// Meldet einen „+“-Tipp, der die App gestartet hat, sobald jemand zuhört, und übernimmt
   /// Gewohnheiten, die im Widget abgehakt wurden, in [store].
   Future<void> listen(VoidCallback onNewTask, {Store? store}) async {
-    this.onNewTask = onNewTask;
+    _onNewTask = onNewTask;
     _store = store;
     if (_pendingNewTask) {
       _pendingNewTask = false;
@@ -94,8 +94,17 @@ class HomeWidgets {
     }
   }
 
+  /// Meldet [onNewTask] ab – nur, wenn nicht schon ein neuer App-Bildschirm übernommen hat
+  /// (Wechsel mit Animation). Danach bleiben abgehakte Gewohnheiten in Android liegen, bis
+  /// wieder jemand zuhört (abgemeldet gehören sie zu keinem Konto).
+  void unlisten(VoidCallback onNewTask) {
+    if (_onNewTask != onNewTask) return;
+    _onNewTask = null;
+    _store = null;
+  }
+
   void _newTask() {
-    final cb = onNewTask;
+    final cb = _onNewTask;
     if (cb == null) {
       _pendingNewTask = true;
     } else {
