@@ -79,7 +79,7 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         if (archivePackage(file) != activity.packageName) {
             return result.error("package", "Die Update-Datei gehört zu einer anderen App", null)
         }
-        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.update", file)
+        val uri = FileProvider.getUriForFile(activity, activity.packageName + AUTHORITY_SUFFIX, file)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -131,7 +131,11 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
 
     companion object {
         const val CHANNEL = "todo_liste/update"
+        // FileProvider-Vertrag: DIR muss zu `path="updates/"` in res/xml/update_paths.xml passen,
+        // AUTHORITY_SUFFIX zu `android:authorities="${applicationId}.update"` im Manifest. Weicht eine
+        // Seite ab, wirft getUriForFile, und das Selbst-Update schlägt für alle fehl.
         private const val DIR = "updates"
+        private const val AUTHORITY_SUFFIX = ".update"
         private const val REQUEST_PERMISSION = 4701
         private const val REQUEST_INSTALL = 4702
     }
