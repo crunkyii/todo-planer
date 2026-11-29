@@ -710,5 +710,31 @@ void main() {
       await other.refreshPending();
       await other.db.close();
     });
+
+    test('Gleiche Position: Kategorien und Unteraufgaben stehen auf jedem Gerät gleich (DAT40-4, DAT46-2)', () async {
+      final t = add('Aufgabe', subs: [(title: 'x', done: false)]);
+      final sub = t.subs.single;
+      final cat = store.categories.first;
+      final pos = store.categories.map((c) => c.position).reduce((a, b) => a > b ? a : b) + 1;
+      final at = later();
+      // Zwei Geräte haben offline je eine Kategorie und eine Unteraufgabe mit derselben Position angelegt.
+      // Der Abruf bringt die mit der größeren ID zuerst – sortiert wird trotzdem nach ID.
+      await store.applyRemote(categoriesTable, [
+        {...cat.toJson(), 'id': 'zz-cat', 'name': 'Z', 'position': pos, 'updated_at': at},
+        {...cat.toJson(), 'id': 'aa-cat', 'name': 'A', 'position': pos, 'updated_at': at},
+      ]);
+      await store.applyRemote(subtasksTable, [
+        {...sub.toJson(), 'id': 'zz-sub', 'title': 'Z', 'position': 7, 'updated_at': at},
+        {...sub.toJson(), 'id': 'aa-sub', 'title': 'A', 'position': 7, 'updated_at': at},
+      ]);
+      expect(store.categories.map((c) => c.id).skip(store.categories.length - 2), ['aa-cat', 'zz-cat']);
+      expect(store.taskById(t.id)!.subs.map((s) => s.id), [sub.id, 'aa-sub', 'zz-sub']);
+
+      await store.flush();
+      final again = Store(store.db);
+      await again.load();
+      expect(again.categories.map((c) => c.id).skip(again.categories.length - 2), ['aa-cat', 'zz-cat']);
+      expect(again.taskById(t.id)!.subs.map((s) => s.id), [sub.id, 'aa-sub', 'zz-sub']);
+    });
   });
 }

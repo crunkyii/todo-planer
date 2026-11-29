@@ -15,6 +15,14 @@ typedef Undo = void Function();
 /// Name und Farbe einer Standard-Kategorie beim ersten Start.
 typedef DefaultCategory = ({String name, String color, int offset});
 
+// Gleiche Positionen entstehen, wenn zwei Geräte vor dem Abgleich je etwas anlegen. Die ID
+// entscheidet dann, damit die Reihenfolge auf allen Geräten und nach jedem Start gleich ist.
+int _categoryOrder(TaskCategory a, TaskCategory b) =>
+    a.position != b.position ? a.position.compareTo(b.position) : a.id.compareTo(b.id);
+
+int _subOrder(Subtask a, Subtask b) =>
+    a.position != b.position ? a.position.compareTo(b.position) : a.id.compareTo(b.id);
+
 /// Alle Daten der App im Speicher – jede Änderung landet sofort in der lokalen
 /// Datenbank und (mit `dirty`) in der Sync-Warteschlange.
 class Store extends ChangeNotifier {
@@ -85,7 +93,7 @@ class Store extends ChangeNotifier {
     n.deleted,
     for (final s
         in _subs.values.where((s) => s.taskId == n.id && !s.deleted).toList()
-          ..sort((a, b) => a.position.compareTo(b.position)))
+          ..sort(_subOrder))
       [s.title, s.done],
   ]);
 
@@ -102,7 +110,7 @@ class Store extends ChangeNotifier {
   // ---------- Lesen ----------
 
   List<TaskCategory> get categories =>
-      _cats.values.where((c) => !c.deleted).toList()..sort((a, b) => a.position.compareTo(b.position));
+      _cats.values.where((c) => !c.deleted).toList()..sort(_categoryOrder);
 
   List<Task> get tasks => _tasks.values.where((t) => !t.deleted).toList();
 
@@ -308,7 +316,7 @@ class Store extends ChangeNotifier {
       if (!s.deleted) _tasks[s.taskId]?.subs.add(s);
     }
     for (final t in _tasks.values) {
-      t.subs.sort((a, b) => a.position.compareTo(b.position));
+      t.subs.sort(_subOrder);
     }
   }
 
@@ -324,7 +332,7 @@ class Store extends ChangeNotifier {
       if (!s.deleted) byTask[s.taskId]?.add(s);
     }
     byTask.forEach((id, subs) {
-      _tasks[id]?.subs = subs..sort((a, b) => a.position.compareTo(b.position));
+      _tasks[id]?.subs = subs..sort(_subOrder);
     });
     _subsTouched.clear();
   }
@@ -1321,7 +1329,7 @@ class Store extends ChangeNotifier {
       for (final x in o.subs)
         if (x.id != s.id) x,
       if (!s.deleted) s,
-    ]..sort((a, b) => a.position.compareTo(b.position));
+    ]..sort(_subOrder);
     return true;
   }
 
@@ -1434,7 +1442,7 @@ class Store extends ChangeNotifier {
       for (final r in tasks)
         if (_read(() => Task.fromJson(r)) case final x?
             when !x.deleted && x.isOldDone(now) && _onlyOnline(x.id) && !_older.containsKey(x.id) && !_stale(x))
-          x..subs = ((subsOf[x.id] ?? [])..sort((a, b) => a.position.compareTo(b.position))),
+          x..subs = ((subsOf[x.id] ?? [])..sort(_subOrder)),
     ];
   }
 
