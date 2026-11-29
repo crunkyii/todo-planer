@@ -56,7 +56,14 @@ class WidgetData private constructor(
     /** Texte aus den Android-Ressourcen (Systemsprache) für ältere Daten ohne [labels]. */
     private val resText: (Int) -> String,
 ) {
-    val today: Int = todayIndex()
+    /**
+     * „Jetzt“, einmal beim Laden gelesen: Tag, Überfällig und nächster Wecker rechnen alle damit.
+     * Läse jede Stelle die Uhr selbst, könnte Mitternacht dazwischen liegen (gestriger Tag mit
+     * heutiger Uhrzeit verglichen).
+     */
+    private val clock: Calendar = Calendar.getInstance()
+    val today: Int = dayIndex(clock)
+    private val nowMinutes = clock.get(Calendar.HOUR_OF_DAY) * 60 + clock.get(Calendar.MINUTE)
     private val english = lang == "en"
 
     /** Ein Tag mitten im Satz („hasta mañana“): Spanisch, Französisch, Italienisch klein – wie Fmt.inText. */
@@ -160,8 +167,7 @@ class WidgetData private constructor(
     fun isLate(t: WTask): Boolean {
         if (t.due < today) return true
         val m = t.minutes ?: return false
-        val c = Calendar.getInstance()
-        return t.due == today && m <= c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+        return t.due == today && m <= nowMinutes
     }
 
     /**
@@ -172,8 +178,7 @@ class WidgetData private constructor(
      * hat der Tag 23 bzw. 25 Stunden (wie `nextListChange` in lib/util/task_logic.dart).
      */
     fun nextChangeMillis(): Long {
-        val c = Calendar.getInstance()
-        val nowMinutes = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+        val c = clock.clone() as Calendar
         val next = allTasks.filter { it.due == today }.mapNotNull { it.minutes }.filter { it > nowMinutes }.minOrNull()
         if (next == null) {
             c.add(Calendar.DAY_OF_MONTH, 1)
@@ -355,12 +360,10 @@ class WidgetData private constructor(
         }
 
         /** Der heutige Tag als „2026-11-18“ (Zeitzone des Geräts). */
-        fun todayIso(): String = isoDay(todayIndex())
+        fun todayIso(): String = isoDay(dayIndex(Calendar.getInstance()))
 
-        private fun todayIndex(): Int {
-            val c = Calendar.getInstance()
-            return daysFromCivil(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-        }
+        private fun dayIndex(c: Calendar): Int =
+            daysFromCivil(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
 
         // Kalenderrechnung ohne Zeitzonen (Algorithmus von Howard Hinnant).
         private fun daysFromCivil(year: Int, m: Int, d: Int): Int {
