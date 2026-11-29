@@ -332,7 +332,7 @@ class _Themes extends StatelessWidget {
               selected: on,
               semanticLabel: name,
               excludeChildSemantics: true,
-              radius: BorderRadius.circular(16),
+              radius: BorderRadius.circular(Sizes.rTheme),
               child: SizedBox(
                 width: 70,
                 child: Column(
@@ -342,7 +342,7 @@ class _Themes extends StatelessWidget {
                       width: 70,
                       height: 70 * 4 / 3,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(Sizes.rTheme),
                         boxShadow: on
                             ? [
                                 BoxShadow(color: t.primary, spreadRadius: 4.5),
@@ -351,7 +351,7 @@ class _Themes extends StatelessWidget {
                             : null,
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(Sizes.rTheme),
                         child: ThemePreview(primary: t.primary, bg: bg, card: card, edge: tok.lineSoft),
                       ),
                     ),

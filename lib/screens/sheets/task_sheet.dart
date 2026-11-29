@@ -305,7 +305,7 @@ class _TaskSheetState extends State<TaskSheet> {
                           ),
                           padding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
                           margin: const EdgeInsets.only(right: 4),
-                          decoration: BoxDecoration(color: cc.ct, borderRadius: BorderRadius.circular(18)),
+                          decoration: BoxDecoration(color: cc.ct, borderRadius: BorderRadius.circular(Sizes.rPill)),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [

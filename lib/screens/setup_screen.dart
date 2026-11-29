@@ -570,7 +570,7 @@ class _Choice extends StatelessWidget {
                 width: 48,
                 height: 48,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: tok.pc, borderRadius: BorderRadius.circular(16)),
+                decoration: BoxDecoration(color: tok.pc, borderRadius: BorderRadius.circular(Sizes.rSetupIcon)),
                 child: AppIcon(icon, size: 26, color: tok.onPc),
               ),
               const SizedBox(width: 14),

@@ -150,7 +150,7 @@ class _SelectRowState<T> extends State<SelectRow<T>> {
     return Pressable(
       onTap: _openMenu,
       pressScale: title == null ? 0.95 : 0.97,
-      radius: title == null ? const BorderRadius.all(Radius.circular(999)) : BorderRadius.zero,
+      radius: title == null ? const BorderRadius.all(Radius.circular(Sizes.rPill)) : BorderRadius.zero,
       semanticLabel: _a11y(context),
       excludeChildSemantics: true,
       child: child,

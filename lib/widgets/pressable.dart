@@ -22,7 +22,7 @@ class Pressable extends StatefulWidget {
     this.glow = true,
     this.pressScale = 0.92,
     this.overshoot = 0.045,
-    this.radius = const BorderRadius.all(Radius.circular(999)),
+    this.radius = const BorderRadius.all(Radius.circular(Sizes.rPill)),
     this.tooltip,
     this.excludeChildSemantics = false,
   });

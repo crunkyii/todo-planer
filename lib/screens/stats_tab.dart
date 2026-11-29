@@ -444,8 +444,8 @@ class _Chart extends StatelessWidget {
                                         ),
                                         child: ClipRRect(
                                           borderRadius: const BorderRadius.vertical(
-                                            top: Radius.circular(6),
-                                            bottom: Radius.circular(2),
+                                            top: Radius.circular(Sizes.rBarTop),
+                                            bottom: Radius.circular(Sizes.rBarFoot),
                                           ),
                                           child: _StackedBar(
                                             height: totals[i] / max * h,
@@ -591,7 +591,7 @@ class _ByCategory extends StatelessWidget {
                       child: Container(
                         height: 8,
                         clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(color: tok.lineSoft, borderRadius: BorderRadius.circular(4)),
+                        decoration: BoxDecoration(color: tok.lineSoft, borderRadius: BorderRadius.circular(Sizes.rPill)),
                         child: TweenAnimationBuilder<double>(
                           tween: Tween(begin: reduced ? 1 : 0, end: 1),
                           duration: reduced ? Duration.zero : Motion.fill,
@@ -602,7 +602,7 @@ class _ByCategory extends StatelessWidget {
                             child: Container(
                               decoration: BoxDecoration(
                                 color: tok.item(x.c.color).c,
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(Sizes.rPill),
                               ),
                             ),
                           ),

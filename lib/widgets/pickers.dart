@@ -219,7 +219,7 @@ class _TimeWheelState extends State<TimeWheel> {
                 // dazu, würde das Rad darunter neu aufgebaut und spränge auf den Startwert.
                 decoration: BoxDecoration(
                   border: Border.all(color: focused ? tok.p : const Color(0x00000000), width: 2),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(Sizes.rWheel),
                 ),
                 child: ShaderMask(
                   shaderCallback: (r) => const LinearGradient(
@@ -298,7 +298,7 @@ class _TimeWheelState extends State<TimeWheel> {
                 top: 80,
                 height: 40,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(color: tok.pc, borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(color: tok.pc, borderRadius: BorderRadius.circular(Sizes.rWheel)),
                 ),
               ),
               Row(
@@ -761,7 +761,7 @@ class _ColorDialogState extends State<_ColorDialog> {
           height: 14,
           margin: const EdgeInsets.only(top: 6),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(Sizes.rPill),
             gradient: LinearGradient(colors: colors),
           ),
         ),

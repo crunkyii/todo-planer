@@ -140,7 +140,7 @@ class AppSwitch extends StatelessWidget {
         decoration: BoxDecoration(
           color: value ? tok.p : tok.surf2,
           border: Border.all(color: value ? tok.p : tok.line, width: 2),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(Sizes.rPill),
         ),
         child: AnimatedAlign(
           duration: d,
@@ -559,7 +559,7 @@ class ErrorBox extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: tok.errC, borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(color: tok.errC, borderRadius: BorderRadius.circular(Sizes.rCard)),
         child: Row(
           children: [
             AppIcon(Ic.alert, size: 22, color: tok.onErrC),

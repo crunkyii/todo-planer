@@ -315,7 +315,7 @@ class _BlockSheetState extends State<BlockSheet> {
                       decoration: BoxDecoration(
                         color: _days.contains(i) ? tok.p : Colors.transparent,
                         border: Border.all(color: _days.contains(i) ? tok.p : tok.line),
-                        borderRadius: BorderRadius.circular(19),
+                        borderRadius: BorderRadius.circular(Sizes.rPill),
                       ),
                       child: Text(
                         f.wd(i),
@@ -446,14 +446,14 @@ class _PlusChip extends StatelessWidget {
       semanticLabel: label,
       tooltip: label,
       excludeChildSemantics: true,
-      radius: BorderRadius.circular(16),
+      radius: BorderRadius.circular(Sizes.rPill),
       child: Container(
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: tok.surf2,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(Sizes.rPill),
           border: Border.all(color: tok.line),
         ),
         child: AppIcon(Ic.plus, size: 18, color: tok.sub),

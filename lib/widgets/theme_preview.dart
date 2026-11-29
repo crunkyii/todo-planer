@@ -22,7 +22,7 @@ class ThemePreview extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               color: card,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Sizes.rThemeCard),
               border: Border(left: BorderSide(color: primary, width: 3)),
               boxShadow: context.tok.previewShadow,
             ),
@@ -32,7 +32,7 @@ class ThemePreview extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             border: Border.all(color: edge),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(Sizes.rTheme),
           ),
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -51,7 +51,7 @@ class ThemePreview extends StatelessWidget {
                   width: w * 0.42,
                   height: h * 0.09,
                   child: DecoratedBox(
-                    decoration: BoxDecoration(color: primary, borderRadius: BorderRadius.circular(99)),
+                    decoration: BoxDecoration(color: primary, borderRadius: BorderRadius.circular(Sizes.rPill)),
                   ),
                 ),
                 row(0.30),

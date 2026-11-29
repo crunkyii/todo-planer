@@ -290,6 +290,23 @@ abstract final class Sizes {
   static const double rHabitDay = 15;
   static const double rHeat = 3;
 
+  /// „Ganz rund“ (Pille, Kreis): größer als jede halbe Höhe, Flutter kürzt auf die Hälfte.
+  static const double rPill = 999;
+
+  /// Vorschau eines Themes (Einstellungen, Marktplatz) und die Mini-Karte darin.
+  static const double rTheme = 16;
+  static const double rThemeCard = 6;
+
+  /// Symbol-Kachel auf der Einrichtungs-Seite.
+  static const double rSetupIcon = 16;
+
+  /// Balken der Statistik: oben gerundet, am Fuß fast eckig.
+  static const double rBarTop = 6;
+  static const double rBarFoot = 2;
+
+  /// Rahmen und Auswahl-Band der Zahlenräder.
+  static const double rWheel = 12;
+
   static const double iconBtn = 44;
 
   /// Symbol bzw. Schritt-Nummer in der Flick-Anleitung.

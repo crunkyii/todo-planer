@@ -265,7 +265,7 @@ class _Preview extends StatelessWidget {
               width: 96,
               height: 128,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(Sizes.rTheme),
                 child: ThemePreview(primary: t.p, bg: t.bg, card: t.card, edge: t.lineSoft),
               ),
             ),
