@@ -211,6 +211,11 @@ class WallClockAlarms {
 /// Erinnerungen per System-Benachrichtigung (Android, Windows). Unter Linux kann das
 /// Plugin nicht vorplanen – dort erinnert die App, solange sie läuft ([WallClockAlarms]).
 class Reminders {
+  /// Kleines Icon der Benachrichtigungen unter Android: einfarbig mit durchsichtigem Grund
+  /// (`res/drawable/ic_notification.xml`, in `res/raw/keep.xml` vor dem Schrumpfen geschützt).
+  @visibleForTesting
+  static const androidIcon = 'ic_notification';
+
   final _plugin = FlutterLocalNotificationsPlugin();
   late final _alarms = WallClockAlarms(
     // Läuft viel später als die Planung: Fehler (z. B. kein Benachrichtigungsdienst) selbst abfangen.
@@ -264,7 +269,7 @@ class Reminders {
       tzdata.initializeTimeZones();
       await _plugin.initialize(
         settings: InitializationSettings(
-          android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: const AndroidInitializationSettings('@drawable/$androidIcon'),
           linux: LinuxInitializationSettings(defaultActionName: appName),
           windows: WindowsInitializationSettings(
             appName: appName,

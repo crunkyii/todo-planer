@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -719,5 +721,18 @@ void main() {
     expect(Fmt(l10n('es')).remindLabel(15), '15 min antes');
     expect(Fmt(l10n('fr')).remindLabel(15), '15 min avant');
     expect(Fmt(l10n('it')).remindLabel(15), '15 min prima');
+  });
+
+  test('Android: kleines Icon ist eine eigene, einfarbige Vektor-Datei und übersteht das Schrumpfen', () {
+    // Das adaptive App-Icon hat einen vollflächigen Hintergrund – als Benachrichtigungs-Icon
+    // zeigte Android davon nur einen weißen Fleck.
+    const res = 'android/app/src/main/res';
+    final icon = File('$res/drawable/${Reminders.androidIcon}.xml');
+    expect(icon.existsSync(), isTrue);
+    final xml = icon.readAsStringSync();
+    expect(xml, contains('<vector'));
+    expect(RegExp(r'fillColor="#FFFFFFFF"').allMatches(xml), isNotEmpty);
+    expect(xml, isNot(contains('<adaptive-icon')));
+    expect(File('$res/raw/keep.xml').readAsStringSync(), contains('@drawable/${Reminders.androidIcon}'));
   });
 }
