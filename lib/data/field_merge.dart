@@ -60,6 +60,26 @@ Map<String, String> encodeFieldTimes(Map<String, DateTime> times) => {
   for (final e in times.entries) e.key: e.value.toUtc().toIso8601String(),
 };
 
+/// Zeitstempel von Gruppen, die diese App-Version nicht kennt (eine neuere hat sie angelegt):
+/// je Schlüssel der neuere aus [a] und [b]. Sie bleiben beim Zusammenführen und Stempeln
+/// erhalten – sonst ginge der Stempel verloren, und der jüngste Zeitstempel wäre nicht mehr
+/// `updated_at` (die Zeile gälte dann als „ohne brauchbare Zeitstempel“).
+Map<String, DateTime> unknownGroupTimes(
+  Map<String, List<String>> groups,
+  Map<String, DateTime>? a, [
+  Map<String, DateTime>? b,
+]) {
+  final out = <String, DateTime>{};
+  for (final m in [?a, ?b]) {
+    for (final MapEntry(:key, :value) in m.entries) {
+      if (groups.containsKey(key)) continue;
+      final o = out[key];
+      if (o == null || value.isAfter(o)) out[key] = value;
+    }
+  }
+  return out;
+}
+
 /// Führt die Server-Zeile [remote] in die lokale Zeile [local] ein.
 ///
 /// [remote] muss dieselbe Schreibweise der Werte haben wie [local] (über das Modell gelesen).
@@ -81,7 +101,7 @@ Map<String, String> encodeFieldTimes(Map<String, DateTime> times) => {
     return (row: row, ahead: false);
   }
   final row = {for (final k in t.columns.keys) k: local[k]};
-  final times = <String, DateTime>{};
+  final times = unknownGroupTimes(t.groups, localTimes, remoteTimes);
   var won = false, ahead = false;
   for (final MapEntry(key: group, value: columns) in t.groups.entries) {
     final l = localTimes[group] ?? localAt, r = remoteTimes[group];
@@ -131,7 +151,7 @@ DateTime stampLocalChange(TableSpec t, Map<String, Object?> row, Map<String, Obj
   final before = _time(previous['updated_at']);
   final stamp = nextStamp(now, before);
   final old = validFieldTimes(previous);
-  final times = <String, DateTime>{};
+  final times = unknownGroupTimes(t.groups, old);
   var changed = false;
   for (final MapEntry(key: group, value: columns) in t.groups.entries) {
     final differs = columns.any((c) => previous[c] != row[c]);

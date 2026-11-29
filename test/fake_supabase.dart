@@ -279,8 +279,8 @@ class FakeSupabase {
       if (groups.isNotEmpty && newTimes == null && newAt.isAtSameMomentAs(oldAt)) return;
       if (groups.isNotEmpty && newTimes == null && knowsFieldTimes) neu[fieldTimesColumn] = null;
     } else {
-      // Je Gruppe gewinnt der neuere Wert
-      final times = <String, DateTime>{};
+      // Je Gruppe gewinnt der neuere Wert; Stempel unbekannter Gruppen bleiben (je Schlüssel der neuere).
+      final times = unknownGroupTimes(groups, oldTimes, newTimes);
       var won = false;
       for (final MapEntry(key: group, value: columns) in groups.entries) {
         // Fehlt die Gruppe beim Absender (ältere App-Version kennt sie nicht): nicht geändert.

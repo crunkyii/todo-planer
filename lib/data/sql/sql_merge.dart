@@ -25,8 +25,8 @@ Map<String, Object?>? guardMerge(TableSpec t, Map<String, Object?> old, Map<Stri
     if (groups.isNotEmpty && newTimes == null) neu[fieldTimesColumn] = null;
     return neu;
   }
-  // Je Gruppe gewinnt der neuere Wert.
-  final times = <String, DateTime>{};
+  // Je Gruppe gewinnt der neuere Wert; Stempel unbekannter Gruppen bleiben (je Schlüssel der neuere).
+  final times = unknownGroupTimes(groups, oldTimes, newTimes);
   var won = false;
   for (final MapEntry(key: group, value: columns) in groups.entries) {
     // Fehlt die Gruppe beim Absender (ältere App-Version kennt sie nicht): nicht geändert.

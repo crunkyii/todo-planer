@@ -67,6 +67,36 @@ void main() {
     });
   });
 
+  group('Gruppe, die diese App-Version nicht kennt (DAT05-1, DAT07-1, TSW05-2)', () {
+    // Eine neuere App-Version hat die Gruppe „zukunft“ zuletzt geändert (t2), den Titel davor (t1).
+    final local = task();
+    final remote = task(title: 'Physik', times: {'title': t1, 'zukunft': t2});
+
+    test('Gerät (mergeRemote): Stempel bleibt, Zeitstempel bleiben brauchbar', () {
+      final r = mergeRemote(tasksTable, local, remote)!;
+      expect(r.row['title'], 'Physik');
+      final times = validFieldTimes(r.row);
+      expect(times, isNotNull, reason: 'jüngster Stempel muss updated_at bleiben');
+      expect(times!['zukunft'], t2);
+    });
+
+    test('Gerät (stampLocalChange): Stempel der unbekannten Gruppe bleibt', () {
+      final previous = mergeRemote(tasksTable, local, remote)!.row;
+      final row = {...previous, 'notes': 'neu'};
+      final t3 = t2.add(const Duration(minutes: 1));
+      stampLocalChange(tasksTable, row, previous, t3);
+      final times = validFieldTimes(row)!;
+      expect(times['zukunft'], t2);
+      expect(times['notes'], t3);
+      expect(times['title'], t1, reason: 'unverändert, behält den echten älteren Stempel');
+    });
+
+    test('Server (sync_guard, nachgebaut für die eigene SQL-Datenbank): Stempel bleibt', () {
+      final merged = guardMerge(tasksTable, local, remote)!;
+      expect(validFieldTimes(merged)!['zukunft'], t2);
+    });
+  });
+
   test('nextStamp: jetzt – oder knapp nach dem bisherigen Stand, wenn die Uhr nachgeht', () {
     expect(nextStamp(t1, t0), t1);
     expect(nextStamp(t0, t1), t1.add(const Duration(microseconds: 1)));

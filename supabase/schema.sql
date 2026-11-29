@@ -261,6 +261,13 @@ begin
         new := jsonb_populate_record(new, jsonb_build_object('field_times', null));
       end if;
     else
+      -- Zeitstempel von Gruppen, die hier nicht stehen (neuere App-Version): je Schlüssel der
+      -- neuere. Sonst ginge der Stempel verloren, und der jüngste wäre nicht mehr updated_at.
+      for grp in select key from jsonb_each(old_times) union select key from jsonb_each(new_times) loop
+        if not grps ? grp then
+          times := times || jsonb_build_object(grp, greatest((old_times ->> grp)::timestamptz, (new_times ->> grp)::timestamptz));
+        end if;
+      end loop;
       -- Je Gruppe gewinnt der neuere Wert
       for grp, cols in select key, value from jsonb_each(grps) loop
         -- Fehlt die Gruppe in den mitgeschickten Zeitstempeln, kennt der Absender sie nicht
