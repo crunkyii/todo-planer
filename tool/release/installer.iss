@@ -92,6 +92,12 @@ en.NewerInstalled=The newer version %1 of {#AppName} is already installed. The o
 es.NewerInstalled=Ya está instalada la versión más reciente %1 de {#AppName}. La versión anterior %2 no puede abrir sus datos.%n%n¿Instalar de todos modos?
 fr.NewerInstalled=La version plus récente %1 de {#AppName} est déjà installée. L’ancienne version %2 ne peut pas ouvrir ses données.%n%nInstaller quand même ?
 it.NewerInstalled=È già installata la versione più recente %1 di {#AppName}. La versione precedente %2 non può aprire i suoi dati.%n%nInstallare comunque?
+; Beim Deinstallieren läuft die App noch (ihre Dateien wären gesperrt).
+de.AppRunning=Der {#AppName} läuft noch. Bitte die App schließen und dann „Wiederholen“ wählen.
+en.AppRunning={#AppName} is still running. Please close the app, then choose "Retry".
+es.AppRunning={#AppName} sigue abierto. Cierra la app y elige «Reintentar».
+fr.AppRunning={#AppName} est encore ouvert. Ferme l’app, puis choisis « Réessayer ».
+it.AppRunning={#AppName} è ancora in esecuzione. Chiudi l’app e poi scegli «Riprova».
 
 [InstallDelete]
 ; Vor einem Update die Dateien der alten Version entfernen, die es in der neuen nicht mehr gibt
@@ -167,4 +173,19 @@ begin
     SaveStringToFile(ExpandConstant('{app}\install-language.txt'), ActiveLanguage, False);
   if (CurStep = ssPostInstall) or (CurStep = ssDone) then
     AllowSetForegroundWindow($FFFFFFFF);
+end;
+
+// Deinstallieren, während die App läuft: Programmdateien wären gesperrt und blieben liegen,
+// der Link todoplaner:// wäre aber schon weg. Darum erst zum Schließen auffordern. Den Mutex legt
+// windows/runner/single_instance.cpp an. Nicht AppMutex in [Setup]: das gälte auch fürs stille
+// Update, bei dem sich die App erst kurz nach dem Start des Installers beendet.
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  while CheckForMutexes('Local\ToDoPlaner.SingleInstance') do
+    if SuppressibleMsgBox(CustomMessage('AppRunning'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
 end;
