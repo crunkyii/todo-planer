@@ -164,7 +164,7 @@ class _Row extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       selected: picked,
-      semanticLabel: '${task.title}, $meta',
+      semanticLabel: [task.title, meta].join(context.l.a11yListSep),
       excludeChildSemantics: true,
       radius: BorderRadius.circular(Sizes.rCard),
       child: Padding(

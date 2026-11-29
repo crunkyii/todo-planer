@@ -3304,6 +3304,18 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.'**
   String get signOutKeepsData;
+
+  /// Screenreader: Bezeichnung und Wert, z. B. „Sprache: Deutsch“. Zeichensetzung je Sprache.
+  ///
+  /// In de, this message translates to:
+  /// **'{label}: {value}'**
+  String a11yLabelValue(String label, String value);
+
+  /// Screenreader: Trenner zwischen Teilen einer Aufzählung (Titel, Kategorie, Zeit …).
+  ///
+  /// In de, this message translates to:
+  /// **', '**
+  String get a11yListSep;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

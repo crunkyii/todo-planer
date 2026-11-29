@@ -501,7 +501,7 @@ class _TodayPanel extends StatelessWidget {
       radius: Sizes.rCard,
       child: Semantics(
         container: true,
-        label: '${l.today}: ${l.progress(done, total)}, $summary',
+        label: l.a11yLabelValue(l.today, [l.progress(done, total), summary].join(l.a11yListSep)),
         excludeSemantics: true,
         child: Row(
           children: [

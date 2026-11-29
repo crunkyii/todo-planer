@@ -65,7 +65,7 @@ class LangButton extends StatelessWidget {
     return Pressable(
       onTap: () => openLanguagePage(context, settings),
       pressScale: 0.95,
-      semanticLabel: '${l.languageBoth}: ${nativeLangName(l, settings.lang)}',
+      semanticLabel: l.a11yLabelValue(l.languageBoth, nativeLangName(l, settings.lang)),
       excludeChildSemantics: true,
       child: Container(
         height: Sizes.selectCompactH,

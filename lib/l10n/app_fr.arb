@@ -571,5 +571,7 @@
   "errServerUnavailable": "Le serveur est indisponible ou surchargé pour le moment. Réessaie plus tard.",
   "remindBlocked": "Les notifications sont désactivées",
   "remindBlockedSub": "Sans autorisation, aucun rappel n'arrive. Autorise les notifications pour cette app dans les réglages de l'appareil.",
-  "signOutKeepsData": "Après la déconnexion, les données restent sur cet appareil. Les widgets et les rappels ne les affichent plus."
+  "signOutKeepsData": "Après la déconnexion, les données restent sur cet appareil. Les widgets et les rappels ne les affichent plus.",
+  "a11yLabelValue": "{label} : {value}",
+  "a11yListSep": ", "
 }

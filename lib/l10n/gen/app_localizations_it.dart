@@ -1870,4 +1870,12 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get signOutKeepsData =>
       'Dopo l’uscita i dati restano su questo dispositivo. Widget e promemoria non li mostrano più.';
+
+  @override
+  String a11yLabelValue(String label, String value) {
+    return '$label: $value';
+  }
+
+  @override
+  String get a11yListSep => ', ';
 }

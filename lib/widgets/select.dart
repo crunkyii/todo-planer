@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/gen/app_localizations.dart';
 import '../theme/tokens.dart';
 import 'app_icon.dart';
 import 'overlays.dart';
@@ -44,6 +45,14 @@ class _SelectRowState<T> extends State<SelectRow<T>> {
   bool _open = false;
 
   String get _text => widget.options.firstWhere((o) => o.$1 == widget.value, orElse: () => widget.options.first).$2;
+
+  /// Screenreader-Text „Titel, Untertitel: Wert“ – Zeichensetzung aus den ARB-Dateien.
+  /// Ohne App-Übersetzungen (einzeln gebaute Widgets) gilt die deutsche Zeichensetzung.
+  String _a11y(BuildContext context) {
+    final l = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    final name = [widget.label, ?widget.subtitle].join(l?.a11yListSep ?? ', ');
+    return l?.a11yLabelValue(name, _text) ?? '$name: $_text';
+  }
 
   Future<void> _openMenu() async {
     final rect = anchorRect(context);
@@ -142,7 +151,7 @@ class _SelectRowState<T> extends State<SelectRow<T>> {
       onTap: _openMenu,
       pressScale: title == null ? 0.95 : 0.97,
       radius: title == null ? const BorderRadius.all(Radius.circular(999)) : BorderRadius.zero,
-      semanticLabel: '${[widget.label, ?widget.subtitle].join(', ')}: $_text',
+      semanticLabel: _a11y(context),
       excludeChildSemantics: true,
       child: child,
     );

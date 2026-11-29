@@ -166,7 +166,7 @@ class DateTimeButton extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       radius: BorderRadius.circular(Sizes.rDtBtn),
-      semanticLabel: '$label: $value',
+      semanticLabel: context.l.a11yLabelValue(label, value),
       toggled: open,
       excludeChildSemantics: true,
       child: AnimatedContainer(

@@ -564,7 +564,7 @@ class _ByCategory extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Semantics(
-                label: '${x.c.name}: ${x.n}',
+                label: l.a11yLabelValue(x.c.name, '${x.n}'),
                 excludeSemantics: true,
                 child: Row(
                   children: [
@@ -668,7 +668,7 @@ class _Habits extends StatelessWidget {
                               onTap: () => Sheets(context, ui).habit(h),
                               pressScale: 0.97,
                               glow: false,
-                              semanticLabel: '${l.editHabit}: ${h.name}',
+                              semanticLabel: l.a11yLabelValue(l.editHabit, h.name),
                               excludeChildSemantics: true,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 6),

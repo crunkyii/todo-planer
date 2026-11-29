@@ -571,5 +571,7 @@
   "errServerUnavailable": "El servidor no está disponible o está sobrecargado en este momento. Vuelve a intentarlo más tarde.",
   "remindBlocked": "Las notificaciones están desactivadas",
   "remindBlockedSub": "Sin permiso no llegan recordatorios. Permite las notificaciones de esta app en los ajustes del dispositivo.",
-  "signOutKeepsData": "Al cerrar sesión, los datos se quedan en este dispositivo. Los widgets y los recordatorios ya no los muestran."
+  "signOutKeepsData": "Al cerrar sesión, los datos se quedan en este dispositivo. Los widgets y los recordatorios ya no los muestran.",
+  "a11yLabelValue": "{label}: {value}",
+  "a11yListSep": ", "
 }

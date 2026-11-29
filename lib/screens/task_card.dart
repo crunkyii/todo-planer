@@ -157,8 +157,8 @@ class _TaskCardState extends State<TaskCard> {
                     c.name,
                     when,
                     ?repeatText,
-                    if (t.notes.isNotEmpty) '${l.notes}: ${t.notes}',
-                  ].join(', '),
+                    if (t.notes.isNotEmpty) l.a11yLabelValue(l.notes, t.notes),
+                  ].join(l.a11yListSep),
                   excludeChildSemantics: true,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(0, 10, 12, 10),
@@ -452,7 +452,7 @@ class HabitsTaskCard extends StatelessWidget {
                       onTap: () => ui.toggleCollapsed(UiState.habitsCard),
                       pressScale: 0.985,
                       radius: BorderRadius.circular(Sizes.rCard),
-                      semanticLabel: '${l.habits}, ${l.daily}, ${l.progress(done, hs.length)}',
+                      semanticLabel: [l.habits, l.daily, l.progress(done, hs.length)].join(l.a11yListSep),
                       excludeChildSemantics: true,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),

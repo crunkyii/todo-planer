@@ -1215,5 +1215,21 @@
   "signOutKeepsData": "Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.",
   "@signOutKeepsData": {
     "description": "Hinweis beim Abmelden in den Optionen: Die lokalen Daten werden nicht gelöscht, aber nirgends mehr angezeigt."
+  },
+  "a11yLabelValue": "{label}: {value}",
+  "@a11yLabelValue": {
+    "description": "Screenreader: Bezeichnung und Wert, z. B. „Sprache: Deutsch“. Zeichensetzung je Sprache.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yListSep": ", ",
+  "@a11yListSep": {
+    "description": "Screenreader: Trenner zwischen Teilen einer Aufzählung (Titel, Kategorie, Zeit …)."
   }
 }

@@ -571,5 +571,7 @@
   "errServerUnavailable": "The server is unavailable or overloaded right now. Please try again later.",
   "remindBlocked": "Notifications are off",
   "remindBlockedSub": "Without permission no reminders arrive. Allow notifications for this app in the device settings.",
-  "signOutKeepsData": "After signing out, your data stays on this device. Widgets and reminders no longer show it."
+  "signOutKeepsData": "After signing out, your data stays on this device. Widgets and reminders no longer show it.",
+  "a11yLabelValue": "{label}: {value}",
+  "a11yListSep": ", "
 }

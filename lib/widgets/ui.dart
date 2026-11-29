@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/gen/app_localizations.dart';
 import '../theme/color_math.dart';
 import '../theme/tokens.dart';
 import 'app_icon.dart';
@@ -607,6 +608,15 @@ class SetRow extends StatelessWidget {
   /// [trailing] ist klein (Schalter, Symbol) und bleibt immer rechts.
   final bool inline;
 
+  /// Screenreader-Text „Titel, Untertitel: Wert“ – Zeichensetzung aus den ARB-Dateien.
+  /// Ohne App-Übersetzungen (einzeln gebaute Widgets) gilt die deutsche Zeichensetzung.
+  String _a11y(BuildContext context) {
+    final l = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    final name = [title, ?subtitle].join(l?.a11yListSep ?? ', ');
+    if (value == null) return name;
+    return l?.a11yLabelValue(name, value!) ?? '$name: $value';
+  }
+
   @override
   Widget build(BuildContext context) {
     final tok = context.tok;
@@ -662,7 +672,7 @@ class SetRow extends StatelessWidget {
       onTap: onTap,
       pressScale: 0.97,
       radius: BorderRadius.zero,
-      semanticLabel: [subtitle == null ? title : '$title, $subtitle', ?value].join(': '),
+      semanticLabel: _a11y(context),
       excludeChildSemantics: true,
       child: row,
     );

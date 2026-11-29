@@ -1868,4 +1868,12 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get signOutKeepsData =>
       'Al cerrar sesión, los datos se quedan en este dispositivo. Los widgets y los recordatorios ya no los muestran.';
+
+  @override
+  String a11yLabelValue(String label, String value) {
+    return '$label: $value';
+  }
+
+  @override
+  String get a11yListSep => ', ';
 }

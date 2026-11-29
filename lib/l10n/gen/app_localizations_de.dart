@@ -1872,4 +1872,12 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get signOutKeepsData =>
       'Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.';
+
+  @override
+  String a11yLabelValue(String label, String value) {
+    return '$label: $value';
+  }
+
+  @override
+  String get a11yListSep => ', ';
 }

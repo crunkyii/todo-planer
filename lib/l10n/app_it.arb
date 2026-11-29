@@ -571,5 +571,7 @@
   "errServerUnavailable": "Il server non è disponibile o è sovraccarico in questo momento. Riprova più tardi.",
   "remindBlocked": "Le notifiche sono disattivate",
   "remindBlockedSub": "Senza permesso non arriva nessun promemoria. Consenti le notifiche per questa app nelle impostazioni del dispositivo.",
-  "signOutKeepsData": "Dopo l’uscita i dati restano su questo dispositivo. Widget e promemoria non li mostrano più."
+  "signOutKeepsData": "Dopo l’uscita i dati restano su questo dispositivo. Widget e promemoria non li mostrano più.",
+  "a11yLabelValue": "{label}: {value}",
+  "a11yListSep": ", "
 }
