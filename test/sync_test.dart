@@ -1740,5 +1740,22 @@ void main() {
       }
       expect(sql.trimRight().split('\n').last, "notify pgrst, 'reload schema';");
     });
+
+    // TSW06-1, AUTH-8: anon braucht nur categories (Verbindungstest in cloud.dart); ältere Projekte
+    // geben anon von selbst alle Rechte, die müssen weg.
+    test('schema.sql gibt anon nur Lesen auf categories', () {
+      final sql = File('supabase/schema.sql').readAsStringSync().replaceAll('\r\n', '\n');
+      final anon = RegExp(r'^.*\banon\b.*$', multiLine: true)
+          .allMatches(sql)
+          .map((m) => m[0]!.trim())
+          .where((l) => !l.startsWith('--'))
+          .toList();
+      expect(anon, [
+        "execute format('revoke all on public.%I from anon', t);",
+        "execute format('grant select on public.%I to anon', t);",
+      ]);
+      expect(sql, contains("if t = 'categories' then\n      execute format('grant select on public.%I to anon', t);\n    end if;"));
+      expect(sql.indexOf('revoke all on public.%I from anon'), lessThan(sql.indexOf('grant select on public.%I to anon')));
+    });
   });
 }

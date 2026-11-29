@@ -12,6 +12,7 @@ Die App zeigt diese Schritte auch selbst an („Datenbank verbinden“).
    die Bestätigung gilt trotzdem. Danach in der App anmelden. Wer die Mail nicht will: unter
    **Authentication → Sign In / Providers → Email** „Confirm email“ ausschalten, bevor das Konto angelegt wird.
 5. Danach in Supabase unter **Authentication → Sign In / Providers** die Option **„Allow new users to sign up“** ausschalten. Dann kann sich niemand sonst ein Konto in deiner Datenbank anlegen.
+   Das schützt auch vor Realtime: Meldungen über echt gelöschte Zeilen (z. B. wenn ein Konto im Dashboard gelöscht wird) gehen laut Supabase ohne Row Level Security an alle angemeldeten Abonnenten – mit dem Schlüssel der Zeile, ohne Inhalt. Abgemeldete dürfen außer `categories` keine Tabelle lesen und daher auch nicht abonnieren.
 
 Auf weiteren Geräten: beim ersten Start **„Ich habe schon ein Konto“** wählen, gleiche URL und gleichen Key eingeben und mit demselben Konto **anmelden**.
 

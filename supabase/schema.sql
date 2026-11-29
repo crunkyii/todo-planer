@@ -364,10 +364,15 @@ begin
     execute format('create policy %I on public.%I for delete to authenticated using ((select auth.uid()) = user_id)', t || '_delete_own', t);
 
     -- 3b) Zugriff über die API freigeben. Neuere Supabase-Projekte machen neue Tabellen nicht
-    -- mehr von selbst sichtbar („permission denied“). Was jemand sieht, regeln weiter die
-    -- Regeln oben: Angemeldete nur ihre eigenen Zeilen, Abgemeldete (anon) gar nichts – die
-    -- App prüft beim Einrichten damit nur, ob die Tabellen da sind.
-    execute format('grant select on public.%I to anon', t);
+    -- mehr von selbst sichtbar („permission denied“), ältere geben anon alle Rechte – die werden
+    -- hier zuerst entzogen. Was jemand sieht, regeln weiter die Regeln oben: Angemeldete nur
+    -- ihre eigenen Zeilen. Abgemeldete (anon) dürfen nur categories lesen (ohne Regel: keine
+    -- Zeile) – damit prüft die App beim Einrichten, ob die Tabellen da sind. Ohne Recht kann
+    -- anon auch keine Realtime-Meldungen der übrigen Tabellen abonnieren.
+    execute format('revoke all on public.%I from anon', t);
+    if t = 'categories' then
+      execute format('grant select on public.%I to anon', t);
+    end if;
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
 
     -- 4) Realtime: andere Geräte bekommen Änderungen sofort mit
