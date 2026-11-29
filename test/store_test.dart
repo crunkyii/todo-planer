@@ -736,5 +736,21 @@ void main() {
       expect(again.categories.map((c) => c.id).skip(again.categories.length - 2), ['aa-cat', 'zz-cat']);
       expect(again.taskById(t.id)!.subs.map((s) => s.id), [sub.id, 'aa-sub', 'zz-sub']);
     });
+
+    test('Änderung während wipe: Speicher und Datenbank sind danach gleich (DAT40-6, DAT52-2)', () async {
+      add('alt');
+      await store.flush();
+      final counting = store.refreshPending();
+      final wiping = store.wipe();
+      add('während des Löschens');
+      await counting;
+      await wiping;
+      final again = Store(store.db);
+      await again.load();
+      expect(again.tasks.map((t) => t.title).toSet(), store.tasks.map((t) => t.title).toSet());
+      expect(store.tasks.map((t) => t.title), isNot(contains('alt')));
+      await store.refreshPending();
+      expect(store.pending, again.pending);
+    });
   });
 }

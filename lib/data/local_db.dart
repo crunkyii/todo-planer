@@ -382,13 +382,12 @@ class LocalDb extends GeneratedDatabase {
     }
   });
 
+  /// Eine einzige Abfrage über alle Tabellen – so passen die Teilsummen zusammen, auch wenn
+  /// zwischendurch geschrieben oder gelöscht wird.
   Future<int> pendingCount() async {
-    var n = 0;
-    for (final t in syncTables) {
-      final r = await customSelect('SELECT COUNT(*) AS n FROM "${t.name}" WHERE dirty = 1').getSingle();
-      n += r.read<int>('n');
-    }
-    return n;
+    final parts = [for (final t in syncTables) '(SELECT COUNT(*) FROM "${t.name}" WHERE dirty = 1)'];
+    final r = await customSelect('SELECT ${parts.join(' + ')} AS n').getSingle();
+    return r.read<int>('n');
   }
 
   /// Löscht alle lokalen Daten (z. B. wenn sich ein anderes Konto anmeldet).

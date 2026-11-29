@@ -337,12 +337,22 @@ class Store extends ChangeNotifier {
     _subsTouched.clear();
   }
 
+  /// Löscht alle Daten am Gerät (anderes Konto). Erst warten, bis begonnene Schreibvorgänge
+  /// fertig sind, und den Speicher leeren, dann die Datenbank: Eine Änderung, die während des
+  /// Löschens kommt, steht danach in beiden – nicht nur in der Datenbank, von wo sie beim
+  /// nächsten Start als `dirty` ins neue Konto hochginge.
   Future<void> wipe() async {
-    await db.wipe();
+    _wipes++;
+    await flush();
     _clearMemory();
     pending = 0;
     notifyListeners();
+    await db.wipe();
+    await refreshPending();
   }
+
+  /// Zählt jedes [wipe] – ein vorher begonnenes [refreshPending] setzt danach keinen alten Stand.
+  int _wipes = 0;
 
   /// Legt die Standard-Kategorien an, falls keine (nicht gelöschte) da ist – also auch, wenn alle
   /// nur noch als gelöscht markiert sind (z. B. ein anderes Gerät hat offline die letzte gelöscht).
@@ -557,6 +567,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> refreshPending() async {
+    final wipes = _wipes;
     final int n;
     try {
       await flush();
@@ -565,6 +576,7 @@ class Store extends ChangeNotifier {
       debugPrint('Warteschlange nicht zählbar: ${e.runtimeType}');
       return;
     }
+    if (wipes != _wipes) return;
     if (n != pending) {
       pending = n;
       _notifyUploadState();
