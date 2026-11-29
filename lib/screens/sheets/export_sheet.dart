@@ -16,14 +16,16 @@ class ExportSheet extends StatefulWidget {
 }
 
 class _ExportSheetState extends State<ExportSheet> {
-  bool _busy = false;
+  /// Läuft gerade ein Export? Gilt für alle Blätter: Das Blatt lässt sich während des Laufs
+  /// schließen und neu öffnen, ein zweiter Tipp darf dann keinen zweiten Lauf starten.
+  static final _running = ValueNotifier(false);
 
   Future<void> _export(ExportFormat format) async {
-    if (_busy) return;
+    if (_running.value) return;
     final app = context.app;
     final l = context.l;
     final nav = Navigator.of(context);
-    setState(() => _busy = true);
+    _running.value = true;
     try {
       final f = Fmt.of(context);
       // Ältere erledigte Aufgaben liegen nur online: für den Export alle holen. Klappt das
@@ -31,6 +33,8 @@ class _ExportSheetState extends State<ExportSheet> {
       final older = await app.sync.fetchOlderDone();
       final data = buildExport(app.store, l, f, older: older?.tasks, olderMissing: older?.missing ?? 0);
       final bytes = await exportBytes(data, format, commaCsv: f.en);
+      // Inzwischen geschlossen: kein „Speichern unter“ ohne sichtbaren Anlass.
+      if (!mounted) return;
       final saved = await saveExportFile(exportFileName(format), bytes, format.mime);
       if (!saved) return; // abgebrochen: Auswahl bleibt offen
       if (mounted) nav.pop();
@@ -40,7 +44,7 @@ class _ExportSheetState extends State<ExportSheet> {
       debugPrint('Export fehlgeschlagen: ${e.runtimeType}');
       app.snack.show(l.exportFailed, icon: Ic.alert);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _running.value = false;
     }
   }
 
@@ -52,8 +56,9 @@ class _ExportSheetState extends State<ExportSheet> {
     return SheetBody(
       children: [
         SheetTitle(l.exportData),
-        Opacity(
-          opacity: _busy ? 0.5 : 1,
+        ValueListenableBuilder(
+          valueListenable: _running,
+          builder: (context, busy, child) => Opacity(opacity: busy ? 0.5 : 1, child: child),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,

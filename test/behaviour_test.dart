@@ -1952,6 +1952,49 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Export: Blatt schließen und neu öffnen startet keinen zweiten Lauf (SVC03-2)', (tester) async {
+      final l = l10n('de');
+      useFixedClock();
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      var calls = 0;
+      final dialog = Completer<bool>();
+      final real = saveExportFile;
+      saveExportFile = (name, bytes, mime) {
+        calls++;
+        return dialog.future;
+      };
+      addTearDown(() => saveExportFile = real);
+      await pumpApp(tester, app);
+      await goTab(tester, l.navSettings);
+      Future<void> openSheet() async {
+        await tester.scrollUntilVisible(
+          find.text(l.exportData),
+          200,
+          scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last,
+        );
+        await _tap(tester, find.text(l.exportData));
+      }
+
+      await openSheet();
+      await tester.tap(find.text('CSV'));
+      await tester.pump();
+      expect(calls, 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await openSheet();
+      await tester.tap(find.text('CSV'));
+      await tester.pump();
+      expect(calls, 1, reason: 'der erste Lauf ist noch nicht fertig');
+      dialog.complete(false);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CSV'));
+      await tester.pump();
+      expect(calls, 2, reason: 'danach geht es wieder');
+      await tester.pumpAndSettle();
+      await finishApp(tester, app);
+    });
+
     testWidgets('Tippen neben ein Textfeld nimmt Fokus und Tastatur weg – in jedem Formular', (tester) async {
       final l = l10n('de');
       useFixedClock();
