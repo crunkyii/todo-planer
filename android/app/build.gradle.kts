@@ -11,9 +11,23 @@ plugins {
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 val hasReleaseKey = keystorePropertiesFile.exists()
+val buildsRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 if (hasReleaseKey) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
-} else if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+    // Unvollständige Datei: klar sagen, welcher Eintrag fehlt (nur der Name, nie ein Wert).
+    // Ohne storeFile scheitert sonst jeder Build mit einer Meldung ohne Bezug zu key.properties,
+    // ohne die übrigen erst der Signier-Schritt des Releases.
+    val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    if ("storeFile" in missing || (buildsRelease && missing.isNotEmpty())) {
+        throw GradleException(
+            "android/key.properties: es fehlt ${missing.joinToString(", ")}. Siehe docs/bauen.md.",
+        )
+    }
+    if (buildsRelease && !file(keystoreProperties.getProperty("storeFile")).exists()) {
+        throw GradleException("android/key.properties: die Datei aus storeFile gibt es nicht. Siehe docs/bauen.md.")
+    }
+} else if (buildsRelease) {
     throw GradleException(
         "android/key.properties fehlt – Release-APK kann nicht signiert werden. Siehe docs/bauen.md.",
     )
