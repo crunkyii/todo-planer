@@ -241,6 +241,67 @@ void main() {
     expect(server.rows('tasks'), hasLength(3));
   });
 
+  group('Schreibfehler in späteren Paketen', () {
+    List<Task> many(Device d, int n) => [
+      for (var i = 0; i < n; i++)
+        d.store.addTask(title: 'T$i', categoryId: cat(d), dueDate: today(), dueTime: null, subs: const []),
+    ];
+
+    test('Abbruch nach dem ersten von drei Paketen: der Rest bleibt vorgemerkt, nichts doppelt', () async {
+      final a = await device();
+      many(a, 450);
+      server.failWritesAfter['tasks'] = 1;
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(server.rows('tasks'), hasLength(200));
+      expect(await a.pending(), 250);
+      expect(a.sync.rejected, 0, reason: 'kein Zeilenfehler');
+
+      server.failWritesAfter.clear();
+      await a.sync.sync();
+      expect(a.sync.lastError, isNull);
+      expect(server.rows('tasks').map((r) => r['id']).toSet(), hasLength(450));
+      expect(await a.pending(), 0);
+    });
+
+    test('Abgelehnte Zeile im zweiten Paket: nur sie bleibt liegen', () async {
+      final a = await device();
+      many(a, 450);
+      server.reject = (table, row) => row['title'] == 'T300';
+      await a.sync.sync();
+      expect(server.rows('tasks'), hasLength(449));
+      expect((a.sync.rejected, a.sync.lastError), (1, null));
+      expect(await a.pending(), 1);
+    });
+
+    test('Einstellungen mit einem anderen Fehler als CHECK: kein zweiter Versuch ohne Sprache, Fehler gemerkt', () async {
+      final a = await device();
+      a.settings.update((s) => s.theme = 'ozean');
+      server
+        ..rejectCode = '42501'
+        ..reject = (table, row) => table == 'settings';
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(server.calls['POST settings'], 1);
+      expect(a.settings.dirty, isTrue);
+
+      server.reject = null;
+      await a.sync.sync();
+      expect(a.settings.dirty, isFalse);
+      expect(server.rows('settings').single['theme'], 'ozean');
+    });
+
+    test('Einstellungen: scheitert auch das Senden ohne Sprache, bleibt alles vorgemerkt', () async {
+      final a = await device();
+      a.settings.update((s) => s.theme = 'ozean');
+      server.reject = (table, row) => table == 'settings';
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(server.calls['POST settings'], 2);
+      expect(a.settings.dirty, isTrue);
+    });
+  });
+
   test('Server antwortet nicht: Zeitgrenze, der Fehler wird gemerkt, später geht alles hoch', () async {
     final a = await device(requestTimeout: const Duration(milliseconds: 200));
     a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
@@ -416,6 +477,63 @@ void main() {
     a.settings.update((s) => s.theme = 'ozean');
     expect(a.settings.dirty, isFalse);
     expect(a.settings.updatedAt, at);
+  });
+
+  test('Lesefehler im Abgleich: hochgeladen ist hochgeladen, der Zeiger bleibt, der nächste Abgleich holt alles', () async {
+    final a = await device();
+    final b = await device();
+    final c = cat(a);
+    a.store.addTask(title: 'eins', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    await a.sync.sync();
+    await b.sync.sync();
+    final cursor = Map.of(b.settings.pullCursor);
+    final events = <SyncEvent>[];
+    final sub = b.sync.events.listen(events.add);
+
+    a.store.addTask(title: 'zwei', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    a.settings.update((s) => s.theme = 'ozean');
+    await a.sync.sync();
+    b.store.addTask(title: 'von B', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    server.failReadsOf.add('subtasks');
+    await b.sync.sync(announce: true);
+    await tick();
+    expect(b.sync.lastError, isNotNull);
+    expect(events.whereType<AllSynced>(), isEmpty);
+    expect(server.rows('tasks').map((r) => r['title']), contains('von B'), reason: 'Warteschlange ging vorher hoch');
+    expect(await b.pending(), 0);
+    expect(b.settings.pullCursor['subtasks'], cursor['subtasks']);
+
+    // Nur die Einstellungen scheitern: der Rest kommt, die Einstellungen beim nächsten Mal.
+    server.failReadsOf
+      ..clear()
+      ..add('settings');
+    await b.sync.sync();
+    expect(b.sync.lastError, isNotNull);
+    expect(b.store.tasks.map((t) => t.title), contains('zwei'));
+    expect(b.settings.theme, isNot('ozean'));
+
+    server.failReadsOf.clear();
+    await b.sync.sync();
+    expect(b.sync.lastError, isNull);
+    expect(b.settings.theme, 'ozean');
+    await sub.cancel();
+  });
+
+  test('Einstellungen auf zwei Geräten nacheinander geändert: der neuere Stand bleibt überall', () async {
+    final a = await device();
+    final b = await device();
+    a.settings.update((s) => s.theme = 'ozean');
+    await a.sync.sync();
+    await b.sync.sync();
+    expect(b.settings.theme, 'ozean');
+    await tick();
+    b.settings.update((s) => s.theme = 'wald');
+    await b.sync.sync();
+    expect((b.settings.theme, b.settings.dirty), ('wald', false), reason: 'eigener, neuerer Stand bleibt');
+    await a.sync.sync();
+    expect((a.settings.theme, a.settings.dirty), ('wald', false));
+    await b.sync.sync();
+    expect(b.settings.theme, 'wald');
   });
 
   group('Einstellungen beim Anmelden (DAT26-1, AUTH-6)', () {

@@ -50,6 +50,13 @@ class FakeSupabase {
   /// `true` = Abrufe scheitern (Server nicht erreichbar).
   bool failReads = false;
 
+  /// Abrufe nur dieser Tabellen scheitern (z. B. nur `settings`).
+  final Set<String> failReadsOf = {};
+
+  /// Schreiben in eine Tabelle scheitert (503, Server überlastet), sobald dort schon so viele
+  /// Anfragen angekommen sind – z. B. `{'tasks': 1}`: das erste Paket geht durch, der Rest nicht.
+  final Map<String, int> failWritesAfter = {};
+
   /// Anzahl der Anfragen je „METHODE tabelle“ (z. B. `GET tasks`).
   final Map<String, int> calls = {};
 
@@ -113,6 +120,9 @@ class FakeSupabase {
         'details': null,
         'hint': null,
       };
+    } else if (req.method == 'POST' && calls['POST $table']! > (failWritesAfter[table] ?? 1 << 30)) {
+      status = 503;
+      out = {'code': null, 'message': 'Service Unavailable', 'details': null, 'hint': null};
     } else if (req.method == 'POST') {
       final data = jsonDecode(body);
       final list = (data is List ? data : [data]).cast<Map>().map((m) => m.cast<String, Object?>()).toList();
@@ -142,7 +152,7 @@ class FakeSupabase {
         status = 201;
       }
     } else {
-      if (failReads) {
+      if (failReads || failReadsOf.contains(table)) {
         req.response.statusCode = 500;
         await req.response.close();
         return;
