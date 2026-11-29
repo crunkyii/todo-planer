@@ -293,8 +293,9 @@ class SettingsStore extends ChangeNotifier {
       weekFirstDay = (_as<num>(d['week_first'])?.toInt() ?? 0).clamp(0, 6);
       boardVisible = (_as<num>(d['board_visible'])?.toInt() ?? 3).clamp(boardVisibleMin, boardVisibleMax);
       boardHidden = {...?_as<List>(d['board_hidden'])?.whereType<String>()};
-      boardCats = [...?_as<List>(d['board_cats'])?.whereType<String>()];
-      boardOrder = [...?_as<List>(d['board_order'])?.whereType<String>()];
+      // Ohne Doppelte: eine Kategorie hat höchstens eine eigene Spalte.
+      boardCats = [...{...?_as<List>(d['board_cats'])?.whereType<String>()}];
+      boardOrder = [...{...?_as<List>(d['board_order'])?.whereType<String>()}];
       flick = d['flick'] == true;
       if (d['ext'] case final Map ext) {
         extensionsKnown = true;
@@ -391,8 +392,14 @@ class SettingsStore extends ChangeNotifier {
   /// Ohne echte Änderung (z. B. das schon gewählte Theme) bleibt alles, wie es ist.
   void update(void Function(SettingsStore s) change) {
     final before = toRow();
+    final oldLang = lang;
     change(this);
+    // Dieselben Grenzen wie beim Lesen ([_apply]) – ein ungültiger Wert lehnte sonst der CHECK am
+    // Server bei jedem Abgleich ab.
+    lang = _supported(lang) ?? oldLang;
     raster = _clampRaster(raster);
+    dayStart = dayStart.clamp(dayStartMin, dayStartMax);
+    dayEnd = dayEnd.clamp(dayEndMin, dayEndMax);
     if (dayEnd - dayStart < minDayHours) dayEnd = (dayStart + minDayHours).clamp(dayEndMin, dayEndMax);
     if (mapEquals(before, toRow())) return;
     updatedAt = nextStamp(nowUtc(), updatedAt);
@@ -531,6 +538,8 @@ class SettingsStore extends ChangeNotifier {
     weekFirstDay = weekFirstDay.clamp(0, 6);
     dates.weekFirstDay = weekFirstDay;
     boardVisible = boardVisible.clamp(boardVisibleMin, boardVisibleMax);
+    boardCats = [...{...boardCats}];
+    boardOrder = [...{...boardOrder}];
     _saveLater(_saveDevice());
     notifyListeners();
   }

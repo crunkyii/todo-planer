@@ -188,6 +188,30 @@ void main() {
       expect(s.boardHidden, isEmpty);
     });
 
+    test('Ungültige Werte über update werden wie beim Lesen begrenzt', () async {
+      final s = await settingsWith({});
+      final lang = s.lang;
+      s.update((x) {
+        x.dayStart = 20;
+        x.dayEnd = 30;
+        x.lang = 'xx';
+      });
+      expect(s.dayStart, SettingsStore.dayStartMax);
+      expect(s.dayEnd, SettingsStore.dayEndMax);
+      expect(s.dayEnd - s.dayStart, greaterThanOrEqualTo(SettingsStore.minDayHours));
+      expect(s.lang, lang, reason: 'unbekannte Sprache bleibt aus');
+    });
+
+    test('Spalten der Kategorien: Doppelte werden beim Lesen und Ändern entfernt', () async {
+      final s = await settingsWith({'device.v1': '{"board_cats":["a","a","b"],"board_order":["k-a","k-a"]}'});
+      expect(s.boardCats, ['a', 'b']);
+      expect(s.boardOrder, ['k-a']);
+      s.updateDevice((x) => x.boardCats.add('b'));
+      expect(s.boardCats, ['a', 'b']);
+      s.updateDevice((x) => x.boardCats.remove('b'));
+      expect(s.boardCats, ['a']);
+    });
+
     test('Gültiges JSON, aber kein Objekt: kein Absturz', () async {
       final s = await settingsWith({'settings.v1': '[1,2]', 'device.v1': '"text"', 'sync.v1': '{"mode":"local"}'});
       expect(s.theme, 'himmel');
