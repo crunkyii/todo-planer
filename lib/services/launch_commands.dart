@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -176,14 +178,20 @@ class LaunchCommands {
   /// Wer gerade zuhört (`null` = niemand).
   void Function(LaunchCommand)? get handler => _onCommand;
 
-  /// Der App-Bildschirm meldet sich an; ein wartender Aufruf kommt sofort. `null` = abgemeldet.
+  /// Der App-Bildschirm meldet sich an; ein wartender Aufruf kommt gleich danach. `null` = abgemeldet.
+  ///
+  /// Nicht im selben Aufruf: Der Zuhörer meldet sich in `initState` an und darf dort noch nichts
+  /// aus dem `context` lesen (z. B. die Texte). Hat er sich bis dahin wieder abgemeldet, bleibt
+  /// der Aufruf liegen.
   set onCommand(void Function(LaunchCommand)? cb) {
     _onCommand = cb;
-    final p = _pending;
-    if (cb != null && p != null) {
+    if (cb == null || _pending == null) return;
+    scheduleMicrotask(() {
+      final p = _pending;
+      if (p == null || _onCommand != cb) return;
       _pending = null;
       cb(p);
-    }
+    });
   }
 
   /// Gibt den Aufruf weiter – oder hebt ihn auf, bis der App-Bildschirm da ist.

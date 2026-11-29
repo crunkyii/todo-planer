@@ -113,18 +113,30 @@ void main() {
       expect(parseLaunchCommand(['todoplaner://tab/%FF', 'todoplaner://add']), const NewTask());
     });
 
-    test('LaunchCommands hebt einen Aufruf auf, bis jemand zuhört', () {
+    test('LaunchCommands hebt einen Aufruf auf, bis jemand zuhört', () async {
       final launch = LaunchCommands(['todoplaner://tab/statistik']);
       final got = <LaunchCommand>[];
       launch.deliver(const NewTask());
       launch.onCommand = got.add;
+      expect(got, isEmpty, reason: 'nicht im selben Aufruf (initState)');
+      await Future<void>.value();
       expect(got, [const NewTask()]);
       launch.deliver(const OpenTab(AppTab.week));
       expect(got, [const NewTask(), const OpenTab(AppTab.week)]);
       launch.onCommand = null;
       launch.deliver(const OpenTab(AppTab.tasks));
       launch.onCommand = got.add;
+      await Future<void>.value();
       expect(got.last, const OpenTab(AppTab.tasks));
+      // Gleich wieder abgemeldet: der Aufruf bleibt für den nächsten.
+      launch.deliver(const OpenTab(AppTab.week));
+      launch.onCommand = null;
+      launch.deliver(const NewTask());
+      final later = <LaunchCommand>[];
+      launch.onCommand = (c) => got.add(c);
+      launch.onCommand = later.add;
+      await Future<void>.value();
+      expect(later, [const NewTask()]);
     });
 
     test('Wirft der Zuhörer bei einem Aufruf des Runners, antwortet der Kanal trotzdem ohne Fehler', () async {
@@ -539,6 +551,22 @@ void main() {
           .widgetList<Transform>(find.ancestor(of: find.text(task.title).first, matching: find.byType(Transform)))
           .map((w) => w.transform.getMaxScaleOnAxis());
       expect(after.every((s) => s <= 1.0001), isTrue, reason: 'danach wieder normal groß');
+      await finishApp(tester, app);
+    });
+
+    testWidgets('Start über eine Flick-Zeile: Aufgabe wird gefunden, kein Fehler in initState', (tester) async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      seedDemo(app.store, l);
+      final rows = flickTodayEntries(app.store, l);
+      final task = flickTaskForRow(app.store, l, rows.last)!;
+      app.launch.deliver(OpenTab(AppTab.tasks, row: rows.last));
+      await pumpApp(tester, app);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TasksTab), findsOneWidget);
+      expect(find.descendant(of: find.byType(TasksTab), matching: find.text(task.title)), findsWidgets);
       await finishApp(tester, app);
     });
 
