@@ -170,7 +170,8 @@ class AndroidUpdate implements UpdatePlatform {
       await _channel.invokeMethod<bool>('requestPermission') == true;
 
   /// Öffnet den Installer. Bestätigt der Nutzer, ersetzt Android die App und beendet sie dabei –
-  /// eine Antwort kommt also nur, wenn er abgebrochen hat (`false`) oder Android die APK nicht
+  /// eine Antwort kommt also nur, wenn er abgebrochen hat oder ein Installer „OK“ meldet, ohne die
+  /// App zu ersetzen (beides `false`: das Update bleibt bereit), oder wenn Android die APK nicht
   /// installieren konnte (Fehler).
   @override
   Future<bool> launch(File file) async => await _channel.invokeMethod<bool>('install', file.path) == true;

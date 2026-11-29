@@ -283,7 +283,12 @@ object Widgets {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
     )
 
-    /** Öffnet die App; mit [action] „new_task“ gleich mit dem Sheet für eine neue Aufgabe. */
+    /**
+     * Öffnet die App; mit [action] „new_task“ gleich mit dem Sheet für eine neue Aufgabe.
+     * CLEAR_TOP (mit singleTop) bringt die laufende App über onNewIntent nach vorne – und schließt
+     * dabei, was im selben Task darüber liegt, z. B. den offenen Installer eines Updates (Dart
+     * bekommt dann „abgebrochen“, das Update bleibt bereit).
+     */
     private fun openApp(context: Context, action: String?, mutable: Boolean = false): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction("at.todoliste.todo_liste.WIDGET_${action ?: "open"}")

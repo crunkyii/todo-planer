@@ -45,9 +45,11 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         when (requestCode) {
             REQUEST_PERMISSION -> result?.success(canInstall())
             // Wer hier noch läuft, wurde nicht ersetzt: abgebrochen – oder Android konnte nicht installieren.
+            // Auch „OK“ heißt dann nicht ersetzt (manche Hersteller-Installer oder eine fremde App, die
+            // ACTION_VIEW annimmt, melden es früh): Das Update bleibt bereit, statt in „installiert
+            // gerade“ hängen zu bleiben.
             REQUEST_INSTALL -> when (resultCode) {
-                Activity.RESULT_CANCELED -> result?.success(false)
-                Activity.RESULT_OK -> result?.success(true)
+                Activity.RESULT_CANCELED, Activity.RESULT_OK -> result?.success(false)
                 else -> result?.error("install", "Installation fehlgeschlagen", null)
             }
         }
@@ -81,7 +83,7 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // Damit sich „abgebrochen“ von „fehlgeschlagen“ unterscheiden lässt.
+            // Damit sich „abgebrochen“ (bzw. „OK“ ohne Ersetzen) von „fehlgeschlagen“ unterscheiden lässt.
             .putExtra(Intent.EXTRA_RETURN_RESULT, true)
         open(intent, REQUEST_INSTALL, result)
     }
@@ -108,7 +110,12 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
         }
     }
 
-    /** SHA-256 des Zertifikats, mit dem diese App signiert ist (klein geschrieben, ohne Trennzeichen). */
+    /**
+     * SHA-256 des Zertifikats, mit dem diese App signiert ist (klein geschrieben, ohne Trennzeichen).
+     * `null` bei mehreren oder fehlenden Signierern. Nach einer Schlüsselrotation (Signaturschema v3)
+     * steht hier nur das neue Zertifikat – dann passt `releaseCertSha256` (update_manifest.dart) nicht
+     * mehr, und das Selbst-Update schaltet sich ab, bis die Konstante angepasst ist.
+     */
     private fun certSha256(): String? {
         val pm = activity.packageManager
         val name = activity.packageName

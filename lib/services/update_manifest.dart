@@ -44,6 +44,8 @@ List<int> signedMessage(String version, List<int> sha256, {bool android = false}
 /// jeder APK). Nur diese App aktualisiert sich selbst: Die Test-Kopie und selbst gebaute Apps sind anders
 /// signiert, Android würde die APK des Releases dort ohnehin ablehnen.
 const releaseAppId = 'at.todoliste.todo_liste';
+// Bei einem Wechsel des Release-Schlüssels (auch Rotation mit Signaturschema v3) anpassen: Die App
+// meldet dann das neue Zertifikat (AppUpdate.certSha256), und ohne Anpassung bleiben Updates still aus.
 const releaseCertSha256 = 'e5d510e4f9f18a57185eaa0caf10fb3d1129274417ba07b564ba5bbdd914ffe2';
 
 /// Eine Datei eines Releases: woher sie kommt und ihre Signatur.
