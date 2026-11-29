@@ -257,7 +257,10 @@ object Widgets {
     }
 }
 
-/** Der Wecker aus [Widgets.updateAll]: alle Widgets neu zeichnen. */
+/**
+ * Der Wecker aus [Widgets.updateAll] – und das System nach einer verstellten Uhrzeit oder Zeitzone
+ * (`TIME_SET`, `TIMEZONE_CHANGED`, siehe Manifest): alle Widgets neu zeichnen, Wecker neu planen.
+ */
 class WidgetRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = Widgets.updateAll(context.applicationContext)
 }
