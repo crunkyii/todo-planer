@@ -1,6 +1,7 @@
 package at.todoliste.todo_liste
 
 import android.content.Intent
+import android.content.res.Configuration
 import at.todoliste.todo_liste.update.AppUpdate
 import at.todoliste.todo_liste.widgets.HabitToggles
 import at.todoliste.todo_liste.widgets.Widgets
@@ -58,6 +59,18 @@ class MainActivity : FlutterActivity() {
         appUpdate = AppUpdate(this).also {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AppUpdate.CHANNEL).setMethodCallHandler(it)
         }
+    }
+
+    // Dunkelmodus umgeschaltet (die Activity behandelt uiMode selbst) oder App wieder vorne:
+    // Widgets unter Android 11 und älter in den passenden Farben neu zeichnen.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Widgets.nightModeChanged(applicationContext)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Widgets.nightModeChanged(applicationContext)
     }
 
     // Rückkehr aus „Unbekannte Apps installieren“ oder aus dem Installer.

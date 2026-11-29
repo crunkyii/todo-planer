@@ -8,8 +8,10 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -43,6 +45,12 @@ object Widgets {
     /** Die Daten, mit denen die Widgets zuletzt gezeichnet wurden (einheitlich geschrieben). */
     private var drawn: String? = null
 
+    /** Dunkelmodus des Systems beim letzten vollständigen Zeichnen (null: noch nie gezeichnet). */
+    private var drawnNight: Boolean? = null
+
+    private fun systemNight(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
     /** Gleicher Inhalt = gleicher Text, egal ob die App oder das Widget das JSON geschrieben hat. */
     private fun normalized(raw: String?): String? = try {
         raw?.let { JSONObject(it).toString() }
@@ -59,6 +67,7 @@ object Widgets {
         val now = normalized(WidgetData.raw(context))
         if (onlyIfChanged && now != null && now == drawn) return
         drawn = now
+        drawnNight = systemNight(context)
         val mgr = AppWidgetManager.getInstance(context)
         val data = WidgetData.load(context)
         for ((cls, mode) in listWidgets) {
@@ -68,6 +77,18 @@ object Widgets {
         for (id in counts) updateCount(context, mgr, id, data)
         val any = counts.isNotEmpty() || listWidgets.keys.any { mgr.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
         scheduleRefresh(context, if (any) data.nextChangeMillis() else null)
+    }
+
+    /**
+     * Bis Android 11 kann ein Widget im Modus „System“ nicht selbst zwischen hell und dunkel
+     * wechseln: Die Farben werden beim Zeichnen fest gesetzt (WidgetLook), und Android meldet
+     * einem Widget das Umschalten nicht. Die App ruft das darum auf, wenn sie das Umschalten
+     * bemerkt oder wieder nach vorne kommt; gezeichnet wird nur, wenn sich der Modus geändert hat.
+     */
+    fun nightModeChanged(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+        val before = drawnNight ?: return
+        if (before != systemNight(context)) updateAll(context)
     }
 
     /**
