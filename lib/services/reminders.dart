@@ -111,6 +111,9 @@ List<Reminder> mergeReminders(List<Reminder> tasks, List<Reminder> blocks) {
 
 /// Plant mit [schedule] auf die Minute genau, wenn [exact]; verweigert Android das (Erlaubnis
 /// inzwischen entzogen), stattdessen ungenau. Ergebnis: ob es genau geklappt hat.
+/// Fehlercode von flutter_local_notifications, wenn Android genaue Alarme verweigert.
+const exactDeniedCode = 'exact_alarms_not_permitted';
+
 Future<bool> scheduleExactOrInexact(
   Future<void> Function(AndroidScheduleMode mode) schedule, {
   required bool exact,
@@ -120,6 +123,8 @@ Future<bool> scheduleExactOrInexact(
       await schedule(AndroidScheduleMode.exactAllowWhileIdle);
       return true;
     } on PlatformException catch (e) {
+      // Andere Plattformfehler sind kein „nicht erlaubt“ – die gehen an den Aufrufer.
+      if (e.code != exactDeniedCode) rethrow;
       debugPrint('Genaue Erinnerung nicht erlaubt: ${e.code}');
     }
   }
@@ -208,7 +213,8 @@ class WallClockAlarms {
 class Reminders {
   final _plugin = FlutterLocalNotificationsPlugin();
   late final _alarms = WallClockAlarms(
-    (r) => _plugin.show(id: r.id, title: r.title, body: r.body, notificationDetails: _details),
+    // Läuft viel später als die Planung: Fehler (z. B. kein Benachrichtigungsdienst) selbst abfangen.
+    (r) => unawaited(_showNow(r)),
   );
   bool _ready = false;
   bool _asked = false;
@@ -217,6 +223,10 @@ class Reminders {
 
   /// Android: ob das System genaue Alarme erlaubt; `null` = gibt es hier nicht (Windows, Linux).
   final exactAllowed = ValueNotifier<bool?>(null);
+
+  /// Ob Erinnerungen überhaupt ankommen können: `false` = Benachrichtigungen verweigert oder der
+  /// Start ist gescheitert, `null` = unbekannt (noch nicht gefragt, oder das System sagt es nicht).
+  final notificationsAllowed = ValueNotifier<bool?>(null);
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -228,6 +238,11 @@ class Reminders {
       exactAllowed.value = await _android?.canScheduleExactNotifications() ?? false;
     } on Object catch (e) {
       debugPrint('Genaue Alarme nicht abfragbar: ${e.runtimeType}');
+    }
+    try {
+      notificationsAllowed.value = await _android?.areNotificationsEnabled();
+    } on Object catch (e) {
+      debugPrint('Benachrichtigungen nicht abfragbar: ${e.runtimeType}');
     }
   }
 
@@ -261,9 +276,15 @@ class Reminders {
       _ready = true;
       await refreshExact();
     } on Object catch (e) {
+      notificationsAllowed.value = false;
       debugPrint('Erinnerungen nicht verfügbar: ${e.runtimeType}');
     }
   }
+
+  Future<void> _showNow(Reminder r) =>
+      _plugin.show(id: r.id, title: r.title, body: r.body, notificationDetails: _details).catchError((Object e) {
+        debugPrint('Erinnerung nicht angezeigt: ${e.runtimeType}');
+      });
 
   void setTexts({required String channelName, required String channelDesc}) {
     _channelName = channelName;
@@ -306,7 +327,7 @@ class Reminders {
       if (!enabled || items.isEmpty) return true;
       if (Platform.isAndroid && !_asked) {
         _asked = true;
-        await _android?.requestNotificationsPermission();
+        notificationsAllowed.value = await _android?.requestNotificationsPermission() ?? notificationsAllowed.value;
       }
       var precise = exact && exactAllowed.value == true;
       return await scheduleEach(items, stale: () => run != _run, (r) async {

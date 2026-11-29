@@ -568,5 +568,7 @@
   "startErrorBody": "Close the app and open it again. If the error stays, an update may help. Error: {error}",
   "startErrorTooNew": "The data on this device comes from a newer version of the app. Install the latest version – until then your data stays unchanged.",
   "updateRejected": "The downloaded file is not genuinely signed and was discarded. Get the new version from the release page yourself.",
-  "errServerUnavailable": "The server is unavailable or overloaded right now. Please try again later."
+  "errServerUnavailable": "The server is unavailable or overloaded right now. Please try again later.",
+  "remindBlocked": "Notifications are off",
+  "remindBlockedSub": "Without permission no reminders arrive. Allow notifications for this app in the device settings."
 }

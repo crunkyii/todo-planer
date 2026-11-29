@@ -1859,4 +1859,11 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get errServerUnavailable =>
       'Il server non è disponibile o è sovraccarico in questo momento. Riprova più tardi.';
+
+  @override
+  String get remindBlocked => 'Le notifiche sono disattivate';
+
+  @override
+  String get remindBlockedSub =>
+      'Senza permesso non arriva nessun promemoria. Consenti le notifiche per questa app nelle impostazioni del dispositivo.';
 }

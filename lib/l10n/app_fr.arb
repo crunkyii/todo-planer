@@ -568,5 +568,7 @@
   "startErrorBody": "Ferme l’app et rouvre-la. Si l’erreur persiste, une mise à jour peut aider. Erreur : {error}",
   "startErrorTooNew": "Les données de cet appareil proviennent d’une version plus récente de l’app. Installe la dernière version – d’ici là, tes données restent inchangées.",
   "updateRejected": "Le fichier téléchargé n’est pas signé authentiquement et a été supprimé. Télécharge toi-même la nouvelle version depuis la page des versions.",
-  "errServerUnavailable": "Le serveur est indisponible ou surchargé pour le moment. Réessaie plus tard."
+  "errServerUnavailable": "Le serveur est indisponible ou surchargé pour le moment. Réessaie plus tard.",
+  "remindBlocked": "Les notifications sont désactivées",
+  "remindBlockedSub": "Sans autorisation, aucun rappel n'arrive. Autorise les notifications pour cette app dans les réglages de l'appareil."
 }

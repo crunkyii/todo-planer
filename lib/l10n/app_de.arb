@@ -1206,5 +1206,10 @@
   "errServerUnavailable": "Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.",
   "@errServerUnavailable": {
     "description": "Fehlermeldung: Der Anmelde-Server hat mit einem Fehler ab 500 geantwortet (Projekt pausiert oder überlastet) – keine Netzwerkstörung beim Nutzer."
-  }
+  },
+  "remindBlocked": "Benachrichtigungen sind aus",
+  "@remindBlocked": {
+    "description": "Optionen: Hinweis unter „Erinnerungen“, wenn das System Benachrichtigungen verweigert oder sie nicht starten."
+  },
+  "remindBlockedSub": "Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts."
 }

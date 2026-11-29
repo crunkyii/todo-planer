@@ -633,6 +633,38 @@ void main() {
       expect(alarms.nextWait, isNull);
     });
 
+    test('Anderer Plattformfehler beim genauen Planen gilt nicht als „nicht erlaubt“ (SVC34-1)', () async {
+      final modes = <AndroidScheduleMode>[];
+      await expectLater(
+        scheduleExactOrInexact((m) async {
+          modes.add(m);
+          throw PlatformException(code: 'invalid_icon');
+        }, exact: true),
+        throwsA(isA<PlatformException>()),
+      );
+      expect(modes, [AndroidScheduleMode.exactAllowWhileIdle], reason: 'kein stiller Rückfall auf ungenau');
+    });
+
+    testWidgets('Benachrichtigungen verweigert: Hinweis unter „Erinnerungen“ (SVC29-1)', (tester) async {
+      final l = l10n('de');
+      final reminders = _FakeReminders();
+      final app = await makeServices(reminders: reminders);
+      await pumpApp(tester, app);
+      await tester.tap(find.bySemanticsLabel(l.settings).last);
+      await tester.pumpAndSettle();
+      expect(find.text(l.remindBlocked, skipOffstage: false), findsNothing);
+
+      reminders.notificationsAllowed.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text(l.remindBlocked, skipOffstage: false), findsOneWidget);
+      expect(find.text(l.remindBlockedSub, skipOffstage: false), findsOneWidget);
+
+      app.settings.update((s) => s.remind = false);
+      await tester.pumpAndSettle();
+      expect(find.text(l.remindBlocked, skipOffstage: false), findsNothing, reason: 'Erinnerungen ausgeschaltet');
+      await finishApp(tester, app);
+    });
+
     testWidgets('Schalter: nur mit Android, fragt nur beim Einschalten, abwählbar', (tester) async {
       final l = l10n('de');
       final reminders = _FakeReminders();

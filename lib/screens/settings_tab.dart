@@ -46,7 +46,7 @@ class SettingsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app, app.settings, app.store, app.sync, ?app.updater, app.reminders.exactAllowed]),
+      listenable: Listenable.merge([app, app.settings, app.store, app.sync, ?app.updater, app.reminders.exactAllowed, app.reminders.notificationsAllowed]),
       builder: (context, _) {
         final s = app.settings;
         final l = context.l;
@@ -92,6 +92,8 @@ class SettingsTab extends StatelessWidget {
                       onChanged: (v) => s.update((x) => x.remind = v),
                     ),
                   ),
+                  if (s.remind && app.reminders.notificationsAllowed.value == false)
+                    SetRow(title: l.remindBlocked, subtitle: l.remindBlockedSub),
                   if (app.reminders.exactAllowed.value case final allowed? when s.remind)
                     SetRow(
                       title: l.exactRemind,

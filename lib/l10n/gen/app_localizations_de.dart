@@ -1861,4 +1861,11 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get errServerUnavailable =>
       'Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.';
+
+  @override
+  String get remindBlocked => 'Benachrichtigungen sind aus';
+
+  @override
+  String get remindBlockedSub =>
+      'Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.';
 }

@@ -3286,6 +3286,18 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.'**
   String get errServerUnavailable;
+
+  /// Optionen: Hinweis unter „Erinnerungen“, wenn das System Benachrichtigungen verweigert oder sie nicht starten.
+  ///
+  /// In de, this message translates to:
+  /// **'Benachrichtigungen sind aus'**
+  String get remindBlocked;
+
+  /// No description provided for @remindBlockedSub.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.'**
+  String get remindBlockedSub;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
