@@ -202,11 +202,14 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
     final s = doDate(t, offset(t));
     if (!s.isAfter(t0)) {
       sent.add(t);
-    } else if ((perCat[t.categoryId] ?? 0) < HomeWidgets.maxTasks) {
-      perCat.update(t.categoryId, (n) => n + 1, ifAbsent: () => 1);
+      continue;
+    }
+    final k = store.catOf(t.categoryId).id;
+    if ((perCat[k] ?? 0) < HomeWidgets.maxTasks) {
+      perCat.update(k, (n) => n + 1, ifAbsent: () => 1);
       sent.add(t);
     } else {
-      more.putIfAbsent(t.categoryId, () => isoDate(s));
+      more.putIfAbsent(k, () => isoDate(s));
     }
   }
   final recent = [for (var i = 0; i < 14; i++) isoDate(addDays(t0, -i))];
@@ -247,8 +250,9 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
           'd': isoDate(t.dueDate),
           's': isoDate(doDate(t, offset(t))),
           'm': t.dueTime,
+          // Gelöschte oder noch unbekannte Kategorie: dieselbe Ersatz-Kategorie wie in der App.
           'c': store.catOf(t.categoryId).color,
-          'k': t.categoryId,
+          'k': store.catOf(t.categoryId).id,
         },
     ],
     'habits': [

@@ -230,6 +230,20 @@ void main() {
     await finishApp(tester, app);
   });
 
+  testWidgets('Aufgabe einer unbekannten Kategorie steht unter der Ersatz-Kategorie wie in der App', (tester) async {
+    final l = l10n('de');
+    final app = await makeServices();
+    seedDemo(app.store, l);
+    app.store.addTask(title: 'Verwaist', categoryId: 'gibt-es-nicht', dueDate: today(), dueTime: null, subs: const []);
+    final cat = app.store.catOf('gibt-es-nicht');
+    expect(cat.id, isNot('gibt-es-nicht'));
+    final snap = buildWidgetSnapshot(app.store, l, themeId: 'wald');
+    final row = (snap['tasks'] as List).cast<Map<String, Object?>>().firstWhere((t) => t['t'] == 'Verwaist');
+    expect(row['k'], cat.id, reason: 'ein Widget für diese Kategorie zeigt sie');
+    expect(row['c'], cat.color);
+    await finishApp(tester, app);
+  });
+
   testWidgets('Merkzettel aus dem Widget wird erst nach dem Speichern quittiert', (tester) async {
     useFixedClock();
     final l = l10n('de');
