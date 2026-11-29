@@ -29,12 +29,13 @@ SetupError? validateSetup(String url, String key) {
   };
 }
 
+/// Rolle aus dem JSON des Mittelteils, nur auf oberster Ebene (`app_metadata.role` zählt nicht).
 String? _jwtRole(String jwt) {
   final parts = jwt.split('.');
-  if (parts.length < 2) return null;
+  if (parts.length != 3) return null;
   try {
-    final payload = String.fromCharCodes(base64Url.decode(base64Url.normalize(parts[1])));
-    return RegExp(r'"role"\s*:\s*"([^"]+)"').firstMatch(payload)?.group(1);
+    final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+    return payload is Map && payload['role'] is String ? payload['role'] as String : null;
   } on FormatException {
     return null;
   }

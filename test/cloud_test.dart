@@ -73,6 +73,18 @@ void main() {
       expect(validateSetup(url, 'eyJ${'x' * 40}'), SetupError.keyFormat);
       expect(validateSetup(url, 'eyJ${'x' * 20}.${'y' * 20}.${'z' * 20}'), SetupError.keyFormat);
       expect(validateSetup(url, 'eyJkurz'), SetupError.keyFormat);
+      expect(validateSetup(url, jwt('{"iss":"supabase","exp":1999999999}')), SetupError.keyFormat);
+      expect(validateSetup(url, jwt('[1,2,3]')), SetupError.keyFormat);
+    });
+
+    // DAT03-1: Die Rolle zählt nur auf oberster Ebene und nach dem JSON-Escape.
+    test('service_role hinter verschachtelter Rolle oder JSON-Escape wird abgelehnt', () {
+      expect(
+        validateSetup(url, jwt('{"app_metadata":{"role":"admin"},"role":"service_role"}')),
+        SetupError.secretKey,
+      );
+      expect(validateSetup(url, jwt(r'{"role":"service_role"}')), SetupError.secretKey);
+      expect(validateSetup(url, jwt('{"app_metadata":{"role":"service_role"},"role":"anon"}')), isNull);
     });
 
     test('JWT ohne Rolle oder mit fremder Rolle gilt nicht als anon-Key (DAT02-4)', () {
