@@ -149,6 +149,23 @@ void main() {
       expect(app.settings.owner, '${c.host}|user-1');
       await close(app);
     });
+    test('Scheitert das Übernehmen des Kontos, bleibt kein halber Zustand (ERR-8)', () async {
+      final cloud = FakeCloud(server.url);
+      final app = await servicesOfOther(
+        (st, se, c) => SyncService(store: st, settings: se, cloud: c),
+        cloud: cloud,
+      );
+      var fail = true;
+      app.confirmDiscard = (_) async => fail ? throw StateError('Rückfrage kaputt') : true;
+      final c = CloudConfig(server.url, 'sb_publishable_test_key_123');
+      await app.connectCloud(c); // wirft nicht
+      expect(app.settings.owner, other, reason: 'nichts übernommen');
+      // Ein neuer Versuch klappt.
+      fail = false;
+      await app.connectCloud(c);
+      expect(app.settings.owner, '${c.host}|user-1');
+      await close(app);
+    });
   });
 
   group('Supabase: Anmelden und Abmelden (AUTH-3)', () {

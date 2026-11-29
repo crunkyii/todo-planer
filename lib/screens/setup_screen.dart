@@ -126,12 +126,13 @@ class _SetupScreenState extends State<SetupScreen> {
     );
     if (err != null) return;
     setState(() => _connecting = true);
-    final ok = await app.cloud.canConnect(url, key);
+    final problem = await app.cloud.connectionProblem(url, key);
     if (!mounted) return;
-    if (!ok) {
+    if (problem != null) {
+      debugPrint('Verbindungstest fehlgeschlagen: ${errorLogLine(problem)}');
       setState(() {
         _connecting = false;
-        _error = l.errNoConnection;
+        _error = connectionProblemMessage(l, problem);
       });
       return;
     }

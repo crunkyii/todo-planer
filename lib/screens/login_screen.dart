@@ -66,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (err != null) return;
     setState(() => _busy = true);
     try {
+      await app.ensureCloud();
       if (_register) {
         final signedIn = await app.cloud.signUp(email, pw);
         if (signedIn) {

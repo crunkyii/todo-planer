@@ -423,6 +423,20 @@ void main() {
       expect(msg('42P01'), de.errTableMissing);
       expect(msg('23514', 'kaputt'), de.errDbGeneric('kaputt'));
     });
+
+    test('Server-Texte: gekürzt, eine Zeile, Bibliothekstexte nicht roh (ERR-11, SVC02-2)', () {
+      final long = friendlyErrorMessage(de, AuthException('Zeile 1\nZeile 2 ${'x' * 400}', code: 'irgendwas'));
+      expect(long, isNot(contains('\n')));
+      expect(long, contains('Zeile 1 Zeile 2'));
+      expect(long.length, lessThan(260));
+      expect(friendlyErrorMessage(de, const AuthException('', code: 'irgendwas')), de.errUnexpected);
+      expect(
+        friendlyErrorMessage(de, AuthUnknownException(message: 'Failed to decode error response', originalError: 'x')),
+        de.errNoConnection,
+      );
+      expect(friendlyErrorMessage(de, const PostgrestException(message: ' ')), de.errUnexpected);
+      expect(friendlyErrorMessage(de, const PostgrestException(message: 'Tabelle fehlt', code: 'PGRST205')), de.errTableMissing);
+    });
   });
 
   test('Selected: meldet sich nur, wenn sich der gewählte Wert ändert', () {

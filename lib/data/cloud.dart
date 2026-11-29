@@ -47,15 +47,24 @@ String normalizeUrl(String url) => url.trim().replaceAll(RegExp(r'/+$'), '');
 /// Liste – ein Fehler heißt: falsche URL/Key oder SQL nicht ausgeführt. Geprüft ist damit nur
 /// diese eine Tabelle, nicht die übrigen, die Trigger oder der Stand des Schemas (das meldet
 /// erst der Abgleich, siehe `SchemaOutdated`).
-Future<bool> testConnection(String url, String key) async {
-  final client = SupabaseClient(url, key, authOptions: const AuthClientOptions(autoRefreshToken: false));
+Future<bool> testConnection(String url, String key) async => await findConnectionProblem(url, key) == null;
+
+/// Wie [testConnection], gibt aber den Grund zurück (`null` = erreichbar und eingerichtet).
+/// Wirft nie; das Aufräumen des Test-Clients hat eine eigene Zeitgrenze.
+Future<Object?> findConnectionProblem(String url, String key) async {
+  SupabaseClient? client;
   try {
+    client = SupabaseClient(url, key, authOptions: const AuthClientOptions(autoRefreshToken: false));
     await client.from('categories').select('id').limit(1).timeout(const Duration(seconds: 12));
-    return true;
-  } on Object {
-    return false;
+    return null;
+  } on Object catch (e) {
+    return e;
   } finally {
-    await client.dispose();
+    try {
+      await client?.dispose().timeout(const Duration(seconds: 3));
+    } on Object {
+      // Aufräumen gescheitert: am Ergebnis ändert das nichts.
+    }
   }
 }
 
@@ -65,14 +74,19 @@ class Cloud {
 
   bool get ready => _active != null;
 
-  /// Sind [url] und [key] eine erreichbare, eingerichtete Datenbank? (siehe [testConnection])
-  Future<bool> canConnect(String url, String key) => testConnection(url, key);
+  /// Warum [url] und [key] keine erreichbare, eingerichtete Datenbank sind – `null` = sie sind es
+  /// (siehe [findConnectionProblem]).
+  Future<Object?> connectionProblem(String url, String key) => findConnectionProblem(url, key);
 
   SupabaseClient get client => Supabase.instance.client;
 
   Future<void> init(CloudConfig c) async {
     if (_active?.url == c.url && _active?.key == c.key) return;
-    if (_active != null) await Supabase.instance.dispose();
+    if (_active != null) {
+      // Ab hier gilt die alte Instanz nicht mehr – auch wenn das Starten der neuen scheitert.
+      _active = null;
+      await Supabase.instance.dispose();
+    }
     // Angemeldet wird nur mit E-Mail und Passwort. Sonst nähme das Paket jeden Link, der die App
     // öffnet (`todoplaner://…#access_token=…`), als Anmelde-Rückruf – ein fremder Link könnte
     // die App so ohne Passwort in ein anderes Konto umschalten.
@@ -101,7 +115,14 @@ class Cloud {
     return r.session != null;
   }
 
+  /// Ohne Netz meldet das Paket einen Fehler, obwohl die Sitzung am Gerät schon weg ist –
+  /// dann gilt das Abmelden als erledigt. Weitergegeben wird nur, was die Sitzung stehen lässt.
   Future<void> signOut() async {
-    if (ready) await client.auth.signOut();
+    if (!ready) return;
+    try {
+      await client.auth.signOut();
+    } on Object {
+      if (session != null) rethrow;
+    }
   }
 }

@@ -9,6 +9,7 @@ import 'data/sql/sql_config.dart';
 import 'data/store.dart';
 import 'data/sync_service.dart';
 import 'l10n/gen/app_localizations.dart';
+import 'services/error_messages.dart';
 import 'services/flick_export.dart';
 import 'services/home_widgets.dart';
 import 'services/launch_commands.dart';
@@ -199,24 +200,43 @@ class AppServices extends ChangeNotifier {
   Future<void> _initCloud(CloudConfig c) async {
     await _authSub?.cancel();
     await cloud.init(c);
-    _authSub = cloud.authChanges.listen((_) => _authChanged());
+    _authSub = cloud.authChanges.listen(
+      (_) => unawaited(_authChanged()),
+      onError: (Object e) => debugPrint('Anmelde-Meldung fehlerhaft: ${errorLogLine(e)}'),
+    );
     await _authChanged();
   }
 
+  /// Ist der Start von Supabase gescheitert (siehe [boot]), vor dem Anmelden noch einmal
+  /// versuchen. Wirft, wenn es wieder nicht klappt (Text dazu über `friendlyErrorMessage`).
+  Future<void> ensureCloud() async {
+    final c = settings.cloud;
+    if (settings.syncMode != SyncMode.cloud || c == null || cloud.ready) return;
+    await _initCloud(c);
+  }
+
+  /// Wirft nie: Ein Fehler beim Übernehmen des Kontos landet sonst unbemerkt in der Zone, und
+  /// ein neuer Versuch kehrte wegen `id == _userId` sofort zurück.
   Future<void> _authChanged() async {
     // Meldungen von Supabase zählen nur, solange Supabase gewählt ist.
     if (settings.syncMode != SyncMode.cloud) return;
     final id = cloud.user?.id;
     if (id == _userId) return;
     _userId = id;
-    if (id != null) {
-      if (!await _onSignedIn('${settings.cloud?.host}|$id')) {
-        // Abgelehnt: wieder abmelden, die lokalen Daten bleiben.
-        _userId = null;
-        await cloud.signOut();
+    try {
+      if (id != null) {
+        if (!await _onSignedIn('${settings.cloud?.host}|$id')) {
+          // Abgelehnt: wieder abmelden, die lokalen Daten bleiben.
+          _userId = null;
+          await cloud.signOut();
+        }
+      } else {
+        await sync.detach();
       }
-    } else {
-      await sync.detach();
+    } on Object catch (e) {
+      // Beim nächsten Anstoß (neue Anmelde-Meldung, Abmelden) noch einmal von vorn.
+      _userId = null;
+      debugPrint('Kontowechsel fehlgeschlagen: ${errorLogLine(e)}');
     }
     notifyListeners();
   }
@@ -364,21 +384,34 @@ class AppServices extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _signingOut = false;
+
+  /// Doppeltes Tippen startet kein zweites Abmelden. Scheitert das Abmelden am Server, wird der
+  /// Zustand trotzdem neu gelesen.
   Future<void> signOut() async {
-    snack.clear();
-    registerNext = false; // nach dem Abmelden kommt „Anmelden“, nicht „Konto erstellen“
-    await _flush();
-    await sync.detach();
-    if (settings.syncMode == SyncMode.sql) {
-      // Kein Konto in der App: Abmelden heißt, das Passwort vergessen. Die Daten bleiben am
-      // Gerät und gehören weiter dieser Datenbank.
-      await sync.sql.close();
-      await settings.forgetSqlPassword();
-      notifyListeners();
-      return;
+    if (_signingOut) return;
+    _signingOut = true;
+    try {
+      snack.clear();
+      registerNext = false; // nach dem Abmelden kommt „Anmelden“, nicht „Konto erstellen“
+      await _flush();
+      await sync.detach();
+      if (settings.syncMode == SyncMode.sql) {
+        // Kein Konto in der App: Abmelden heißt, das Passwort vergessen. Die Daten bleiben am
+        // Gerät und gehören weiter dieser Datenbank.
+        await sync.sql.close();
+        await settings.forgetSqlPassword();
+        notifyListeners();
+        return;
+      }
+      try {
+        await cloud.signOut();
+      } finally {
+        await _authChanged();
+      }
+    } finally {
+      _signingOut = false;
     }
-    await cloud.signOut();
-    await _authChanged();
   }
 
   /// Einmal pro Start melden, dass es eine neue Version gibt (installiert wird in den Optionen).

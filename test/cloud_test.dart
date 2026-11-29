@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:todo_liste/data/cloud.dart';
 import 'package:todo_liste/data/settings_store.dart';
+import 'package:todo_liste/l10n/gen/app_localizations.dart';
+import 'package:todo_liste/services/error_messages.dart';
 
 import 'fake_supabase.dart';
 
@@ -98,6 +101,34 @@ void main() {
       final port = closed.port;
       await closed.close();
       expect(await testConnection('http://127.0.0.1:$port', 'sb_publishable_test_key_123'), isFalse);
+    });
+
+    test('Verbindungstest nennt den Grund und wirft nie (DAT04-1, ERR-11)', () async {
+      expect(await findConnectionProblem(server.url, 'sb_publishable_test_key_123'), isNull);
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = closed.port;
+      await closed.close();
+      final problem = await findConnectionProblem('http://127.0.0.1:$port', 'sb_publishable_test_key_123');
+      expect(problem, isNotNull);
+      final de = lookupAppLocalizations(const Locale('de'));
+      expect(connectionProblemMessage(de, problem!), de.errNetwork, reason: 'Netz statt „SQL ausgeführt?“');
+      // Auch eine unbrauchbare Adresse liefert einen Grund statt einer Ausnahme.
+      expect(await findConnectionProblem('http://[', 'sb_publishable_test_key_123'), isNotNull);
+    });
+
+    test('Scheitert der Wechsel der Datenbank, gilt die alte nicht mehr (ERR-9)', () async {
+      final cloud = Cloud();
+      await cloud.init(CloudConfig(server.url, 'sb_publishable_test_key_123'));
+      addTearDown(() async {
+        try {
+          await Supabase.instance.dispose();
+        } on Object {
+          // schon abgebaut
+        }
+      });
+      await expectLater(cloud.init(const CloudConfig('http://[', 'sb_publishable_test_key_123')), throwsA(anything));
+      expect(cloud.ready, isFalse);
+      expect(cloud.user, isNull);
     });
 
     test('Cloud.init: einmal starten, gleiche Daten nicht neu, andere Datenbank wechseln', () async {

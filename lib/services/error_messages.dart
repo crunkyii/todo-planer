@@ -40,16 +40,38 @@ String friendlyErrorMessage(AppLocalizations l, Object error) {
     if (error.statusCode == '400' && error.message.toLowerCase().contains('invalid login')) {
       return l.errWrongLogin;
     }
-    return l.errAuthGeneric(error.message);
+    // Kein Text vom Server, sondern von der Bibliothek („Failed to decode error response“):
+    // Die Adresse zeigt meist auf etwas anderes als Supabase.
+    if (error is AuthUnknownException) return l.errNoConnection;
+    final text = _serverText(error.message);
+    return text == null ? l.errUnexpected : l.errAuthGeneric(text);
   }
 
   if (error is PostgrestException) {
     if (error.code == '42501') return l.errNoPermission;
     if (error.code == '42P01' || error.code == 'PGRST205') return l.errTableMissing;
-    return l.errDbGeneric(error.message);
+    final text = _serverText(error.message);
+    return text == null ? l.errUnexpected : l.errDbGeneric(text);
   }
 
   return l.errUnexpected;
+}
+
+/// Die Meldung des Servers für die Anzeige: eine Zeile, höchstens [_maxServerText] Zeichen.
+/// `null`, wenn sie leer ist.
+String? _serverText(String message) {
+  final t = message.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (t.isEmpty) return null;
+  return t.length <= _maxServerText ? t : '${t.substring(0, _maxServerText)}…';
+}
+
+const _maxServerText = 200;
+
+/// Text für einen gescheiterten Verbindungstest der Einrichtung (siehe `Cloud.connectionProblem`).
+String connectionProblemMessage(AppLocalizations l, Object error) {
+  if (isNetworkError(error)) return l.errNetwork;
+  if (error is PostgrestException) return friendlyErrorMessage(l, error);
+  return l.errNoConnection;
 }
 
 /// Eigene SQL-Datenbank: Fehler beim Verbinden oder vom Server. Die Meldung des Servers selbst

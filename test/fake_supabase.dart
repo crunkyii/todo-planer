@@ -322,7 +322,7 @@ class FakeCloud extends Cloud {
   bool reachable = true;
 
   @override
-  Future<bool> canConnect(String url, String key) async => reachable;
+  Future<Object?> connectionProblem(String url, String key) async => reachable ? null : StateError('nicht erreichbar');
 
   @override
   SupabaseClient get client => _client;
