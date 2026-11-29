@@ -211,12 +211,17 @@ class Updater extends ChangeNotifier {
   Stream<List<int>> _get(Uri url, int limit, Duration maxTime, {void Function(double)? onProgress}) async* {
     final clock = Stopwatch()..start();
     final res = await _client.send(http.Request('GET', url)).timeout(_timeout);
+    // Fehlerantwort oder zu groß: den Körper nicht lesen, sondern die Verbindung beenden.
+    void abort() => unawaited(res.stream.listen(null).cancel().catchError((_) {}));
     if (res.statusCode != 200) {
-      unawaited(res.stream.drain<void>().catchError((_) {}));
+      abort();
       throw HttpException('HTTP ${res.statusCode}');
     }
     final total = res.contentLength;
-    if (total != null && total > limit) throw const HttpException('Datei zu groß');
+    if (total != null && total > limit) {
+      abort();
+      throw const HttpException('Datei zu groß');
+    }
     var got = 0;
     await for (final chunk in res.stream.timeout(_timeout)) {
       if (clock.elapsed > maxTime) throw TimeoutException('Laden dauert zu lange', maxTime);

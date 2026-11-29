@@ -432,6 +432,28 @@ void main() {
       await t.updater.check();
       expect(t.updater.state, UpdateState.failed);
     });
+
+    test('Fehlerantwort und zu große Content-Length: der Körper wird nicht gelesen, sondern abgebrochen', () async {
+      for (final (status, length) in [(503, null), (200, Updater.maxManifestBytes + 1)]) {
+        var cancelled = false;
+        final body = StreamController<List<int>>(onCancel: () => cancelled = true);
+        final updater = Updater(
+          currentVersion: '1.0.0',
+          supported: true,
+          client: MockClient.streaming(
+            (req, _) async => http.StreamedResponse(body.stream, status, contentLength: length),
+          ),
+          manifestUrl: Uri.parse(_manifest),
+          publicKey: _publicKey,
+          platform: const WindowsUpdate(),
+        );
+        await updater.check();
+        expect(updater.state, UpdateState.failed, reason: 'HTTP $status');
+        await pumpEventQueue();
+        expect(cancelled, isTrue, reason: 'HTTP $status, Länge $length');
+        updater.dispose();
+      }
+    });
   });
 
   group('Installieren', () {
@@ -713,6 +735,23 @@ void main() {
       const silent = MethodChannel('todo_liste/update-fehlt');
       final updater = await Updater.forAndroid('1.0.0', const AndroidUpdate(silent));
       expect(updater.supported, isFalse);
+    });
+
+    test('Windows: ein gesperrter alter Download hält das Aufräumen der übrigen nicht auf', () {
+      final temp = Directory.systemTemp.createTempSync('updater-aufraeumen-');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final sep = Platform.pathSeparator;
+      final locked = Directory('${temp.path}${sep}todo-planer-update-a')..createSync();
+      final free = Directory('${temp.path}${sep}todo-planer-update-b')..createSync();
+      final other = Directory('${temp.path}${sep}fremd')..createSync();
+      // Wie der noch laufende Installer: Unter Windows lässt sich eine offene Datei nicht löschen.
+      final open = File('${locked.path}${sep}setup.exe').openSync(mode: FileMode.write);
+      addTearDown(open.closeSync);
+      WindowsUpdate.removeOldDownloads(temp: temp);
+      expect(free.existsSync(), isFalse);
+      expect(other.existsSync(), isTrue);
+      // Fehlt der Ordner ganz, startet die App trotzdem.
+      WindowsUpdate.removeOldDownloads(temp: Directory('${temp.path}${sep}weg'));
     });
 
     test('alte Downloads werden beim Start weggeräumt', () async {

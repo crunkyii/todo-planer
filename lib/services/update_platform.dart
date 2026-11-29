@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'update_manifest.dart';
@@ -46,15 +47,24 @@ class WindowsUpdate implements UpdatePlatform {
   }
 
   /// Räumt die Installer früherer Updates weg (sie liegen nach dem Neustart noch im Temp-Ordner).
-  static void removeOldDownloads() {
+  /// Je Ordner einzeln: Der gerade benutzte Installer läuft beim ersten Start oft noch – er darf
+  /// das Aufräumen der übrigen nicht verhindern. Der Start der App hängt nicht daran ([temp] für Tests).
+  static void removeOldDownloads({Directory? temp}) {
+    final List<FileSystemEntity> entries;
     try {
-      for (final e in Directory.systemTemp.listSync()) {
-        if (e is Directory && e.uri.pathSegments.lastWhere((s) => s.isNotEmpty).startsWith(_tempPrefix)) {
-          e.deleteSync(recursive: true);
-        }
+      entries = (temp ?? Directory.systemTemp).listSync();
+    } on Object catch (e) {
+      debugPrint('Alte Updates nicht aufgeräumt: ${e.runtimeType}');
+      return;
+    }
+    for (final e in entries) {
+      if (e is! Directory || !e.path.split(Platform.pathSeparator).last.startsWith(_tempPrefix)) continue;
+      try {
+        e.deleteSync(recursive: true);
+      } on Object catch (err) {
+        // Gesperrt oder schon weg – dann eben beim nächsten Start.
+        debugPrint('Altes Update nicht gelöscht: ${err.runtimeType}');
       }
-    } on FileSystemException {
-      // Gesperrt oder schon weg – dann eben beim nächsten Start.
     }
   }
 
@@ -86,7 +96,7 @@ class WindowsUpdate implements UpdatePlatform {
   /// damit ihre Dateien ersetzt werden können (offene Änderungen schreibt vorher
   /// `Updater.beforeLaunch` weg). Der Installer startet danach die neue Version.
   static Future<void> _runInstaller(String installer) async {
-    await Process.start(installer, const ['/SILENT', '/NORESTART'], mode: ProcessStartMode.detached);
+    await Process.start(installer, const ['/SILENT', '/NOCANCEL', '/NORESTART'], mode: ProcessStartMode.detached);
     exit(0);
   }
 }
