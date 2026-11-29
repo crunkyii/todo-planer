@@ -233,6 +233,18 @@ void main() {
     expect(pdfSafe('Jänner „Größe“ – 5 € 🎂'), 'Jänner "Größe" - 5 EUR ?');
   });
 
+  test('PDF-Schrift: ein „?“ je sichtbarem Zeichen, unsichtbare weg, zerlegte Umlaute zusammengesetzt', () {
+    expect(pdfSafe('👍🏽 ❤\uFE0F 👨\u200D👩\u200D👧'), '? ? ?');
+    expect(pdfSafe('Ar\u200Bbeit\uFEFF'), 'Arbeit');
+    expect(pdfSafe('Ja\u0308nner Gro\u0308ße'), 'Jänner Größe');
+  });
+
+  test('PDF-Schrift: weitere typografische Zeichen werden ersetzt', () {
+    expect(pdfSafe('5\u202Fkm\u2009–\u00A010\u2212x'), '5 km -\u00A010-x');
+    expect(pdfSafe('A→B ✓ ‹x›'), 'A->B x <x>');
+    expect(pdfSafe('a\u2028b\u2029c'), 'a\nb\nc');
+  });
+
   test('Ältere erledigte: offline steht ein Hinweis im Export, nachgeladen stehen sie drin', () async {
     final at = nowUtc().subtract(const Duration(days: 10));
     final old = Task(

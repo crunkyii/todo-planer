@@ -200,7 +200,7 @@ String exportCsv(ExportData data, {String sep = ';'}) {
 }
 
 /// Die eingebaute PDF-Schrift kennt nur westeuropäische Zeichen (Umlaute ja, Emojis nein).
-/// Typografische Zeichen werden ersetzt, alles andere Unbekannte wird zu „?“.
+/// Typografische Zeichen werden ersetzt, alles andere Unbekannte wird je sichtbarem Zeichen zu „?“.
 String pdfSafe(String s) {
   const map = {
     '„': '"',
@@ -214,14 +214,76 @@ String pdfSafe(String s) {
     '…': '...',
     '€': 'EUR',
     '•': '-',
+    '\u2002': ' ',
+    '\u2003': ' ',
+    '\u2007': ' ',
+    '\u2009': ' ',
+    '\u202F': ' ',
+    '\u2010': '-',
+    '\u2011': '-',
+    '\u2212': '-',
+    '‹': '<',
+    '›': '>',
+    '\u2028': '\n',
+    '\u2029': '\n',
+    '→': '->',
+    '✓': 'x',
+    '✔': 'x',
   };
-  final out = StringBuffer();
+  final out = <String>[];
+  var joined = false;
   for (final r in s.runes) {
+    // Emoji-Folge (mit Verbinder U+200D): das ganze sichtbare Zeichen wird nur ein „?“.
+    if (joined) {
+      joined = false;
+      continue;
+    }
+    if (r == 0x200D) {
+      joined = true;
+      continue;
+    }
+    // Unsichtbare Format-Zeichen und Hautfarben ersatzlos weg, sonst stünde „?“ mitten im Wort.
+    if (_pdfDropped(r)) continue;
+    // Zerlegte Umlaute & Co. (Buchstabe + kombinierendes Zeichen) zusammensetzen, sonst weglassen.
+    if (r >= 0x0300 && r <= 0x036F) {
+      final composed = out.isEmpty ? null : _pdfCompose[r]?[out.last];
+      if (composed != null) out.last = composed;
+      continue;
+    }
     final ch = String.fromCharCode(r);
-    out.write(map[ch] ?? (r < 0x20 && r != 0x0A ? ' ' : (r <= 0xFF && (r < 0x7F || r > 0x9F) ? ch : '?')));
+    out.add(map[ch] ?? (r < 0x20 && r != 0x0A ? ' ' : (_latin1Printable(r) ? ch : '?')));
   }
-  return out.toString();
+  return out.join();
 }
+
+/// Zeichen, die die eingebaute PDF-Schrift darstellen kann (Latin-1 ohne Steuerzeichen).
+bool _latin1Printable(int r) => r <= 0xFF && (r < 0x7F || r > 0x9F);
+
+/// Null-Breiten-Zeichen, Varianten-Wähler und Hautfarben: nicht sichtbar bzw. Teil eines Emojis.
+bool _pdfDropped(int r) =>
+    (r >= 0x200B && r <= 0x200C) ||
+    r == 0x2060 ||
+    r == 0xFE0E ||
+    r == 0xFE0F ||
+    r == 0xFEFF ||
+    (r >= 0x1F3FB && r <= 0x1F3FF);
+
+/// Buchstabe + kombinierendes Zeichen → fertiges Latin-1-Zeichen (Text in zerlegter Form, NFD).
+const _pdfCompose = {
+  0x0300: {'A': 'À', 'E': 'È', 'I': 'Ì', 'O': 'Ò', 'U': 'Ù', 'a': 'à', 'e': 'è', 'i': 'ì', 'o': 'ò', 'u': 'ù'},
+  0x0301: {
+    'A': 'Á', 'E': 'É', 'I': 'Í', 'O': 'Ó', 'U': 'Ú', 'Y': 'Ý', //
+    'a': 'á', 'e': 'é', 'i': 'í', 'o': 'ó', 'u': 'ú', 'y': 'ý',
+  },
+  0x0302: {'A': 'Â', 'E': 'Ê', 'I': 'Î', 'O': 'Ô', 'U': 'Û', 'a': 'â', 'e': 'ê', 'i': 'î', 'o': 'ô', 'u': 'û'},
+  0x0303: {'A': 'Ã', 'N': 'Ñ', 'O': 'Õ', 'a': 'ã', 'n': 'ñ', 'o': 'õ'},
+  0x0308: {
+    'A': 'Ä', 'E': 'Ë', 'I': 'Ï', 'O': 'Ö', 'U': 'Ü', //
+    'a': 'ä', 'e': 'ë', 'i': 'ï', 'o': 'ö', 'u': 'ü', 'y': 'ÿ',
+  },
+  0x030A: {'A': 'Å', 'a': 'å'},
+  0x0327: {'C': 'Ç', 'c': 'ç'},
+};
 
 /// Höchstens so viel Text steht im PDF in einer Zelle einer Tabellenzeile. Eine Tabellenzeile
 /// kann nicht über zwei Seiten gehen – wäre sie höher als eine Seite, legte die PDF-Bibliothek
