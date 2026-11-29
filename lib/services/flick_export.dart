@@ -103,7 +103,7 @@ class FlickExport {
   Future<void> removeAll() {
     final d = dir, icons = iconDir;
     if (d == null || icons == null) return _queue;
-    _known = false;
+    _last = _retry;
     final sep = Platform.pathSeparator;
     return _queue = _queue
         .then((_) async {

@@ -133,7 +133,7 @@ void main() {
       launch.onCommand = null;
       launch.deliver(const NewTask());
       final later = <LaunchCommand>[];
-      launch.onCommand = (c) => got.add(c);
+      launch.onCommand = got.add;
       launch.onCommand = later.add;
       await Future<void>.value();
       expect(later, [const NewTask()]);
