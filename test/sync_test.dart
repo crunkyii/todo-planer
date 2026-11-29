@@ -864,6 +864,23 @@ void main() {
       expect(none.missing, 0);
     });
 
+    test('Abmeldung während des Wartens: Nachladen meldet Fehler statt „gibt es nicht mehr“ (DATV03-1)', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+
+      final running = b.sync.sync();
+      final fetch = b.sync.fetchOlderDone();
+      final load = b.sync.loadOlderDone();
+      (b.sync.cloud as FakeCloud).signedIn = false;
+      await running;
+      expect(await fetch, isNull);
+      expect(await load, isFalse);
+      expect(b.store.olderWaiting(), 1, reason: 'nichts als „fehlt am Server“ gemerkt');
+    });
+
     test('Wieder öffnen: die alte Aufgabe liegt wieder am Gerät und wird normal abgeglichen', () async {
       final a = await device();
       final old = oldDone(a, 'alt', subs: [(title: 'Teil', done: true)]);
@@ -1250,6 +1267,18 @@ void main() {
       expect(times.keys, unorderedEquals(tasksTable.groups.keys));
       expect(times['title'], serverTask(t.id)['updated_at']);
       expect(times['due'], isNot(times['title']), reason: 'nur der Titel wurde geändert');
+    });
+
+    test('Unlesbare Zeitstempel am Gerät halten den Abgleich nicht an (DAT80-1)', () async {
+      final db = LocalDb(NativeDatabase.memory());
+      final a = await device(db: db);
+      final t = add(a, 'Start');
+      await a.store.flush();
+      await db.customStatement("UPDATE tasks SET field_times = 'x', title = 'kaputt', dirty = 1");
+      await a.sync.sync();
+      expect(serverTask(t.id)['title'], 'kaputt');
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
     });
 
     test('Server mit älterem schema.sql: es geht ohne field_times weiter, einmal mit Hinweis', () async {

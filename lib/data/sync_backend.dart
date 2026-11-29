@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'cloud.dart';
@@ -146,8 +147,12 @@ class SupabaseBackend implements SyncBackend {
           callback: (c) => onChange(c.table, c.newRecord),
         )
         // Nach jedem (Neu-)Verbinden des Kanals nachholen, was in der Zwischenzeit passiert ist.
-        .subscribe((status, _) {
+        .subscribe((status, error) {
           if (status == RealtimeSubscribeStatus.subscribed) onPoll();
+          // Ohne Abo kommen Änderungen anderer Geräte erst beim nächsten Abgleich – wenigstens ins Log.
+          if (status == RealtimeSubscribeStatus.channelError || status == RealtimeSubscribeStatus.timedOut) {
+            debugPrint('Realtime: ${status.name} ${error.runtimeType}');
+          }
         });
   }
 

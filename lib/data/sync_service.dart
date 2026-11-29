@@ -317,11 +317,22 @@ class SyncService extends ChangeNotifier {
     for (final k in t.columns.keys)
       if (!_missing.contains('${t.name}.$k'))
         k: k == fieldTimesColumn
-            ? decodeFieldTimes(row[k])
+            ? _fieldTimesOut(row[k])
             : t.bools.contains(k)
             ? row[k] == 1 || row[k] == true
             : row[k],
   };
+
+  /// Unlesbare Zeitstempel je Feld gehen wie fehlende hoch (`null`: der Server nimmt die ganze
+  /// Zeile nach `updated_at`) – eine einzige solche Zeile hielte sonst den ganzen Abgleich an.
+  static Object? _fieldTimesOut(Object? value) {
+    try {
+      final v = decodeFieldTimes(value);
+      return v is Map ? v : null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// Spalten, die spätere Versionen von `schema.sql` dazubringen. Fehlen sie am Server (das neue
   /// `schema.sql` ist noch nicht ausgeführt), geht der Abgleich ohne sie weiter.
@@ -352,7 +363,13 @@ class SyncService extends ChangeNotifier {
         .firstOrNull;
     if (col == null) return false;
     _missing.add('${t.name}.$col');
-    if (col != fieldTimesColumn) unawaited(settings.addUnsent('${t.name}.$col'));
+    if (col != fieldTimesColumn) {
+      unawaited(
+        settings
+            .addUnsent('${t.name}.$col')
+            .catchError((Object e) => debugPrint('Vermerk nicht gespeichert: ${e.runtimeType}')),
+      );
+    }
     return true;
   }
 
@@ -553,8 +570,16 @@ class SyncService extends ChangeNotifier {
   /// dreimal; danach zählt der letzte Stand, auch wenn wieder ein Abgleich läuft. Erkannt wird nur
   /// ein Abgleich, der während des Abrufs begonnen hat.
   Future<(List<Map<String, Object?>>, List<Map<String, Object?>>)> _olderRows(List<String> ids) async {
+    final owner = backendOwner;
+    // Endet die Anmeldung unterwegs, liefert der Server ohne Fehler eine leere Liste (RLS) – das
+    // hieße „gibt es nicht mehr“. Darum vor und nach dem Holen prüfen, ob es noch dasselbe Ziel ist.
+    void check() {
+      if (!canLoadOlder || backendOwner != owner) throw StateError('Abmeldung während des Nachladens');
+    }
+
     for (var attempt = 0; ; attempt++) {
       await idle();
+      check();
       final run = _syncRuns;
       final db = backend!;
       final (List<Map<String, Object?>>, List<Map<String, Object?>>) rows;
@@ -565,6 +590,7 @@ class SyncService extends ChangeNotifier {
         final first = e.errors.$1 ?? e.errors.$2!;
         Error.throwWithStackTrace(first.error, first.stackTrace);
       }
+      check();
       if (run == _syncRuns || attempt == 2) return rows;
     }
   }
