@@ -494,6 +494,26 @@ void main() {
       expect(row['title'], 'neu', reason: 'lokal wie am Server');
     });
 
+    test('Abruf mit Feld-Stempeln, lokal wartet eine Änderung: Zeile bleibt in der Warteschlange', () async {
+      Future<bool> dirty(String id) async => (await store.db.dirtyRows(tasksTable)).any((r) => r['id'] == id);
+      final t = add('alt'), u = add('auch alt');
+      await store.flush();
+      await store.markClean(tasksTable, await store.db.dirtyRows(tasksTable));
+      final fromServer = await remote(tasksTable, t.id, 'title', {'title': 'neu'});
+      final plain = await remote(tasksTable, u.id, 'title', {'title': 'auch neu'});
+      // Danach lokal eine andere Gruppe ändern – der Server kennt sie noch nicht.
+      store.updateTask(t, notes: 'lokal', subs: const []);
+      await store.flush();
+      await store.applyRemote(tasksTable, [fromServer, plain]);
+      await store.flush();
+      final x = store.taskById(t.id)!;
+      expect((x.title, x.notes), ('neu', 'lokal'));
+      expect(await dirty(t.id), isTrue, reason: 'die Notiz hat der Server noch nicht');
+      expect(await dirty(u.id), isFalse, reason: 'nichts Lokales: gilt als abgeglichen');
+      final row = (await store.db.all(tasksTable)).firstWhere((r) => r['id'] == t.id);
+      expect((row['title'], row['notes']), ('neu', 'lokal'));
+    });
+
     test('Gewohnheit, Block, Spalte: Rückgängig ändert nur „gelöscht“', () async {
       store.addHabit(name: 'Lesen', color: '#000000');
       final h = store.habits.single;
