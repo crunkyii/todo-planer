@@ -1062,17 +1062,23 @@ class Store extends ChangeNotifier {
             updatedAt: nowUtc(),
           )
         : _columns[column.id] ?? column;
+    // Das Eingabefeld zählt sichtbare Zeichen, der Server Code-Points (`char_length`): Ein
+    // sichtbares Zeichen kann aus vielen bestehen – über der Grenze lehnte er die Zeile ab.
     _put(
       c
-        ..name = name ?? c.name
+        ..name = _maxRunes(name ?? c.name, 300)
         ..color = color ?? c.color
         ..categories = categories ?? c.categories
         ..periods = periods ?? c.periods
         ..status = status ?? c.status
-        ..query = query ?? c.query,
+        ..query = _maxRunes(query ?? c.query, 600),
     );
     _changed();
   }
+
+  /// Kürzt [s] auf höchstens [max] Code-Points (so zählt der Server mit `char_length`).
+  static String _maxRunes(String s, int max) =>
+      s.runes.length <= max ? s : String.fromCharCodes(s.runes.take(max));
 
   Undo deleteBoardColumn(BoardColumn column) {
     final c = _columns[column.id] ?? column;

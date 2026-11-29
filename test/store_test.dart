@@ -46,6 +46,26 @@ void main() {
     expect(calls, 0, reason: 'kein Sync-Anstoß');
   });
 
+  test('Eigene Spalte: Name und Suche nach Code-Points auf die Server-Grenze gekürzt (DAT62-1)', () {
+    // Ein sichtbares Zeichen aus vielen Code-Points (Buchstabe mit 400 kombinierenden Zeichen).
+    final zalgo = 'a${'́' * 400}';
+    store.saveBoardColumn(
+      null,
+      name: zalgo,
+      color: '#000000',
+      categories: [],
+      periods: [],
+      status: ColumnStatus.all,
+      query: zalgo * 2,
+    );
+    final c = store.boardColumns.single;
+    expect(c.name.runes.length, 300);
+    expect(c.query.runes.length, 600);
+    store.saveBoardColumn(c, name: 'Schule');
+    expect(store.boardColumnById(c.id)!.name, 'Schule');
+    expect(store.boardColumnById(c.id)!.query.runes.length, 600);
+  });
+
   test('Aufgabe anlegen, abhaken und wieder laden', () async {
     final t = add('Mathe', subs: [(title: 'Seite 12', done: false)]);
     store.toggleTask(t);
