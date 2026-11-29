@@ -106,7 +106,7 @@ LaunchCommand? _parseLink(Uri uri) {
       } on FormatException {
         return const NewTask();
       }
-      final title = (query['title'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final title = _clean(query['title'] ?? '');
       if (title.isEmpty) return const NewTask();
       return NewTask(title: _cut(title, maxLaunchTitle));
     case 'tab' when parts.length > 1:
@@ -128,6 +128,14 @@ OpenTab? _openTab(Uri uri, String name) {
   }
   return OpenTab(tab, row: tab == AppTab.tasks && row != null && row.isNotEmpty ? row : null);
 }
+
+/// Text aus einem fremden Link: Leerraum wird zu einem Leerzeichen, Steuerzeichen (z. B. NUL, das
+/// Postgres in `text` ablehnt) und unsichtbare Richtungszeichen fallen weg.
+String _clean(String s) => s
+    .replaceAll(RegExp(r'\s'), ' ')
+    .replaceAll(RegExp(r'[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]'), '')
+    .replaceAll(RegExp(r' {2,}'), ' ')
+    .trim();
 
 /// Kürzt [s] auf höchstens [max] UTF-16-Einheiten, ohne ein Emoji (Surrogat-Paar) zu zerteilen.
 String _cut(String s, int max) {

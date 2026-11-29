@@ -51,6 +51,18 @@ void main() {
       expect(emoji.title, 'a' * (maxLaunchTitle - 1));
     });
 
+    // FLOW-6: Steuer- und Richtungszeichen aus einem fremden Link kommen nicht in den Titel.
+    test('Titel ohne Steuer- und Richtungszeichen', () {
+      expect(parseLaunchCommand(['todoplaner://add?title=Ma%00the']), const NewTask(title: 'Mathe'));
+      expect(parseLaunchCommand(['todoplaner://add?title=a%09%0A%0Db']), const NewTask(title: 'a b'));
+      expect(parseLaunchCommand(['todoplaner://add?title=a%20%07%20b%7F%C2%9F']), const NewTask(title: 'a b'));
+      expect(
+        parseLaunchCommand(['todoplaner://add?title=%E2%80%AEtxt.exe%E2%81%A6x%E2%81%A9']),
+        const NewTask(title: 'txt.exex'),
+      );
+      expect(parseLaunchCommand(['todoplaner://add?title=%00%01%E2%80%AA']), const NewTask());
+    });
+
     test('Tabs auf Deutsch und Englisch', () {
       const cases = {
         'aufgaben': AppTab.tasks,
