@@ -62,7 +62,17 @@ ExportData buildExport(Store store, AppLocalizations l, Fmt f, {List<Task>? olde
 
   final missing = older == null ? store.olderWaiting() : olderMissing;
   final tasks = [...store.tasksWithOlder, ...?older]..sort((a, b) => doneLast(a, b) ?? a.due.compareTo(b.due));
-  final blocks = store.blocks..sort((a, b) => a.day != b.day ? a.day.compareTo(b.day) : a.start.compareTo(b.start));
+  // Erst die wöchentlichen, dann die einmaligen nach ihrer Woche; darin nach dem eingestellten
+  // Wochenbeginn wie in der App, dann Beginn und Name.
+  String week(WeekBlock b) => b.repeat || b.weekStart == null ? '' : b.weekStart!;
+  final blocks = store.blocks
+    ..sort((a, b) {
+      final w = week(a).compareTo(week(b));
+      if (w != 0) return w;
+      final d = ((a.day - weekFirstDay) % 7).compareTo((b.day - weekFirstDay) % 7);
+      if (d != 0) return d;
+      return a.start != b.start ? a.start.compareTo(b.start) : a.name.compareTo(b.name);
+    });
 
   return ExportData(
     title: l.appTitle,
