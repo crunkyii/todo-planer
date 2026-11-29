@@ -171,12 +171,24 @@ List<String> flickTodayEntries(Store store, AppLocalizations l) => [
 
 /// Die Aufgabe hinter einer Flick-Zeile ([row] = Ordnername, wie Flick ihn als `{name}` schickt).
 /// Zuerst genau, sonst nach dem sichtbaren Text – falls sich die Liste seit dem Schreiben
-/// verschoben hat. `null` = Kopfzeile, „Nichts fällig“ oder nicht mehr offen.
+/// verschoben hat. Dabei zählt der Text mit und ohne „überfällig“: Lief die App seit gestern
+/// nicht, zeigt Flick noch `Vokabeln`, die App kennt die Zeile aber schon als überfällig.
+/// `null` = Kopfzeile, „Nichts fällig“ oder nicht mehr offen.
 Task? flickTaskForRow(Store store, AppLocalizations l, String row) {
   final rows = _flickRows(store, l, clock());
+  final exact = rows.where((r) => r.name == row).firstOrNull?.task;
+  if (exact != null) return exact;
   final visible = _stripSortKey(row);
-  return rows.where((r) => r.name == row).firstOrNull?.task ??
-      rows.where((r) => r.task != null && _stripSortKey(r.name) == visible).firstOrNull?.task;
+  final f = Fmt(l);
+  bool matches(Task t) =>
+      [false, true].any((overdue) => _stripSortKey(flickFolderName(0, _rowText(t, l, f, overdue: overdue))) == visible);
+  return rows.where((r) => r.task != null && matches(r.task!)).firstOrNull?.task;
+}
+
+/// Der Text einer Aufgaben-Zeile, vor [flickFolderName].
+String _rowText(Task t, AppLocalizations l, Fmt f, {required bool overdue}) {
+  final title = t.hasTime ? l.flickTimed(f.time(t.dueTime!), t.title) : t.title;
+  return overdue ? l.flickOverdue(title) : title;
 }
 
 List<({String name, Task? task})> _flickRows(Store store, AppLocalizations l, DateTime n) {
@@ -187,8 +199,7 @@ List<({String name, Task? task})> _flickRows(Store store, AppLocalizations l, Da
     final s = sectionOf(t, offset(t), now: n);
     if (s != Section.overdue && s != Section.today) continue;
     if (!shownInList(store.catOf(t.categoryId).listFrom, s)) continue;
-    final title = t.hasTime ? l.flickTimed(f.time(t.dueTime!), t.title) : t.title;
-    rows.add((t, s == Section.overdue ? l.flickOverdue(title) : title));
+    rows.add((t, _rowText(t, l, f, overdue: s == Section.overdue)));
   }
   final shown = rows.take(FlickExport.maxEntries - 1).toList();
   return [

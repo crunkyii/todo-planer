@@ -199,6 +199,27 @@ void main() {
       await app.store.db.close();
     });
 
+    test('Enter auf der Liste von gestern: Aufgabe wird gefunden, obwohl sie jetzt überfällig ist', () async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      app.store.ensureDefaultCategories([(name: 'Aufgabe', color: '#34C38F', offset: 0)]);
+      final cat = app.store.categories.first.id;
+      void add(String title, {int? time}) =>
+          app.store.addTask(title: title, categoryId: cat, dueDate: today(), dueTime: time, subs: const []);
+      add('Vokabeln');
+      add('Max Mustermann anrufen', time: 14 * 60);
+      final yesterday = flickTodayEntries(app.store, l);
+
+      // Die App war zu, Flick zeigt noch die Ordner von gestern.
+      useFixedClock(addDays(fixedNow, 1));
+      expect(flickTodayEntries(app.store, l).map(_visible), contains('⚠ Vokabeln (überfällig)'));
+      expect(flickTaskForRow(app.store, l, yesterday[1])?.title, 'Vokabeln');
+      expect(flickTaskForRow(app.store, l, yesterday[2])?.title, 'Max Mustermann anrufen');
+      await app.store.refreshPending();
+      await app.store.db.close();
+    });
+
     test('Nichts fällig; „In Aufgaben zeigen: Nie“ bleibt draußen', () async {
       useFixedClock();
       final app = await makeServices(lang: 'en');
