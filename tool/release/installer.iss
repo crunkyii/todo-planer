@@ -50,14 +50,17 @@ RestartApplications=no
 ShowLanguageDialog=yes
 
 [Languages]
-Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+; Passt die Windows-Sprache zu keiner, nimmt Inno den ersten Eintrag – wie die App: Englisch.
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+; checkedonce: Beim Update (auch dem stillen aus der App) nicht wieder angehakt – ein gelöschtes
+; Desktop-Symbol kommt so nicht zurück, ein vorhandenes bleibt.
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -98,6 +101,12 @@ en.AppRunning={#AppName} is still running. Please close the app, then choose "Re
 es.AppRunning={#AppName} sigue abierto. Cierra la app y elige «Reintentar».
 fr.AppRunning={#AppName} est encore ouvert. Ferme l’app, puis choisis « Réessayer ».
 it.AppRunning={#AppName} è ancora in esecuzione. Chiudi l’app e poi scegli «Riprova».
+; Frage bei der Deinstallation: auch die Daten der App löschen (Standard: nein).
+de.DeleteData=Auch deine Aufgaben, Einstellungen und die Anmeldung auf diesem PC löschen?%n%nOhne Löschen sind sie bei einer neuen Installation wieder da. Daten in deiner Supabase-Datenbank bleiben in jedem Fall erhalten.
+en.DeleteData=Also delete your tasks, settings and sign-in on this PC?%n%nIf you keep them, they are back after a new installation. Data in your Supabase database is kept either way.
+es.DeleteData=¿Borrar también tus tareas, ajustes y el inicio de sesión en este PC?%n%nSi los conservas, volverán tras una nueva instalación. Los datos de tu base de datos de Supabase se conservan en cualquier caso.
+fr.DeleteData=Supprimer aussi tes tâches, réglages et la connexion sur ce PC ?%n%nSi tu les gardes, ils seront de retour après une nouvelle installation. Les données de ta base Supabase sont conservées dans tous les cas.
+it.DeleteData=Eliminare anche le tue attività, impostazioni e l’accesso su questo PC?%n%nSe li conservi, torneranno dopo una nuova installazione. I dati nel tuo database Supabase restano comunque.
 
 [InstallDelete]
 ; Vor einem Update die Dateien der alten Version entfernen, die es in der neuen nicht mehr gibt
@@ -188,4 +197,18 @@ begin
       Result := False;
       Exit;
     end;
+end;
+
+// Deinstallation: Die App-Daten liegen außerhalb des Programmordners und bleiben sonst liegen –
+// Datenbank (lib/data/db_location.dart), Einstellungen samt Anmeldung (%APPDATA%, Ordner aus
+// CompanyName/ProductName in windows/runner/Runner.rc) und der Flick-Export. Nur auf Nachfrage
+// löschen; bei stiller Deinstallation bleibt alles.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  if UninstallSilent then Exit;
+  if MsgBox(CustomMessage('DeleteData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
+  DelTree(ExpandConstant('{localappdata}\at.todoliste\todo_liste'), True, True, True);
+  DelTree(ExpandConstant('{userappdata}\at.todoliste\todo_liste'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\ToDo Planer\Flick'), True, True, True);
 end;

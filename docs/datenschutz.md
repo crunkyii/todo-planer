@@ -44,7 +44,7 @@ Die mit dem Installer installierte Windows-App und die Android-App von der Relea
 
 ## Export und Löschen
 
-Der Export (PDF, Text, CSV) wird nur dort gespeichert, wo du ihn hinlegst. Deinstallierst du die App, sind die Daten am Gerät weg; Daten in deiner Supabase-Datenbank löschst du dort.
+Der Export (PDF, Text, CSV) wird nur dort gespeichert, wo du ihn hinlegst. Deinstallierst du die App unter Android, sind die Daten am Gerät weg. Unter Windows fragt die Deinstallation, ob auch Aufgaben, Einstellungen und Anmeldung gelöscht werden sollen (`%LOCALAPPDATA%\at.todoliste\todo_liste`, `%APPDATA%\at.todoliste\todo_liste`, `%LOCALAPPDATA%\ToDo Planer\Flick`); ohne Ja – und bei einer stillen Deinstallation – bleiben sie dort. Daten in deiner Supabase-Datenbank löschst du dort.
 
 
 ---
