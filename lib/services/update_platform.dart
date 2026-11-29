@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'update_manifest.dart';
 
@@ -174,5 +176,32 @@ class AndroidUpdate implements UpdatePlatform {
   /// App zu ersetzen (beides `false`: das Update bleibt bereit), oder wenn Android die APK nicht
   /// installieren konnte (Fehler).
   @override
-  Future<bool> launch(File file) async => await _channel.invokeMethod<bool>('install', file.path) == true;
+  Future<bool> launch(File file) async {
+    await _untilVisible();
+    return await _channel.invokeMethod<bool>('install', file.path) == true;
+  }
+
+  /// Wartet, bis die App im Vordergrund ist. Der Download kann dauern; wechselt der Nutzer derweil in
+  /// eine andere App, sperrt Android ab Version 10 den Start des Installers aus dem Hintergrund still
+  /// und meldet „abgebrochen“ – die geprüfte APK wäre umsonst geladen.
+  static Future<void> _untilVisible() async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) return;
+    final watch = _Resumed();
+    WidgetsBinding.instance.addObserver(watch);
+    try {
+      await watch.visible.future;
+    } finally {
+      WidgetsBinding.instance.removeObserver(watch);
+    }
+  }
+}
+
+class _Resumed with WidgetsBindingObserver {
+  final visible = Completer<void>();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !visible.isCompleted) visible.complete();
+  }
 }

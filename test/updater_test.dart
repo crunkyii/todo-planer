@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -897,6 +898,26 @@ void main() {
       expect(t.android.dir.listSync(), isEmpty);
       await t.updater.install();
       expect(t.android.opened, hasLength(2));
+    });
+
+    test('App im Hintergrund: Installer erst öffnen, wenn sie wieder vorne ist', () async {
+      final binding = TestWidgetsFlutterBinding.instance;
+      addTearDown(() => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      final t = await _makeAndroid(manifest: await _manifestBody(android: {}));
+      await t.updater.check();
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      final done = t.updater.install();
+      // Laden und Prüfen laufen echt (Dateien): bis zum Schritt „installiert gerade“ warten.
+      for (var i = 0; i < 400 && t.updater.state == UpdateState.downloading; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(t.updater.state, UpdateState.installing);
+      expect(t.android.opened, isEmpty);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await done;
+      expect(t.android.opened, hasLength(1));
+      expect(t.updater.state, UpdateState.available);
     });
 
     test('offline: Prüfung beim Start bleibt still, Download-Fehler öffnet nichts', () async {
