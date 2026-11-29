@@ -268,6 +268,44 @@ void main() {
       expect(dir.existsSync(), isFalse, reason: 'leerer Ordner verschwindet ganz');
     });
 
+    test('Nach einem Fehler schreibt der nächste Stand neu – auch das Ausschalten', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · Kopf', '01 · A']);
+      // Ordner kurz nicht beschreibbar: an seiner Stelle liegt eine Datei.
+      dir.deleteSync(recursive: true);
+      final blocker = File(dir.path)..writeAsStringSync('x');
+      await f.push(['00 · Kopf', '01 · B']);
+      blocker.deleteSync();
+      Directory('${dir.path}${sep}01 · B').createSync(recursive: true);
+      await f.push(null);
+      expect(dir.existsSync(), isFalse, reason: 'Ausschalten nach einem Fehler räumt trotzdem auf');
+
+      // Derselbe Stand nach einem Fehler wird noch einmal geschrieben.
+      File(dir.path).writeAsStringSync('x');
+      await f.push(['00 · Kopf']);
+      File(dir.path).deleteSync();
+      await f.push(['00 · Kopf']);
+      expect(folders(dir), ['00 · Kopf']);
+    });
+
+    test('Ein alter Ordner war gerade offen: der nächste gleiche Stand löscht ihn noch einmal', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute');
+      var locked = true;
+      final f = FlickExport(
+        dir: dir.path,
+        deleteDir: (d) => locked && d.path.endsWith('01 · A') ? throw FileSystemException('offen', d.path) : d.delete(),
+      );
+      await f.push(['00 · Kopf', '01 · A']);
+      await f.push(['00 · Kopf']);
+      expect(folders(dir), ['00 · Kopf', '01 · A'], reason: 'gesperrt');
+      locked = false;
+      await f.push(['00 · Kopf']);
+      expect(folders(dir), ['00 · Kopf']);
+    });
+
     test('Ausschalten ohne vorheriges Schreiben fasst nichts an', () async {
       final dir = Directory('${tmp.path}${Platform.pathSeparator}Heute')..createSync();
       Directory('${dir.path}${Platform.pathSeparator}01 · Alt').createSync();

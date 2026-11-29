@@ -22,10 +22,14 @@ import 'launch_commands.dart';
 /// Nur unter Windows, nur mit installiertem Plugin „Flick“ (Optionen → Erweiterungen) und nur, wenn
 /// „Heutige Aufgaben für Flick“ an ist.
 class FlickExport {
-  FlickExport({String? dir}) : dir = dir ?? defaultDir();
+  FlickExport({String? dir, @visibleForTesting Future<void> Function(Directory)? deleteDir})
+    : dir = dir ?? defaultDir(),
+      _deleteDir = deleteDir ?? _delete;
 
   /// Ohne Ordner: schreibt nie und zeigt keine Zeilen in den Optionen (Tests).
-  FlickExport.off() : dir = null;
+  FlickExport.off() : dir = null, _deleteDir = _delete;
+
+  static Future<void> _delete(Directory d) => d.delete();
 
   /// Der Ordner, den der Flick-Shortcut „Aufgaben“ liest; `null` = nicht Windows.
   final String? dir;
@@ -105,7 +109,15 @@ class FlickExport {
         });
   }
 
-  String? _last;
+  /// Löscht einen leeren Ordner (Tests: ein gerade offener Ordner).
+  final Future<void> Function(Directory) _deleteDir;
+
+  /// Zuletzt geschriebener Stand: `null` = noch nie geschrieben oder ausgeschaltet, [_retry] =
+  /// der letzte Versuch hat nicht ganz geklappt.
+  Object? _last;
+
+  /// Gleicht keinem Stand, auch nicht `null` – so schreibt der nächste [push] auf jeden Fall.
+  static const _retry = Object();
   Future<void> _queue = Future.value();
 
   /// Schreibt [names] als Unterordner (`null` = Liste ausschalten und den Ordner leeren).
@@ -114,33 +126,41 @@ class FlickExport {
     final sig = names?.join('\n');
     if (dir == null || sig == _last) return _queue;
     _last = sig;
-    return _queue = _queue.then((_) => _write(names)).catchError((Object e) {
-      // Ordner gesperrt oder ohne Rechte: beim nächsten Mal noch einmal versuchen.
-      _last = null;
-      debugPrint('Flick-Liste nicht geschrieben: ${e.runtimeType}');
-    });
+    return _queue = _queue
+        .then((_) async {
+          // Ein alter Ordner war gerade offen: beim nächsten Mal noch einmal abgleichen.
+          if (!await _write(names) && _last == sig) _last = _retry;
+        })
+        .catchError((Object e) {
+          // Ordner gesperrt oder ohne Rechte: beim nächsten Mal noch einmal versuchen.
+          _last = _retry;
+          debugPrint('Flick-Liste nicht geschrieben: ${e.runtimeType}');
+        });
   }
 
-  Future<void> _write(List<String>? names) async {
+  /// Ergebnis: `false`, wenn ein alter, leerer Ordner nicht gelöscht werden konnte.
+  Future<bool> _write(List<String>? names) async {
     final root = Directory(dir!);
     if (names == null) {
-      if (!await root.exists()) return;
-      await _sync(root, const []);
+      if (!await root.exists()) return true;
+      final ok = await _sync(root, const []);
       // Nur löschen, wenn wirklich leer – sonst liegt dort etwas, das nicht von der App ist.
       try {
         await root.delete();
       } on FileSystemException {
         // nicht leer: stehen lassen
       }
-      return;
+      return ok;
     }
     await root.create(recursive: true);
-    await _sync(root, names);
+    return _sync(root, names);
   }
 
   /// Gleicht die Unterordner von [root] mit [names] ab. Gelöscht werden nur **leere** Ordner
   /// (`delete` ohne `recursive`) – was jemand selbst hineingelegt hat, bleibt.
-  static Future<void> _sync(Directory root, List<String> names) async {
+  /// Ergebnis: `false`, wenn ein leerer Ordner nicht wegging (gerade offen).
+  Future<bool> _sync(Directory root, List<String> names) async {
+    var ok = true;
     final want = names.toSet();
     final have = <String>{};
     await for (final e in root.list(followLinks: false)) {
@@ -150,15 +170,17 @@ class FlickExport {
         have.add(name);
       } else {
         try {
-          await e.delete();
+          await _deleteDir(e);
         } on FileSystemException {
-          // nicht leer oder gerade offen: stehen lassen
+          // Nicht leer: Das ist nicht von der App und bleibt. Leer, aber gerade offen: später noch einmal.
+          if (await e.list().isEmpty) ok = false;
         }
       }
     }
     for (final n in names) {
       if (!have.contains(n)) await Directory('${root.path}${Platform.pathSeparator}$n').create();
     }
+    return ok;
   }
 }
 
