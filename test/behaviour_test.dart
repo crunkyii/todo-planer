@@ -1236,6 +1236,7 @@ void main() {
     });
 
     testWidgets('Spalten: 2, 3 und 4 nebeneinander – genau so viele sind zu sehen', (tester) async {
+      useFixedClock();
       final l = l10n('de');
       final app = await makeServices();
       seedDemo(app.store, l);
@@ -1261,6 +1262,7 @@ void main() {
     });
 
     testWidgets('Spalten: weniger Listen als eingestellt füllen die ganze Breite', (tester) async {
+      useFixedClock();
       final l = l10n('de');
       final app = await makeServices();
       seedDemo(app.store, l);
