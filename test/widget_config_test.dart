@@ -163,6 +163,8 @@ void main() {
       expect(c.transparency, 100);
       expect(c.color, isNull);
       expect(WidgetConfig.fromJson(const {'alpha': -3}).transparency, 0);
+      // jsonDecode liest 1e400 als unendlich – das darf nicht werfen.
+      expect(WidgetConfig.fromJson(jsonDecode('{"alpha": 1e400}') as Map<String, Object?>).transparency, 0);
     });
 
     test('Kategorien kommen aus der Zusammenfassung der App', () {

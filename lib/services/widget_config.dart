@@ -121,7 +121,11 @@ class WidgetConfig {
       background: j['bg'] != false,
       shape: pick(WidgetShape.values, j['shape'], WidgetShape.round),
       mode: pick(AppMode.values, j['mode'], AppMode.system),
-      transparency: (j['alpha'] is num ? (j['alpha'] as num).round() : 0).clamp(0, 100),
+      transparency: switch (j['alpha']) {
+        // Sehr große Zahlen liest jsonDecode als unendlich – round() würfe dann.
+        final num a when a.isFinite => a.round().clamp(0, 100),
+        _ => 0,
+      },
       color: color is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(color) ? color : null,
       content: WidgetKind.lists.where((k) => k.name == j['content']).firstOrNull,
       range: pick(WidgetRange.values, j['range'], WidgetRange.all),
