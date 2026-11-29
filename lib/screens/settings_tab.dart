@@ -218,6 +218,7 @@ class SettingsTab extends StatelessWidget {
       SetRow(title: l.connectOtherDb, chevron: true, onTap: app.openSetup),
       SetRow(
         title: sql?.user ?? app.user?.email ?? '',
+        subtitle: l.signOutKeepsData,
         trailing: AppButton(label: l.signOut, icon: Ic.logout, kind: BtnKind.tonal, onTap: app.signOut),
       ),
     ];

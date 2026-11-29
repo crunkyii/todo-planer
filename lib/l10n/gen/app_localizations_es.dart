@@ -1864,4 +1864,8 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get remindBlockedSub =>
       'Sin permiso no llegan recordatorios. Permite las notificaciones de esta app en los ajustes del dispositivo.';
+
+  @override
+  String get signOutKeepsData =>
+      'Al cerrar sesión, los datos se quedan en este dispositivo. Los widgets y los recordatorios ya no los muestran.';
 }

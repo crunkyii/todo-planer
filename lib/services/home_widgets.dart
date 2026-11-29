@@ -109,15 +109,28 @@ class HomeWidgets {
     final json = jsonEncode(buildWidgetSnapshot(store, l, themeId: themeId));
     if (json == _last) return;
     _last = json;
+    await _write(json);
+  }
+
+  /// Leert die Widgets (nach dem Abmelden): Ohne Zusammenfassung zeigen sie keine Aufgaben und
+  /// Gewohnheiten mehr.
+  Future<void> clear() async {
+    if (!_android || _last == '') return;
+    _last = '';
+    await _write(null);
+  }
+
+  Future<void> _write(String? json) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (!await prefs.setString(prefsKey, json)) throw StateError('nicht gespeichert');
+      final ok = json == null ? await prefs.remove(prefsKey) : await prefs.setString(prefsKey, json);
+      if (!ok) throw StateError('nicht gespeichert');
       await _channel.invokeMethod<void>('update');
     } on MissingPluginException {
       // Tests: kein Widget-Kanal.
     } on Object catch (e) {
       // Beim nächsten Anstoß denselben Stand noch einmal versuchen.
-      if (_last == json) _last = null;
+      if (_last == (json ?? '')) _last = null;
       debugPrint('Widgets nicht aktualisiert: ${e is PlatformException ? e.code : e.runtimeType}');
     }
   }

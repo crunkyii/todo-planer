@@ -1866,4 +1866,8 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get remindBlockedSub =>
       'Senza permesso non arriva nessun promemoria. Consenti le notifiche per questa app nelle impostazioni del dispositivo.';
+
+  @override
+  String get signOutKeepsData =>
+      'Dopo l’uscita i dati restano su questo dispositivo. Widget e promemoria non li mostrano più.';
 }

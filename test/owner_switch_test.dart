@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/app_services.dart';
 import 'package:todo_liste/data/cloud.dart';
 import 'package:todo_liste/data/settings_store.dart';
@@ -9,6 +12,8 @@ import 'package:todo_liste/data/sql/sql_backend.dart';
 import 'package:todo_liste/data/sql/sql_config.dart';
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/data/sync_service.dart';
+import 'package:todo_liste/services/home_widgets.dart';
+import 'package:todo_liste/services/reminders.dart';
 import 'package:todo_liste/util/dates.dart';
 
 import 'fake_sql.dart';
@@ -20,6 +25,7 @@ import 'harness.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  setUpAll(() => initializeDateFormatting());
 
   const other = 'alt.supabase.co|anderes-konto';
 
@@ -262,6 +268,47 @@ void main() {
       expect(app.store.tasks, hasLength(1));
       await close(app);
     });
+
+    // AUTH-5: Abgemeldet zeigen Widgets und Erinnerungen nichts mehr aus den Daten am Gerät.
+    test('Abmelden leert Widgets und Erinnerungen, nach dem Anmelden sind sie wieder da', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android; // Widgets gibt es nur unter Android
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final reminders = _RecordingReminders();
+      final cloud = FakeCloud(server.url);
+      final app = await makeServices(sync: supa, cloud: cloud, reminders: reminders);
+      app.store.ensureDefaultCategories([(name: 'Aufgabe', color: '#34C38F', offset: 0)]);
+      app.store.addTask(
+        title: 'Zahnarzt',
+        categoryId: app.store.categories.first.id,
+        dueDate: today().add(const Duration(days: 1)),
+        dueTime: 600,
+        remind: 0,
+        subs: const [],
+      );
+      app.enterApp(l10n('de'));
+      final prefs = await SharedPreferences.getInstance();
+      // Widgets und Erinnerungen werden gebündelt nach einer kurzen Pause neu geschrieben.
+      Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 3000));
+
+      await app.connectCloud(config());
+      await settle();
+      expect(reminders.last, hasLength(1));
+      expect(prefs.getString(HomeWidgets.prefsKey), contains('Zahnarzt'));
+
+      await app.signOut();
+      await settle();
+      expect(app.signedIn, isFalse);
+      expect(reminders.last, isEmpty);
+      expect(prefs.getString(HomeWidgets.prefsKey), isNull);
+      expect(app.store.tasks, hasLength(1), reason: 'die Daten bleiben am Gerät');
+
+      cloud.signedIn = true;
+      await app.connectCloud(config());
+      await settle();
+      expect(reminders.last, hasLength(1));
+      expect(prefs.getString(HomeWidgets.prefsKey), contains('Zahnarzt'));
+      await close(app);
+    });
   });
 
   testWidgets('Die Rückfrage erscheint als Dialog; „Abbrechen“ behält die Daten', (tester) async {
@@ -297,4 +344,12 @@ void main() {
     expect(app.store.tasks, hasLength(1));
     await finishApp(tester, app);
   });
+}
+
+/// Merkt sich, was zuletzt geplant werden sollte (ohne echtes Benachrichtigungs-Plugin).
+class _RecordingReminders extends Reminders {
+  List<Reminder>? last;
+
+  @override
+  Future<void> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) async => last = items;
 }

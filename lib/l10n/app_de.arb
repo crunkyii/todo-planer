@@ -1211,5 +1211,9 @@
   "@remindBlocked": {
     "description": "Optionen: Hinweis unter „Erinnerungen“, wenn das System Benachrichtigungen verweigert oder sie nicht starten."
   },
-  "remindBlockedSub": "Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts."
+  "remindBlockedSub": "Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.",
+  "signOutKeepsData": "Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.",
+  "@signOutKeepsData": {
+    "description": "Hinweis beim Abmelden in den Optionen: Die lokalen Daten werden nicht gelöscht, aber nirgends mehr angezeigt."
+  }
 }

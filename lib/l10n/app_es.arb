@@ -570,5 +570,6 @@
   "updateRejected": "El archivo descargado no tiene una firma auténtica y se ha descartado. Descarga la nueva versión tú mismo desde la página de versiones.",
   "errServerUnavailable": "El servidor no está disponible o está sobrecargado en este momento. Vuelve a intentarlo más tarde.",
   "remindBlocked": "Las notificaciones están desactivadas",
-  "remindBlockedSub": "Sin permiso no llegan recordatorios. Permite las notificaciones de esta app en los ajustes del dispositivo."
+  "remindBlockedSub": "Sin permiso no llegan recordatorios. Permite las notificaciones de esta app en los ajustes del dispositivo.",
+  "signOutKeepsData": "Al cerrar sesión, los datos se quedan en este dispositivo. Los widgets y los recordatorios ya no los muestran."
 }

@@ -1869,4 +1869,8 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get remindBlockedSub =>
       'Sans autorisation, aucun rappel n\'arrive. Autorise les notifications pour cette app dans les réglages de l\'appareil.';
+
+  @override
+  String get signOutKeepsData =>
+      'Après la déconnexion, les données restent sur cet appareil. Les widgets et les rappels ne les affichent plus.';
 }

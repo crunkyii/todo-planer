@@ -1855,4 +1855,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get remindBlockedSub =>
       'Without permission no reminders arrive. Allow notifications for this app in the device settings.';
+
+  @override
+  String get signOutKeepsData =>
+      'After signing out, your data stays on this device. Widgets and reminders no longer show it.';
 }

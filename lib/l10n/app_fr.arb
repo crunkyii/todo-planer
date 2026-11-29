@@ -570,5 +570,6 @@
   "updateRejected": "Le fichier téléchargé n’est pas signé authentiquement et a été supprimé. Télécharge toi-même la nouvelle version depuis la page des versions.",
   "errServerUnavailable": "Le serveur est indisponible ou surchargé pour le moment. Réessaie plus tard.",
   "remindBlocked": "Les notifications sont désactivées",
-  "remindBlockedSub": "Sans autorisation, aucun rappel n'arrive. Autorise les notifications pour cette app dans les réglages de l'appareil."
+  "remindBlockedSub": "Sans autorisation, aucun rappel n'arrive. Autorise les notifications pour cette app dans les réglages de l'appareil.",
+  "signOutKeepsData": "Après la déconnexion, les données restent sur cet appareil. Les widgets et les rappels ne les affichent plus."
 }

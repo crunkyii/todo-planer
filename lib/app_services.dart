@@ -180,8 +180,25 @@ class AppServices extends ChangeNotifier {
   /// Eigene SQL-Datenbank eingerichtet, aber abgemeldet: Die Einrichtung fragt das Passwort neu ab.
   bool get sqlSignedOut => settings.syncMode == SyncMode.sql && !signedIn;
 
+  /// Start fertig: Erst danach heißt „kein Konto“ wirklich abgemeldet (vorher stellt Supabase die
+  /// Sitzung noch her).
+  bool _started = false;
+
+  /// Abgemeldet, aber die Daten liegen noch am Gerät: Widgets, Flick und Erinnerungen zeigen dann
+  /// nichts davon (Befund AUTH-5).
+  bool get _hideLocalData => _started && settings.syncs && !signedIn;
+
   /// Startet Supabase bzw. den Abgleich mit der eigenen SQL-Datenbank, falls eingerichtet.
   Future<void> boot() async {
+    try {
+      await _boot();
+    } finally {
+      _started = true;
+      _refreshRemindersAndWidgets();
+    }
+  }
+
+  Future<void> _boot() async {
     unawaited(updater?.check(silent: true));
     await sync.start();
     if (settings.syncMode == SyncMode.sql && signedIn) {
@@ -238,6 +255,7 @@ class AppServices extends ChangeNotifier {
       _userId = null;
       debugPrint('Kontowechsel fehlgeschlagen: ${errorLogLine(e)}');
     }
+    _refreshRemindersAndWidgets();
     notifyListeners();
   }
 
@@ -394,6 +412,7 @@ class AppServices extends ChangeNotifier {
     try {
       snack.clear();
       registerNext = false; // nach dem Abmelden kommt „Anmelden“, nicht „Konto erstellen“
+      _started = true;
       await _flush();
       await sync.detach();
       if (settings.syncMode == SyncMode.sql) {
@@ -401,6 +420,7 @@ class AppServices extends ChangeNotifier {
         // Gerät und gehören weiter dieser Datenbank.
         await sync.sql.close();
         await settings.forgetSqlPassword();
+        _refreshRemindersAndWidgets();
         notifyListeners();
         return;
       }
@@ -438,6 +458,12 @@ class AppServices extends ChangeNotifier {
     _reminderTimer = Timer(const Duration(milliseconds: 800), () {
       final l = _l;
       if (l == null) return;
+      if (_hideLocalData) {
+        unawaited(homeWidgets.clear());
+        unawaited(flick.push(null));
+        _rescheduleReminders(const []);
+        return;
+      }
       unawaited(homeWidgets.push(store, l, themeId: settings.theme));
       unawaited(flick.push(flickEntries(l)));
       final f = Fmt(l);
@@ -456,24 +482,28 @@ class AppServices extends ChangeNotifier {
           taskDone: (id) => store.taskById(id)?.done ?? false,
         ),
       );
-      // Nur neu planen, wenn sich an den Erinnerungen wirklich etwas geändert hat
-      // (der Store meldet auch Gewohnheiten, Sync-Status usw.) – und einmal am Tag, weil nicht
-      // überall beliebig weit vorausgeplant wird.
-      final exact = settings.exactRemind && reminders.exactAllowed.value == true;
-      final sig =
-          '${isoDate(today())}|${settings.remind}|$exact|${items.map((r) => '${r.id}@${r.at.millisecondsSinceEpoch}:${r.title}:${r.body}').join(',')}';
-      if (sig == _reminderSig) return;
-      _reminderSig = sig;
-      // Ging etwas schief, plant die nächste Änderung alles noch einmal.
-      void retry() {
-        if (_reminderSig == sig) _reminderSig = null;
-      }
-      unawaited(
-        reminders.reschedule(items, enabled: settings.remind, exact: exact).then((ok) {
-          if (!ok) retry();
-        }, onError: (Object _) => retry()),
-      );
+      _rescheduleReminders(items);
     });
+  }
+
+  void _rescheduleReminders(List<Reminder> items) {
+    // Nur neu planen, wenn sich an den Erinnerungen wirklich etwas geändert hat
+    // (der Store meldet auch Gewohnheiten, Sync-Status usw.) – und einmal am Tag, weil nicht
+    // überall beliebig weit vorausgeplant wird.
+    final exact = settings.exactRemind && reminders.exactAllowed.value == true;
+    final sig =
+        '${isoDate(today())}|${settings.remind}|$exact|${items.map((r) => '${r.id}@${r.at.millisecondsSinceEpoch}:${r.title}:${r.body}').join(',')}';
+    if (sig == _reminderSig) return;
+    _reminderSig = sig;
+    // Ging etwas schief, plant die nächste Änderung alles noch einmal.
+    void retry() {
+      if (_reminderSig == sig) _reminderSig = null;
+    }
+    unawaited(
+      reminders.reschedule(items, enabled: settings.remind, exact: exact).then((ok) {
+        if (!ok) retry();
+      }, onError: (Object _) => retry()),
+    );
   }
 
   /// Toast-Helfer: „Gespeichert“ bzw. offline „Am Gerät gespeichert“.

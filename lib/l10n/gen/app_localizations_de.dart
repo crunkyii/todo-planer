@@ -1868,4 +1868,8 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get remindBlockedSub =>
       'Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.';
+
+  @override
+  String get signOutKeepsData =>
+      'Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.';
 }

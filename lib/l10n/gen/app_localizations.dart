@@ -3298,6 +3298,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.'**
   String get remindBlockedSub;
+
+  /// Hinweis beim Abmelden in den Optionen: Die lokalen Daten werden nicht gelöscht, aber nirgends mehr angezeigt.
+  ///
+  /// In de, this message translates to:
+  /// **'Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.'**
+  String get signOutKeepsData;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
