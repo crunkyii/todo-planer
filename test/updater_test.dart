@@ -452,6 +452,7 @@ void main() {
         await pumpEventQueue();
         expect(cancelled, isTrue, reason: 'HTTP $status, Länge $length');
         updater.dispose();
+        body.close().ignore();
       }
     });
   });
