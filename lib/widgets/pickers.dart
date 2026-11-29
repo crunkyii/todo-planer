@@ -97,7 +97,7 @@ class _TimeWheelState extends State<TimeWheel> {
     if (v == null || _snap(v) == _current) return;
     // Wert kam von außen (Schnellwahl, „Bis“ rutscht mit): Räder sanft nachdrehen
     _lock = true;
-    final d = Motion.of(context, const Duration(milliseconds: 400));
+    final d = Motion.of(context, Motion.wheelTurn);
     unawaited(
       Future.wait([
         if (_h.hasClients)
@@ -138,7 +138,7 @@ class _TimeWheelState extends State<TimeWheel> {
     final t = ++_typing;
     _lock = true;
     unawaited(
-      c.animateToItem(index, duration: const Duration(milliseconds: 150), curve: Curves.easeOut).whenComplete(() {
+      c.animateToItem(index, duration: Motion.wheelStep, curve: Curves.easeOut).whenComplete(() {
         if (t != _typing || !mounted) return;
         _lock = false;
         _commit();
@@ -198,7 +198,7 @@ class _TimeWheelState extends State<TimeWheel> {
         if (dir == 0) return KeyEventResult.ignored;
         c.animateToItem(
           (c.selectedItem + dir).clamp(0, count - 1),
-          duration: const Duration(milliseconds: 150),
+          duration: Motion.wheelStep,
           curve: Curves.easeOut,
         );
         return KeyEventResult.handled;
@@ -231,7 +231,7 @@ class _TimeWheelState extends State<TimeWheel> {
                   blendMode: BlendMode.dstIn,
                   child: NotificationListener<ScrollEndNotification>(
                     onNotification: (_) {
-                      Future.delayed(const Duration(milliseconds: 90), () {
+                      Future.delayed(Motion.wheelSettle, () {
                         if (!mounted) return;
                         _commit();
                         // Screenreader lesen den Wert des Rads vor – nach dem Drehen neu melden.

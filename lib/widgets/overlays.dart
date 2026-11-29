@@ -46,7 +46,7 @@ class Glass extends StatelessWidget {
 /// Eigene Seite, die von rechts hereinschiebt (bei „Animationen reduzieren“ ohne Bewegung).
 Route<T> slideInRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
   transitionDuration: Motion.sheet,
-  reverseTransitionDuration: const Duration(milliseconds: 220),
+  reverseTransitionDuration: Motion.routeBack,
   pageBuilder: (context, _, _) => builder(context),
   transitionsBuilder: (context, a, _, child) {
     if (Motion.reduced(context)) return child;
@@ -80,7 +80,7 @@ class AppSheetRoute<T> extends PopupRoute<T> {
   Duration get transitionDuration => Motion.sheet;
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+  Duration get reverseTransitionDuration => Motion.routeBack;
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) {
@@ -199,7 +199,7 @@ class AppMenuRoute extends PopupRoute<void> {
   Duration get transitionDuration => Motion.menu;
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 150);
+  Duration get reverseTransitionDuration => Motion.menuOut;
 
   void _close() {
     if (isActive) navigator?.removeRoute(this);

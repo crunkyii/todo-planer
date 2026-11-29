@@ -488,7 +488,7 @@ class HabitsTaskCard extends StatelessWidget {
                               padding: const EdgeInsets.only(right: 12),
                               child: AnimatedRotation(
                                 turns: open ? 0.5 : 0,
-                                duration: Motion.of(context, const Duration(milliseconds: 400)),
+                                duration: Motion.of(context, Motion.pop),
                                 curve: Motion.springSoft,
                                 child: AppIcon(Ic.down, size: 20, color: tok.sub),
                               ),

@@ -17,7 +17,7 @@ class FlipColumn extends StatefulWidget {
   /// Anteil der Dauer (0–1), den ein Eintrag noch am alten Platz stehen bleibt.
   static const delay = 0.25;
 
-  static const duration = Duration(milliseconds: 700);
+  static const duration = Motion.flip;
 
   @override
   State<FlipColumn> createState() => _FlipColumnState();

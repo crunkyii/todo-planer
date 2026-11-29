@@ -75,7 +75,7 @@ class _WeekTabState extends State<WeekTab> {
           body = TweenAnimationBuilder<double>(
             key: ValueKey('${ui.weekDay}'),
             tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 450),
+            duration: Motion.zoomIn,
             curve: Motion.zoom,
             builder: (context, v, c) => Opacity(
               opacity: v.clamp(0.0, 1.0),

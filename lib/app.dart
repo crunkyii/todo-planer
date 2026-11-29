@@ -31,7 +31,7 @@ class TodoApp extends StatelessWidget {
           theme: buildAppTheme(s.theme, dark: false, custom: services.marketTheme),
           darkTheme: buildAppTheme(s.theme, dark: true, custom: services.marketTheme),
           themeMode: themeModeOf(s.mode),
-          themeAnimationDuration: const Duration(milliseconds: 200),
+          themeAnimationDuration: Motion.fast,
           scrollBehavior: const AppScrollBehavior(),
           builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: maxTextScale, child: child!),
           home: const RootGate(),
@@ -83,7 +83,7 @@ class _RootGateState extends State<RootGate> {
         } else {
           screen = const AppShell();
         }
-        return AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: screen);
+        return AnimatedSwitcher(duration: Motion.screenSwitch, child: screen);
       },
     );
   }

@@ -535,6 +535,36 @@ abstract final class Motion {
   static const Duration sparks = Duration(milliseconds: 750);
   static const Duration sparkStagger = Duration(milliseconds: 40);
 
+  /// Wochenplan zoomt aus der Monatsansicht in eine Woche.
+  static const Duration zoomIn = Duration(milliseconds: 450);
+
+  /// Einträge einer Liste gleiten an ihren neuen Platz (FlipColumn).
+  static const Duration flip = Duration(milliseconds: 700);
+
+  /// Seite bzw. Blatt geht zurück ([routeBack]); Menü schließt ([menuOut]).
+  static const Duration routeBack = Duration(milliseconds: 220);
+  static const Duration menuOut = Duration(milliseconds: 150);
+
+  /// Zahlenräder: von außen auf einen Wert drehen, ein Schritt (Taste, getippte Ziffer) und
+  /// die kurze Wartezeit nach dem Ausrollen, bevor der Wert gilt.
+  static const Duration wheelTurn = Duration(milliseconds: 400);
+  static const Duration wheelStep = Duration(milliseconds: 150);
+  static const Duration wheelSettle = Duration(milliseconds: 90);
+
+  /// Meldung unten: hereinspringen und verschwinden.
+  static const Duration snackIn = Duration(milliseconds: 500);
+  static const Duration snackOut = Duration(milliseconds: 250);
+
+  /// Wie lange eine Meldung stehen bleibt: mit „Rückgängig“, Hinweis zum Konto, Abgleich,
+  /// reine Bestätigung.
+  static const Duration snackUndo = Duration(milliseconds: 4000);
+  static const Duration snackAccount = Duration(milliseconds: 4500);
+  static const Duration snackSync = Duration(milliseconds: 2600);
+  static const Duration snackConfirm = Duration(milliseconds: 1300);
+
+  /// Wechsel zwischen Anmeldung und App.
+  static const Duration screenSwitch = Duration(milliseconds: 250);
+
   /// „Animationen reduzieren“ des Systems.
   static bool reduced(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
