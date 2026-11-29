@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:todo_liste/app.dart';
 import 'package:todo_liste/app_services.dart';
 import 'package:todo_liste/data/cloud.dart';
@@ -212,6 +213,8 @@ Future<void> finishApp(WidgetTester tester, AppServices app, {bool closeDb = tru
   if (closeDb) await app.store.db.close();
   app.sync.dispose();
   app.dispose();
+  // Hat die Anmeldung Supabase gestartet (ensureCloud), läuft sonst dessen Auffrisch-Timer weiter.
+  if (app.cloud.ready) Supabase.instance.client.auth.stopAutoRefresh();
 }
 
 /// Die Auswahl-Zeile mit diesem Titel bzw. Namen.
