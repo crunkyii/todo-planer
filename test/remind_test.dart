@@ -110,7 +110,20 @@ void main() {
       expect([for (final r in list) r.title], ['früh', 'spät']);
     });
 
+    test('Ganze Tage und Rest: erst Kalendertage zurück, dann echte Minuten', () {
+      final day = DateTime(2026, 11, 25);
+      expect(tasks([_task(day, time: 600, remind: 24 * 60 + 60)]).single.at, DateTime(2026, 11, 24, 9));
+      expect(tasks([_task(day, time: 600, remind: 24 * 60 + 30)]).single.at, DateTime(2026, 11, 24, 9, 30));
+      expect(tasks([_task(day, time: 30, remind: 2 * 24 * 60 + 60)]).single.at, DateTime(2026, 11, 22, 23, 30));
+    });
+
     test('„1 Tag vorher“ bleibt über die Zeitumstellung dieselbe Uhrzeit', () {
+      // Ohne Zeitumstellung in der Zone des Rechners (z. B. UTC) wäre auch ein einfaches
+      // Abziehen von 24 Stunden richtig – dann sagt der Test nichts und wird übersprungen.
+      if (DateTime(2026, 10, 25, 10).timeZoneOffset == DateTime(2026, 10, 24, 10).timeZoneOffset) {
+        markTestSkipped('Zeitzone ohne Zeitumstellung am 25.10.2026');
+        return;
+      }
       final list = upcomingReminders(
         [_task(DateTime(2026, 10, 25), time: 600, remind: 24 * 60)],
         (t) => '',
