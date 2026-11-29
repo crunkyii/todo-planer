@@ -33,9 +33,17 @@ class WidgetConfigActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "todo_liste/widget_config")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "init" -> result.success(
-                        mapOf("kind" to kind(), "config" to WidgetConfig.raw(applicationContext, widgetId)),
-                    )
+                    "init" -> {
+                        val kind = kind()
+                        if (kind == null) {
+                            // Widget inzwischen gelöscht oder unbekannte Art: nicht still die
+                            // Einstellungen eines anderen Widgets zeigen, sondern abbrechen.
+                            result.error("unknown", "Unbekanntes Widget", null)
+                            finish()
+                        } else {
+                            result.success(mapOf("kind" to kind, "config" to WidgetConfig.raw(applicationContext, widgetId)))
+                        }
+                    }
                     "save" -> {
                         val json = call.arguments as? String
                         if (json == null || !WidgetConfig.save(applicationContext, widgetId, json)) {
@@ -58,14 +66,19 @@ class WidgetConfigActivity : FlutterActivity() {
 
     private fun result() = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
-    /** Welche Art Widget das ist – danach richtet sich, was man einstellen kann. */
-    private fun kind(): String {
+    /**
+     * Welche Art Widget das ist – danach richtet sich, was man einstellen kann. Namen wie `WidgetKind`
+     * in lib/services/widget_config.dart. null, wenn es das Widget nicht (mehr) gibt oder die Klasse
+     * hier fehlt (neue Widget-Art: auch Widgets.listWidgets und das Dart-Enum ergänzen).
+     */
+    private fun kind(): String? {
         val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)?.provider?.className
         return when (provider) {
+            TodayWidget::class.java.name -> "today"
             UpcomingWidget::class.java.name -> "upcoming"
             HabitsWidget::class.java.name -> "habits"
             CountWidget::class.java.name -> "count"
-            else -> "today"
+            else -> null
         }
     }
 }
