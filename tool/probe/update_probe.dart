@@ -37,13 +37,28 @@ Future<void> main() async {
     );
     return;
   }
-  final updater = Updater(
-    currentVersion: info.version,
-    supported: true,
-    platform: const AndroidUpdate(),
-    client: _ToPc(),
-    publicKey: _key,
-  );
+  // Fehlt der Schlüssel oder ist er beim Kopieren kaputtgegangen, endet sonst jeder Lauf in „failed“
+  // (oder die Probe startet gar nicht) – und man sucht den Fehler am Server.
+  final Updater updater;
+  try {
+    if (_key.isEmpty) throw const FormatException('leer');
+    updater = Updater(
+      currentVersion: info.version,
+      supported: true,
+      platform: const AndroidUpdate(),
+      client: _ToPc(),
+      publicKey: _key,
+    );
+  } on FormatException {
+    runApp(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(child: Text('PROBE_KEY fehlt oder ist kein gültiger Schlüssel – siehe docs/tests.md.')),
+        ),
+      ),
+    );
+    return;
+  }
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -57,6 +72,8 @@ Future<void> main() async {
                 spacing: 16,
                 children: [
                   Text('Update-Probe ${info.version}', style: const TextStyle(fontSize: 22)),
+                  // Zum Vergleich mit der Ausgabe von `serve.dart serve`.
+                  Text('Schlüssel: ${_key.substring(0, 4)}…'),
                   Text('Zustand: ${updater.state.name} · ${(updater.progress * 100).floor()} %'),
                   if (updater.found case final found?) Text('Gefunden: ${found.version}'),
                   TextButton(onPressed: updater.check, child: const Text('Prüfen')),

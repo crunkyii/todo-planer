@@ -59,7 +59,7 @@ Den Installer von Android kann kein Test am PC ersetzen. Dafür gibt es eine Pro
 dart run tool/probe/serve.dart keygen
 ```
 
-Den ausgegebenen Schlüssel bei beiden Builds einsetzen – einmal als „alte“ und einmal als „neue“ Version (die APK nach jedem Build wegkopieren):
+Den ausgegebenen Schlüssel bei beiden Builds einsetzen – einmal als „alte“ und einmal als „neue“ Version (die APK nach jedem Build wegkopieren). Ein vorhandener Wegwerf-Schlüssel bleibt erhalten (`keygen --neu` ersetzt ihn); `serve` zeigt beim Start, mit welchem Schlüssel es signiert, die Probe-App seinen Anfang:
 
 ```bash
 flutter build apk --debug -t tool/probe/update_probe.dart --build-name 1.0.0 --build-number 1 --dart-define=PROBE_KEY=<Schlüssel>

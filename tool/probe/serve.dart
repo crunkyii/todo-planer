@@ -3,6 +3,8 @@
 //   dart run tool/probe/serve.dart keygen
 //       Legt einen Wegwerf-Schlüssel in build/probe/ an und gibt den öffentlichen Teil aus
 //       (für `--dart-define=PROBE_KEY=…`). Hat nichts mit dem echten Signier-Schlüssel zu tun.
+//       Gibt es schon einen, bleibt er (sonst passten gebaute Probe-APKs nicht mehr); `keygen --neu`
+//       ersetzt ihn.
 //
 //   dart run tool/probe/serve.dart serve <neue.apk> <version> [kaputt]
 //       Signiert die APK mit dem Wegwerf-Schlüssel und bietet `latest.json` und die APK auf
@@ -38,19 +40,38 @@ bool _contains(List<int> data, List<int> part) {
   return false;
 }
 
-Future<void> _keygen() async {
+Future<String> _publicKey(SimpleKeyPair pair) async => base64Encode((await pair.extractPublicKey()).bytes);
+
+Future<void> _keygen({required bool replace}) async {
+  if (_keyFile.existsSync() && !replace) {
+    final pair = await _ed.newKeyPairFromSeed(base64Decode(_keyFile.readAsStringSync().trim()));
+    stderr.writeln('Es gibt schon einen Wegwerf-Schlüssel (${_keyFile.path}) – behalten. Neu: „keygen --neu“,');
+    stderr.writeln('dann passen schon gebaute Probe-APKs nicht mehr.');
+    stdout.writeln(await _publicKey(pair));
+    return;
+  }
   final pair = await _ed.newKeyPair();
   _keyFile.parent.createSync(recursive: true);
   _keyFile.writeAsStringSync(base64Encode(await pair.extractPrivateKeyBytes()));
-  stdout.writeln(base64Encode((await pair.extractPublicKey()).bytes));
+  if (replace) stderr.writeln('Neuer Wegwerf-Schlüssel – die Probe-APKs mit diesem PROBE_KEY neu bauen.');
+  stdout.writeln(await _publicKey(pair));
 }
 
 Future<void> _serve(String apkPath, String version, {required bool broken}) async {
-  if (!_keyFile.existsSync()) throw StateError('Kein Schlüssel unter ${_keyFile.path} – zuerst „keygen“ ausführen.');
+  if (!_keyFile.existsSync()) {
+    stderr.writeln('Kein Wegwerf-Schlüssel unter ${_keyFile.path} – zuerst „keygen“ ausführen und die Probe-APKs bauen.');
+    exitCode = 66;
+    return;
+  }
   if (!File(apkPath).existsSync()) throw ArgumentError('Datei fehlt: $apkPath');
   if (parseVersion(version) == null) throw ArgumentError('Ungültige Version: $version');
   final pair = await _ed.newKeyPairFromSeed(base64Decode(_keyFile.readAsStringSync().trim()));
   final apk = File(apkPath).readAsBytesSync();
+  if (apk.isEmpty) {
+    stderr.writeln('APK ist leer: $apkPath');
+    exitCode = 65;
+    return;
+  }
   if (!isDebugApk(apk)) {
     stderr.writeln('$apkPath ist keine Debug-APK (mit --debug bauen) – sie ersetzte am Handy die echte App.');
     exitCode = 65;
@@ -58,7 +79,7 @@ Future<void> _serve(String apkPath, String version, {required bool broken}) asyn
   }
   final apkName = 'todo-planer-$version.apk';
   // Ein einziges verändertes Byte reicht, damit die Signatur nicht mehr passt.
-  final changed = Uint8List.fromList(apk)..[0] ^= 1;
+  final served = broken ? (Uint8List.fromList(apk)..[0] ^= 1) : apk;
   // Oben muss ein Windows-Eintrag stehen, sonst ist die Datei ungültig – hier nur ein Platzhalter.
   final manifest = jsonEncode({
     'version': version,
@@ -67,20 +88,26 @@ Future<void> _serve(String apkPath, String version, {required bool broken}) asyn
   });
   UpdateManifest.parse(manifest);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
-  final mode = broken ? ' (veränderte APK)' : '';
-  stdout.writeln('Bereit auf 127.0.0.1:8765 – Version $version$mode. Ende mit Strg+C.');
+  stdout.writeln('Bereit auf 127.0.0.1:8765 – Version $version${broken ? ' (veränderte APK)' : ''}. Ende mit Strg+C.');
+  // Mit PROBE_KEY der Probe-APKs vergleichen: Passt er nicht, endet auch der Gut-Fall in „failed“.
+  stdout.writeln('Signiert mit Wegwerf-Schlüssel ${await _publicKey(pair)}');
   await for (final request in server) {
-    final name = request.uri.pathSegments.lastOrNull;
-    stdout.writeln('${request.method} ${request.uri.path}');
-    if (name == 'latest.json') {
-      request.response.write(manifest);
-    } else if (name == apkName) {
-      request.response.contentLength = apk.length;
-      request.response.add(broken ? changed : apk);
-    } else {
-      request.response.statusCode = HttpStatus.notFound;
+    // Bricht das Handy einen Download ab, betrifft das nur diese Anfrage, nicht den Server.
+    try {
+      final name = request.uri.pathSegments.lastOrNull;
+      stdout.writeln('${request.method} ${request.uri.path}');
+      if (name == 'latest.json') {
+        request.response.write(manifest);
+      } else if (name == apkName) {
+        request.response.contentLength = served.length;
+        request.response.add(served);
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
+      }
+      await request.response.close();
+    } on Object catch (e) {
+      stderr.writeln('Anfrage abgebrochen: $e');
     }
-    await request.response.close();
   }
 }
 
@@ -105,13 +132,15 @@ void _fail(String message) {
 Future<void> _run(List<String> args) async {
   switch (args) {
     case ['keygen']:
-      await _keygen();
+      await _keygen(replace: false);
+    case ['keygen', '--neu']:
+      await _keygen(replace: true);
     case ['serve', final apk, final version]:
       await _serve(apk, version, broken: false);
     case ['serve', final apk, final version, 'kaputt']:
       await _serve(apk, version, broken: true);
     default:
-      stderr.writeln('Aufruf: serve.dart keygen | serve <neue.apk> <version> [kaputt]');
+      stderr.writeln('Aufruf: serve.dart keygen [--neu] | serve <neue.apk> <version> [kaputt]');
       exitCode = 64;
   }
 }
