@@ -316,7 +316,7 @@ class _TaskSheetState extends State<TaskSheet> {
                                   cat.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: cc.ci),
+                                  style: TextStyle(fontSize: Fs.base, fontWeight: FontWeight.w500, color: cc.ci),
                                 ),
                               ),
                             ],
@@ -385,7 +385,7 @@ class _TaskSheetState extends State<TaskSheet> {
           padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
           child: Text(
             infoText,
-            style: TextStyle(fontSize: 12.5, color: tok.sub, fontFeatures: Fs.tabular),
+            style: TextStyle(fontSize: Fs.meta, color: tok.sub, fontFeatures: Fs.tabular),
           ),
         ),
         if (repeatHint != null)
@@ -400,7 +400,7 @@ class _TaskSheetState extends State<TaskSheet> {
                   Flexible(
                     child: Text(
                       repeatHint,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: tok.p),
+                      style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: tok.p),
                     ),
                   ),
                 ],
@@ -543,7 +543,7 @@ class _TaskSheetState extends State<TaskSheet> {
                             semanticLabel: l.subtask,
                             maxLength: 120,
                             height: 40,
-                            fontSize: 15,
+                            fontSize: Fs.body,
                             textInputAction: TextInputAction.next,
                             onSubmitted: (_) => _addSub(),
                           ),

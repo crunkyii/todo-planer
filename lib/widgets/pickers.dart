@@ -282,7 +282,7 @@ class _TimeWheelState extends State<TimeWheel> {
                   selected: widget.isSelected?.call(q) ?? widget.value == q.minutes,
                   height: 32,
                   padding: 12,
-                  fontSize: 13,
+                  fontSize: Fs.sub,
                   onTap: () => widget.onQuick?.call(q),
                 ),
             ],
@@ -309,7 +309,7 @@ class _TimeWheelState extends State<TimeWheel> {
                   ExcludeSemantics(
                     child: Text(
                       ':',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: tok.onPc),
+                      style: TextStyle(fontSize: Fs.wheel, fontWeight: FontWeight.w500, color: tok.onPc),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -444,7 +444,7 @@ class DayDots extends StatelessWidget {
           ? Text(
               '${colors.length}',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: Fs.mini,
                 height: 0.9,
                 fontWeight: FontWeight.w700,
                 color: selected ? tok.text : tok.sub,
@@ -515,7 +515,7 @@ class DayCell extends StatelessWidget {
               child: Text(
                 '${day.day}',
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: Fs.base,
                   color: other && !selected && !holiday ? tok.sub : numColor,
                   fontWeight: holiday ? FontWeight.w600 : null,
                   fontFeatures: Fs.tabular,
@@ -577,7 +577,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
                 selected: sameDay(q.$1, widget.selected),
                 height: 32,
                 padding: 12,
-                fontSize: 13,
+                fontSize: Fs.sub,
                 onTap: () => _pick(q.$1),
               ),
           ],
@@ -589,7 +589,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
               Expanded(
                 child: Text(
                   f.monthYear(_month),
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: tok.text),
+                  style: TextStyle(fontSize: Fs.body, fontWeight: FontWeight.w500, color: tok.text),
                 ),
               ),
               IconBtn(
@@ -755,7 +755,7 @@ class _ColorDialogState extends State<_ColorDialog> {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: tok.sub),
+          style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: tok.sub),
         ),
         Container(
           height: 14,
@@ -780,7 +780,7 @@ class _ColorDialogState extends State<_ColorDialog> {
             decoration: BoxDecoration(shape: BoxShape.circle, color: _c.toColor()),
           ),
           const SizedBox(width: 12),
-          Text(l.customColor, style: TextStyle(fontSize: 20, color: tok.text)),
+          Text(l.customColor, style: TextStyle(fontSize: Fs.sheetTitle, color: tok.text)),
         ],
       ),
       content: SizedBox(

@@ -126,11 +126,11 @@ class _SelectRowState<T> extends State<SelectRow<T>> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(title, style: TextStyle(fontSize: 16, color: tok.text)),
+                          Text(title, style: TextStyle(fontSize: Fs.input, color: tok.text)),
                           if (widget.subtitle case final sub?)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
-                              child: Text(sub, style: TextStyle(fontSize: 13, color: tok.sub)),
+                              child: Text(sub, style: TextStyle(fontSize: Fs.sub, color: tok.sub)),
                             ),
                         ],
                       ),

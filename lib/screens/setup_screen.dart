@@ -279,7 +279,7 @@ class _SetupScreenState extends State<SetupScreen> {
           child: Text(
             l.setupLead,
             textAlign: TextAlign.center,
-            style: TextStyle(color: tok.sub, fontSize: 15, height: 22 / 15),
+            style: TextStyle(color: tok.sub, fontSize: Fs.body, height: 22 / Fs.body),
           ),
         ),
         const SizedBox(height: 4),
@@ -298,7 +298,7 @@ class _SetupScreenState extends State<SetupScreen> {
   Widget _dbStep(BuildContext context) {
     final l = context.l;
     final tok = context.tok;
-    final stepStyle = TextStyle(fontSize: 14.5, height: 21 / 14.5, color: tok.text);
+    final stepStyle = TextStyle(fontSize: Fs.step, height: 21 / Fs.step, color: tok.text);
     Widget step(int n, String text, [Widget? action]) => Semantics(
       container: true,
       child: Padding(
@@ -315,7 +315,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 decoration: BoxDecoration(color: tok.pc, shape: BoxShape.circle),
                 child: Text(
                   '$n',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: tok.onPc),
+                  style: TextStyle(fontSize: Fs.sub, fontWeight: FontWeight.w500, color: tok.onPc),
                 ),
               ),
             ),
@@ -338,7 +338,7 @@ class _SetupScreenState extends State<SetupScreen> {
       icon: Ic.ext,
       kind: BtnKind.tonal,
       height: 34,
-      fontSize: 13,
+      fontSize: Fs.sub,
       padding: 14,
       onTap: () => launchUrl(Uri.parse('https://supabase.com/dashboard'), mode: LaunchMode.externalApplication),
     );
@@ -501,7 +501,7 @@ class _SetupScreenState extends State<SetupScreen> {
             icon: Ic.copy,
             kind: BtnKind.tonal,
             height: 34,
-            fontSize: 13,
+            fontSize: Fs.sub,
             padding: 14,
             onTap: _copySql,
           ),
@@ -530,7 +530,7 @@ class _SetupScreenState extends State<SetupScreen> {
         padding: const EdgeInsets.only(bottom: 16),
         child: RichB(
           l.secretNote,
-          style: TextStyle(fontSize: 13, height: 19 / 13, color: tok.sub),
+          style: TextStyle(fontSize: Fs.sub, height: 19 / Fs.sub, color: tok.sub),
         ),
       ),
       AppButton(label: _connecting ? l.connecting : l.connect, big: true, loading: _connecting, onTap: _submit),
@@ -580,12 +580,12 @@ class _Choice extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: tok.text),
+                      style: TextStyle(fontSize: Fs.input, fontWeight: FontWeight.w500, color: tok.text),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       text,
-                      style: TextStyle(fontSize: 13, height: 18 / 13, color: tok.sub),
+                      style: TextStyle(fontSize: Fs.sub, height: 18 / Fs.sub, color: tok.sub),
                     ),
                   ],
                 ),

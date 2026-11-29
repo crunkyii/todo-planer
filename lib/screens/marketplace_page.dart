@@ -66,7 +66,7 @@ class _MarketplacePageState extends State<MarketplacePage> {
               hint: l.extSearch,
               filled: true,
               height: 40,
-              fontSize: 15,
+              fontSize: Fs.body,
               textInputAction: TextInputAction.search,
               onChanged: (_) => setState(() {}),
             ),
@@ -241,7 +241,7 @@ class _Value extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: TextStyle(fontSize: 14, color: context.tok.sub, fontFeatures: Fs.tabular),
+    style: TextStyle(fontSize: Fs.base, color: context.tok.sub, fontFeatures: Fs.tabular),
   );
 }
 
@@ -271,7 +271,7 @@ class _Preview extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             ExcludeSemantics(
-              child: Text(mode, style: TextStyle(fontSize: 12.5, color: context.tok.sub)),
+              child: Text(mode, style: TextStyle(fontSize: Fs.meta, color: context.tok.sub)),
             ),
           ],
         ),

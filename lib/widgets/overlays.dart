@@ -348,7 +348,7 @@ class MenuItemRow extends StatelessWidget {
                 entry.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: tok.text),
+                style: TextStyle(fontSize: Fs.base, color: tok.text),
               ),
             ),
             if (entry.checked) ...[const SizedBox(width: 12), AppIcon(Ic.check, size: 18, stroke: 2.4, color: tok.p)],

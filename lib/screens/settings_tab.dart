@@ -205,7 +205,7 @@ class SettingsTab extends StatelessWidget {
             children: [
               AppIcon(icon, size: 18, color: tok.sub),
               const SizedBox(width: 6),
-              Text(text, style: TextStyle(fontSize: 13, color: tok.sub)),
+              Text(text, style: TextStyle(fontSize: Fs.sub, color: tok.sub)),
             ],
           ),
         ),
@@ -360,7 +360,7 @@ class _Themes extends StatelessWidget {
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: on ? tok.text : tok.sub),
+                      style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: on ? tok.text : tok.sub),
                     ),
                   ],
                 ),

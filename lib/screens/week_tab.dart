@@ -152,13 +152,13 @@ class _WeekHead extends StatelessWidget {
                         one ? f.day(sel!) : f.weekLabel(ws),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: tok.text),
+                        style: TextStyle(fontSize: Fs.sheetTitle, fontWeight: FontWeight.w500, color: tok.text),
                       ),
                       Text(
                         one ? l.dayAndWeek(f.dayMonth(sel!), f.weekLabel(ws)) : f.weekRange(ws),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: tok.sub),
+                        style: TextStyle(fontSize: Fs.sub, color: tok.sub),
                       ),
                     ],
                   ),
@@ -211,7 +211,7 @@ class _DayHeads extends StatelessWidget {
                     child: Text(
                       '${d.day}',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: Fs.base,
                         fontWeight: FontWeight.w500,
                         color: isToday ? tok.onP : tok.text,
                         fontFeatures: Fs.tabular,

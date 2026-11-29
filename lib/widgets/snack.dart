@@ -156,7 +156,7 @@ class _SnackState extends State<_Snack> with TickerProviderStateMixin {
               children: [
                 if (icon != null) ...[icon, const SizedBox(width: 6)],
                 Flexible(
-                  child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: 13.5)),
+                  child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: Fs.notice)),
                 ),
               ],
             ),
@@ -176,7 +176,7 @@ class _SnackState extends State<_Snack> with TickerProviderStateMixin {
           children: [
             if (icon != null) ...[icon, const SizedBox(width: 8)],
             Expanded(
-              child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: 14)),
+              child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: Fs.base)),
             ),
             Pressable(
               onTap: widget.onUndo,
@@ -188,7 +188,7 @@ class _SnackState extends State<_Snack> with TickerProviderStateMixin {
                 alignment: Alignment.center,
                 child: Text(
                   widget.undoLabel,
-                  style: TextStyle(color: tok.invP, fontWeight: FontWeight.w500, fontSize: 14),
+                  style: TextStyle(color: tok.invP, fontWeight: FontWeight.w500, fontSize: Fs.base),
                 ),
               ),
             ),

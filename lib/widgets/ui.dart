@@ -320,7 +320,7 @@ class LabeledField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: context.tok.sub),
+          style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: context.tok.sub),
         ),
         const SizedBox(height: 6),
         child,
@@ -447,7 +447,7 @@ class CapsHeading extends StatelessWidget {
       header: true,
       child: Text(
         text.toUpperCase(),
-        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, letterSpacing: 0.6, color: context.tok.sub),
+        style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, letterSpacing: 0.6, color: context.tok.sub),
       ),
     ),
   );
@@ -567,7 +567,7 @@ class ErrorBox extends StatelessWidget {
             Expanded(
               child: Text(
                 text,
-                style: TextStyle(color: tok.onErrC, fontSize: 14, height: 20 / 14),
+                style: TextStyle(color: tok.onErrC, fontSize: Fs.base, height: 20 / Fs.base),
               ),
             ),
           ],
@@ -625,11 +625,11 @@ class SetRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title, style: TextStyle(fontSize: 16, color: tok.text)),
+        Text(title, style: TextStyle(fontSize: Fs.input, color: tok.text)),
         if (subtitle != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(subtitle!, style: TextStyle(fontSize: 13, color: tok.sub)),
+            child: Text(subtitle!, style: TextStyle(fontSize: Fs.sub, color: tok.sub)),
           ),
       ],
     );
@@ -872,7 +872,7 @@ class EmptyState extends StatelessWidget {
           Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(color: tok.sub, fontSize: 15),
+            style: TextStyle(color: tok.sub, fontSize: Fs.body),
           ),
         ],
       ),

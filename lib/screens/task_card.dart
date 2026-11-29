@@ -240,7 +240,7 @@ class _TaskCardState extends State<TaskCard> {
                             child: Text(
                               s.title,
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: Fs.base,
                                 color: s.done ? tok.sub : tok.text,
                                 decoration: s.done ? TextDecoration.lineThrough : null,
                                 decorationColor: tok.sub,
@@ -529,7 +529,7 @@ class HabitsTaskCard extends StatelessWidget {
                               kind: BtnKind.text,
                               height: 34,
                               padding: 8,
-                              fontSize: 13,
+                              fontSize: Fs.sub,
                               onTap: () => Sheets(context, ui).habit(null),
                             ),
                           ],
@@ -600,7 +600,7 @@ class _HabitSub extends StatelessWidget {
                 // Abgehakt wird nur blasser – durchgestrichen sähe nach „gestrichen“ aus, nicht nach „geschafft“.
                 child: AnimatedDefaultTextStyle(
                   duration: Motion.of(context, Motion.pop),
-                  style: DefaultTextStyle.of(context).style.copyWith(fontSize: 14, color: on ? tok.sub : tok.text),
+                  style: DefaultTextStyle.of(context).style.copyWith(fontSize: Fs.base, color: on ? tok.sub : tok.text),
                   child: Text(h.name),
                 ),
               ),
@@ -619,7 +619,7 @@ class _HabitSub extends StatelessWidget {
                     const SizedBox(width: 3),
                     _Rolling(
                       text: '$st',
-                      style: TextStyle(fontSize: 12, color: tok.sub, fontFeatures: Fs.tabular),
+                      style: TextStyle(fontSize: Fs.small, color: tok.sub, fontFeatures: Fs.tabular),
                     ),
                   ],
                 ),

@@ -320,7 +320,7 @@ class _BlockSheetState extends State<BlockSheet> {
                       child: Text(
                         f.wd(i),
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: Fs.sub,
                           fontWeight: FontWeight.w500,
                           color: _days.contains(i) ? tok.onP : tok.text,
                         ),
@@ -349,7 +349,7 @@ class _BlockSheetState extends State<BlockSheet> {
                     colors: tok.item(store.catOf(t.categoryId).color),
                     height: 32,
                     padding: 12,
-                    fontSize: 13,
+                    fontSize: Fs.sub,
                     onTap: () => _pickTask(t),
                   ),
                 _PlusChip(label: l.addTasksToDay, onTap: _addTasks),
@@ -414,7 +414,7 @@ class _BlockSheetState extends State<BlockSheet> {
           child: Row(
             children: [
               Expanded(
-                child: Text(l.everyWeek, style: TextStyle(fontSize: 16, color: tok.text)),
+                child: Text(l.everyWeek, style: TextStyle(fontSize: Fs.input, color: tok.text)),
               ),
               AppSwitch(value: _repeat, label: l.repeatEveryWeek, onChanged: (v) => setState(() => _repeat = v)),
             ],

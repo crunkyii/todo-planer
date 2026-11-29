@@ -441,6 +441,24 @@ abstract final class Fs {
   static const double tile = 26;
   static const double login = 28;
 
+  /// Untertitel, Hinweise und Beschriftung kleiner Knöpfe.
+  static const double sub = 13;
+
+  /// Text einer Meldung unten und Hinweise im Kalender.
+  static const double notice = 13.5;
+
+  /// Schritte auf der Einrichtungs-Seite.
+  static const double step = 14.5;
+
+  /// Kleine Beschriftung unter einem Wert (Statistik, Formular).
+  static const double caption = 11.5;
+
+  /// Legende der Statistik („weniger“ … „mehr“).
+  static const double legend = 11;
+
+  /// Zahl auf einem winzigen Farb-Punkt.
+  static const double mini = 10;
+
   /// Pfeil neben dem Namen der nächsten Seite beim Wischen.
   static const double peekIcon = base + 2;
 

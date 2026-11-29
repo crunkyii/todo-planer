@@ -223,7 +223,7 @@ class _LangCard extends StatelessWidget {
               child: Text(
                 native,
                 locale: Locale(code),
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: tok.text),
+                style: TextStyle(fontSize: Fs.input, fontWeight: FontWeight.w500, color: tok.text),
               ),
             ),
             if (local != native) ...[

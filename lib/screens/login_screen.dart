@@ -144,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     kind: BtnKind.text,
                     color: tok.sub,
                     fontWeight: FontWeight.w400,
-                    fontSize: 13,
+                    fontSize: Fs.sub,
                     onTap: app.openSetup,
                   ),
                 ),
