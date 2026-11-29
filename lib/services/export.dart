@@ -161,16 +161,20 @@ String exportTxt(ExportData data) {
       ..writeln(heading)
       ..writeln('=' * heading.length);
     for (final r in t.rows) {
-      out.writeln('- ${r[t.main]}');
+      out.writeln('- ${_indent(r[t.main], '  ')}');
       final rest = [
         for (var i = 0; i < r.length; i++)
-          if (i != t.main && r[i].isNotEmpty) '${t.head[i]}: ${r[i]}',
+          if (i != t.main && r[i].isNotEmpty) '${t.head[i]}: ${_indent(r[i], '    ')}',
       ];
       if (rest.isNotEmpty) out.writeln('  ${rest.join(' | ')}');
     }
   }
   return out.toString().replaceAll('\n', '\r\n');
 }
+
+/// Mehrzeilige Werte (Notiz, Titel von außen): Folgezeilen eingerückt, damit keine wie ein neuer
+/// Eintrag aussieht; `\r\n` und `\r` werden zu einem Umbruch (sonst am Ende `\r\r\n`).
+String _indent(String v, String pad) => v.replaceAll(RegExp(r'\r\n?|\n'), '\n$pad');
 
 /// Tabelle für Excel & Co.: je Bereich eine Überschrift, eine Kopfzeile und die Einträge.
 /// Trennzeichen ist der Strichpunkt (wie Excel auf Deutsch), auf Englisch das Komma.

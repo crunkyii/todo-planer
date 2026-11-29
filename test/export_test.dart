@@ -137,6 +137,27 @@ void main() {
     expect(exportFileName(ExportFormat.pdf), 'todo-liste-2026-11-18.pdf');
   });
 
+  test('Text: mehrzeilige Notiz bleibt eingerückt, keine Zeile sieht wie ein Eintrag aus (SVC06-1)', () {
+    const data = ExportData(
+      title: 'T',
+      stamp: 'S',
+      tables: [
+        ExportTable(
+          'A',
+          ['Name', 'Notiz'],
+          [
+            ['Eins\r\nweiter', 'Zeile 1\n- keine Aufgabe\r\nZeile 3'],
+          ],
+        ),
+      ],
+    );
+    final txt = exportTxt(data);
+    expect(txt, contains('- Eins\r\n  weiter\r\n'));
+    expect(txt, contains('  Notiz: Zeile 1\r\n    - keine Aufgabe\r\n    Zeile 3\r\n'));
+    expect(txt, isNot(contains('\r\r')));
+    expect(txt.split('\r\n').where((z) => z.startsWith('- ')), hasLength(1));
+  });
+
   test('Tabelle: Anführungszeichen, - und @ am Anfang, Komma auf Englisch', () {
     const data = ExportData(
       title: 'T',
