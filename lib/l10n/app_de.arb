@@ -1202,5 +1202,9 @@
   "updateRejected": "Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.",
   "@updateRejected": {
     "description": "Update: Signatur der geladenen Datei passt nicht – Wiederholen hilft nicht."
+  },
+  "errServerUnavailable": "Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.",
+  "@errServerUnavailable": {
+    "description": "Fehlermeldung: Der Anmelde-Server hat mit einem Fehler ab 500 geantwortet (Projekt pausiert oder überlastet) – keine Netzwerkstörung beim Nutzer."
   }
 }

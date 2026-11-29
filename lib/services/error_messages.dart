@@ -11,6 +11,8 @@ import '../l10n/gen/app_localizations.dart';
 String friendlyErrorMessage(AppLocalizations l, Object error) {
   if (error is SqlConnectError || isSqlServerError(error)) return _sqlMessage(l, error);
   if (isNetworkError(error)) return l.errNetwork;
+  // Mit Status: Der Server hat geantwortet, aber mit einem Fehler ab 500 (pausiert, überlastet).
+  if (error is AuthRetryableFetchException) return l.errServerUnavailable;
 
   if (error is AuthException) {
     switch (error.code) {
@@ -89,10 +91,11 @@ String errorLogLine(Object error) => switch (error) {
 bool isNetworkError(Object error) {
   if (error is SocketException ||
       error is TimeoutException ||
-      error is HandshakeException ||
-      error is AuthRetryableFetchException) {
+      error is HandshakeException) {
     return true;
   }
+  // gotrue wirft sie ohne Status, wenn keine Antwort kam, und mit Status bei Server-Fehlern ab 500.
+  if (error is AuthRetryableFetchException) return error.statusCode == null;
   // http.ClientException ("Failed host lookup", "Connection refused" …)
   final text = error.toString().toLowerCase();
   return text.contains('clientexception') ||

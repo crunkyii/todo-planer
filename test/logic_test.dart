@@ -395,6 +395,15 @@ void main() {
         de.errWrongLogin,
       );
       expect(friendlyErrorMessage(de, StateError('x')), de.errUnexpected);
+      // gotrue: ohne Status keine Antwort (Netz), mit Status ab 500 ein Fehler des Servers.
+      expect(
+        friendlyErrorMessage(de, AuthRetryableFetchException(message: 'ClientException: Failed host lookup')),
+        de.errNetwork,
+      );
+      expect(
+        friendlyErrorMessage(de, AuthRetryableFetchException(message: 'upstream', statusCode: '503')),
+        de.errServerUnavailable,
+      );
       // Lehnt der Server eine richtig geschriebene Adresse ab, zeigt die App seine Meldung
       // und behauptet nicht „ungültige E-Mail“.
       for (final code in ['validation_failed', 'email_address_invalid', 'email_address_not_authorized']) {
