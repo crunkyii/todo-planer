@@ -60,8 +60,16 @@ class SettingsStore extends ChangeNotifier {
   /// (`tool/release/installer.iss`). Sie gilt beim ersten Start, bis etwas gespeichert ist.
   static String? installerLang() {
     if (kIsWeb || !Platform.isWindows) return null;
+    return langFromFile(
+      File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}install-language.txt'),
+    );
+  }
+
+  /// Sprache aus der Datei des Installers – `null`, wenn sie fehlt, unlesbar ist oder eine
+  /// Sprache nennt, die die App nicht kann.
+  @visibleForTesting
+  static String? langFromFile(File f) {
     try {
-      final f = File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}install-language.txt');
       return f.existsSync() ? _supported(f.readAsStringSync().trim()) : null;
     } on FileSystemException {
       return null;
