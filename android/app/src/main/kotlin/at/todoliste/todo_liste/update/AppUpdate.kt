@@ -38,7 +38,10 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
 
     /** Von der Activity weitergereicht; `true`, wenn die Antwort zu einem Update-Schritt gehörte. */
     fun onActivityResult(requestCode: Int, resultCode: Int): Boolean {
+        if (requestCode != REQUEST_PERMISSION && requestCode != REQUEST_INSTALL) return false
+        // Vor dem Antworten freigeben: Wirft die Antwort, hinge sonst jedes weitere Update an „busy“.
         val result = pending
+        pending = null
         when (requestCode) {
             REQUEST_PERMISSION -> result?.success(canInstall())
             // Wer hier noch läuft, wurde nicht ersetzt: abgebrochen – oder Android konnte nicht installieren.
@@ -47,9 +50,7 @@ class AppUpdate(private val activity: Activity) : MethodChannel.MethodCallHandle
                 Activity.RESULT_OK -> result?.success(true)
                 else -> result?.error("install", "Installation fehlgeschlagen", null)
             }
-            else -> return false
         }
-        pending = null
         return true
     }
 

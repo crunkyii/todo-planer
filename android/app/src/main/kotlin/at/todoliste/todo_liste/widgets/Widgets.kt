@@ -199,10 +199,12 @@ object Widgets {
             heading.append(beside)
             heading.setSpan(RelativeSizeSpan(0.8f), from, heading.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        heading.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (mode != ListMode.HABITS) {
+        // Leere Spans lehnt Android ab (mit Fehlerzeile im Log): nur setzen, wo Text steht.
+        if (title.isNotEmpty()) heading.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val suffix = if (mode != ListMode.HABITS) data.titleSuffix(cfg.cats) else ""
+        if (suffix.isNotEmpty()) {
             val from = heading.length
-            heading.append(data.titleSuffix(cfg.cats))
+            heading.append(suffix)
             heading.setSpan(StyleSpan(Typeface.BOLD), from, heading.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         v.setTextViewText(R.id.title, heading)

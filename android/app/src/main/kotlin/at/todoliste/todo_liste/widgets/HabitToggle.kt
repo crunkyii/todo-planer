@@ -41,11 +41,15 @@ object HabitToggles {
     private const val PREFS = "widget_actions"
     private const val KEY = "habit_toggles"
 
-    /** Dreht „erledigt“ an [today] für die Gewohnheit um. false, wenn es sie nicht (mehr) gibt. */
+    /**
+     * Dreht „erledigt“ an [today] für die Gewohnheit um. false, wenn es sie nicht (mehr) gibt oder
+     * nichts gespeichert werden konnte. Erst der Merkzettel (die App übernimmt nur ihn), dann die
+     * Anzeige: Ein Haken, von dem die App nie erfährt, verschwände sonst beim nächsten Abgleich still.
+     */
     // commit() statt apply(): Der Receiver kann gleich danach enden – vorher muss es gespeichert sein.
     @SuppressLint("ApplySharedPref")
     fun toggle(context: Context, habitId: String, today: String): Boolean {
-        val done = try {
+        val (snap, done) = try {
             val snap = JSONObject(WidgetData.raw(context) ?: return false)
             val habits = snap.optJSONArray("habits") ?: return false
             var result: Boolean? = null
@@ -65,8 +69,7 @@ object HabitToggles {
                 break
             }
             if (result == null) return false
-            WidgetData.save(context, snap.toString())
-            result
+            snap to result
         } catch (e: JSONException) {
             return false
         }
@@ -80,8 +83,8 @@ object HabitToggles {
             JSONObject()
         }
         queue.put("$habitId|$today", JSONObject().put("d", done).put("t", System.currentTimeMillis()))
-        prefs.edit().putString(KEY, queue.toString()).commit()
-        return true
+        if (!prefs.edit().putString(KEY, queue.toString()).commit()) return false
+        return WidgetData.save(context, snap.toString())
     }
 
     /**

@@ -3,6 +3,7 @@ package at.todoliste.todo_liste.widgets
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.util.Log
 import at.todoliste.todo_liste.R
 import org.json.JSONObject
 import java.util.Calendar
@@ -254,6 +255,7 @@ class WidgetData private constructor(
         /** Datei und Schlüssel, unter denen das Flutter-Paket shared_preferences speichert. */
         private const val PREFS = "FlutterSharedPreferences"
         private const val KEY = "flutter.widget.v1"
+        private const val TAG = "WidgetData"
 
         /** Die Zusammenfassung als JSON-Text, wie die App sie zuletzt geschrieben hat. */
         fun raw(context: Context): String? =
@@ -262,9 +264,8 @@ class WidgetData private constructor(
         /** Nur für „Gewohnheit im Widget abhaken“: Haken sofort zeigen, bis die App nachzieht. */
         // commit() statt apply(): Aufruf aus dem Receiver, der gleich danach enden kann.
         @SuppressLint("ApplySharedPref")
-        fun save(context: Context, json: String) {
+        fun save(context: Context, json: String): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).commit()
-        }
 
         fun load(context: Context): WidgetData {
             val raw = raw(context)
@@ -272,7 +273,9 @@ class WidgetData private constructor(
             return try {
                 parse(JSONObject(raw ?: "{}"), resText)
             } catch (e: Exception) {
-                // Kaputte oder alte Daten: leeres Widget statt Absturz.
+                // Kaputte oder alte Daten: leeres Widget statt Absturz – aber im Logcat sichtbar.
+                // Nur die Art des Fehlers, nie den Inhalt (er enthält Aufgabentitel).
+                Log.w(TAG, "Widget-Daten unlesbar: ${e.javaClass.simpleName}")
                 parse(JSONObject(), resText)
             }
         }
@@ -281,7 +284,7 @@ class WidgetData private constructor(
             val tasks = ArrayList<WTask>()
             o.optJSONArray("tasks")?.let { a ->
                 for (i in 0 until a.length()) {
-                    val t = a.getJSONObject(i)
+                    val t = a.optJSONObject(i) ?: continue
                     val due = parseDay(t.optString("d")) ?: continue
                     tasks += WTask(
                         title = t.optString("t"),
@@ -296,7 +299,7 @@ class WidgetData private constructor(
             val cats = ArrayList<WCat>()
             o.optJSONArray("cats")?.let { a ->
                 for (i in 0 until a.length()) {
-                    val c = a.getJSONObject(i)
+                    val c = a.optJSONObject(i) ?: continue
                     cats += WCat(
                         c.optString("id"),
                         c.optString("n"),
@@ -308,7 +311,7 @@ class WidgetData private constructor(
             val habits = ArrayList<WHabit>()
             o.optJSONArray("habits")?.let { a ->
                 for (i in 0 until a.length()) {
-                    val h = a.getJSONObject(i)
+                    val h = a.optJSONObject(i) ?: continue
                     val days = HashSet<Int>()
                     h.optJSONArray("days")?.let { d ->
                         for (j in 0 until d.length()) parseDay(d.optString(j))?.let(days::add)
