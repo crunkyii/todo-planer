@@ -228,6 +228,20 @@ void main() {
       final failed = await WidgetConfigChannel.init();
       expect(failed.kind, WidgetKind.today);
       expect(failed.config.shape, WidgetShape.round);
+
+      // Neues Widget (config fehlt oder ist null), JSON ohne Map, gar keine Antwort: Standard
+      for (final answer in <Map<String, Object?>?>[
+        {'kind': 'count'},
+        {'kind': 'count', 'config': null},
+        {'kind': 'count', 'config': '[]'},
+        {'kind': 'count', 'config': '"text"'},
+        null,
+      ]) {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async => answer);
+        final r = await WidgetConfigChannel.init();
+        expect(r.kind, answer == null ? WidgetKind.today : WidgetKind.count, reason: '$answer');
+        expect(r.config.toJson(), WidgetConfig.fromJson(const {}).toJson(), reason: '$answer');
+      }
     });
   });
 
