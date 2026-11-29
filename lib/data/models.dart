@@ -9,7 +9,8 @@ import '../util/dates.dart';
 /// wie in Supabase (`supabase/schema.sql`) und in der lokalen Datenbank.
 /// `updatedAt` (UTC) ist die letzte Änderung; bei Konflikten gewinnt je Feld der neuere Wert
 /// (siehe `field_merge.dart`).
-/// `deleted` ist ein Grabstein, damit Löschungen auf andere Geräte kommen.
+/// `deleted` ist ein Grabstein, damit Löschungen auf andere Geräte kommen. Grabsteine bleiben
+/// dauerhaft stehen, lokal wie am Server (siehe `supabase/schema.sql`).
 
 final _rnd = Random.secure();
 

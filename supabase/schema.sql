@@ -8,7 +8,8 @@
 --   field_times – wann welches Feld zuletzt geändert wurde (JSON, z. B. {"title": "…", "due": "…"}).
 --                 Damit gewinnt bei Konflikten je Feld der neuere Wert statt der ganzen Zeile.
 --   synced_at  – wann die Zeile beim Server angekommen ist (die App lädt nur Neues herunter)
---   deleted    – "Grabstein": gelöschte Einträge bleiben kurz da, damit andere Geräte es erfahren
+--   deleted    – "Grabstein": gelöschte Einträge bleiben als Zeile mit deleted = true stehen, damit
+--                andere Geräte es erfahren. Sie werden nicht automatisch entfernt, weder hier noch am Gerät.
 -- Ausnahmen: habit_logs und settings haben weder field_times noch deleted – dort gewinnt die
 -- ganze Zeile mit dem neueren updated_at; bei habit_logs ersetzt done = false das Löschen.
 -- settings hat keine id, sondern eine Zeile je user_id.
