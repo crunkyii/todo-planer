@@ -214,6 +214,13 @@ void main() {
         messenger.setMockMethodCallHandler(channel, null);
       }
     });
+
+    test('jeder Tab-Name des Flick-Shortcuts „todo“ öffnet einen eigenen Tab', () {
+      final tabs = [
+        for (final n in FlickNames.tabs) (parseLaunchCommand(['$launchScheme://tab/$n']) as OpenTab?)?.tab,
+      ];
+      expect(tabs, [AppTab.tasks, AppTab.calendar, AppTab.week, AppTab.stats, AppTab.settings]);
+    });
   });
 
   group('flickFolderName', () {

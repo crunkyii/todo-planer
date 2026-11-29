@@ -334,6 +334,19 @@ enum FlickIcon {
   String get asset => 'assets/flick/$file';
 }
 
+/// Namen der Flick-Shortcuts und die Tab-Auswahl von „todo“ – an dieser einen Stelle.
+///
+/// Absichtlich in jeder Sprache gleich (deutsch): Es sind Befehle, die man in Flick eintippt,
+/// keine Anzeigetexte. Gleich halten mit `tool/flick/todo-planer.toml` (prüft test/flick_test.dart)
+/// und den ARB-Texten `flickTodaySub`/`flickGuideList`. Die Tab-Namen versteht
+/// `parseLaunchCommand` (deutsch und englisch).
+abstract final class FlickNames {
+  static const add = 'addAufgabe';
+  static const today = 'Aufgaben';
+  static const open = 'todo';
+  static const tabs = ['Aufgaben', 'Kalender', 'Wochenplan', 'Statistik', 'Optionen'];
+}
+
 /// Ordner der Symbole zum Listen-Ordner [dir] (`…/Flick/Heute` → `…/Flick/Icons`), mit `/`.
 /// Wirft [ArgumentError], wenn [dir] keinen Elternordner hat.
 String flickIconDir(String dir) {
@@ -359,14 +372,14 @@ String flickShortcuts(AppLocalizations l, String dir) {
   return [
     '# ToDo Planer → Flick (https://github.com/Whiskey-Bravo/flick)',
     '',
-    shortcut('addAufgabe', l.flickAboutAdd, FlickIcon.add, ['open = "$launchScheme://add"']),
+    shortcut(FlickNames.add, l.flickAboutAdd, FlickIcon.add, ['open = "$launchScheme://add"']),
     // Flick verlangt bei einer Liste {name} im Ziel – die App öffnet damit einfach „Aufgaben“.
-    shortcut('Aufgaben', l.flickAboutToday, FlickIcon.today, [
+    shortcut(FlickNames.today, l.flickAboutToday, FlickIcon.today, [
       'pick = ${q(dir.replaceAll(r'\', '/'))}',
       'open = "$launchScheme://tab/aufgaben?zeile={name}"',
     ]),
-    shortcut('todo', l.flickAboutTab, FlickIcon.open, [
-      'choices = ["Aufgaben", "Kalender", "Wochenplan", "Statistik", "Optionen"]',
+    shortcut(FlickNames.open, l.flickAboutTab, FlickIcon.open, [
+      'choices = [${FlickNames.tabs.map(q).join(', ')}]',
       'open = "$launchScheme://tab/{name}"',
     ]),
   ].join('\n');
