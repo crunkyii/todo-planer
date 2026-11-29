@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -43,6 +44,7 @@ class Device {
     String mode = 'cloud',
     Duration requestTimeout = const Duration(seconds: 30),
     String? owner = testOwner,
+    Connectivity? connectivity,
   }) async {
     SharedPreferences.resetStatic();
     SharedPreferences.setMockInitialValues({
@@ -56,6 +58,7 @@ class Device {
       settings: settings,
       cloud: FakeCloud(server.url),
       requestTimeout: requestTimeout,
+      connectivity: connectivity,
     );
     store.onLocalChange = () {};
     return Device(store, settings, sync);
@@ -80,8 +83,16 @@ void main() {
     String mode = 'cloud',
     Duration requestTimeout = const Duration(seconds: 30),
     String? owner = Device.testOwner,
+    Connectivity? connectivity,
   }) async {
-    final d = await Device.create(server, db: db, mode: mode, requestTimeout: requestTimeout, owner: owner);
+    final d = await Device.create(
+      server,
+      db: db,
+      mode: mode,
+      requestTimeout: requestTimeout,
+      owner: owner,
+      connectivity: connectivity,
+    );
     devices.add(d);
     return d;
   }
@@ -299,6 +310,53 @@ void main() {
       expect(a.sync.lastError, isNotNull);
       expect(server.calls['POST settings'], 2);
       expect(a.settings.dirty, isTrue);
+    });
+  });
+
+  group('Zusammenspiel gleichzeitiger Abgleiche', () {
+    test('Abgleich während eines laufenden: genau ein Folge-Abgleich, idle wartet auch auf ihn', () async {
+      final a = await device();
+      final c = cat(a);
+      await a.sync.sync();
+      server
+        ..calls.clear()
+        ..stall = const Duration(milliseconds: 10);
+      final first = a.sync.sync();
+      // Während des Abgleichs ändert sich etwas und es wird zweimal nachgefragt.
+      final t = a.store.addTask(title: 'währenddessen', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      await a.sync.sync();
+      await a.sync.sync();
+      await first;
+      expect(a.sync.syncing, isTrue, reason: 'der Folge-Abgleich läuft schon');
+      await a.sync.idle();
+      server.stall = null;
+      expect(a.sync.syncing, isFalse);
+      expect(server.calls['GET settings'], 2, reason: 'erster Abgleich und genau ein Folge-Abgleich');
+      expect(server.rows('tasks').firstWhere((r) => r['id'] == t.id)['title'], 'währenddessen');
+      expect(await a.pending(), 0);
+    });
+
+    test('Wieder online mit wartenden Änderungen: erst BackOnline, nach dem Abgleich AllSynced', () async {
+      final conn = FakeConnectivity();
+      final a = await device(connectivity: conn);
+      await a.sync.start();
+      a.sync.active = true;
+      final c = cat(a);
+      await a.sync.sync();
+      final events = <SyncEvent>[];
+      final sub = a.sync.events.listen(events.add);
+      conn.set(false);
+      await tick();
+      a.store.addTask(title: 'offline', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      await a.store.refreshPending();
+      conn.set(true);
+      await tick();
+      await a.sync.idle();
+      await tick();
+      expect(events.map((e) => e.runtimeType), [WentOffline, BackOnline, AllSynced]);
+      expect(events.whereType<BackOnline>().single.pending, 1);
+      expect(server.rows('tasks').single['title'], 'offline');
+      await sub.cancel();
     });
   });
 
