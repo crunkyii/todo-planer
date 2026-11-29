@@ -976,6 +976,38 @@ void main() {
       expect(older.missing, 1);
     });
 
+    test('Export während „ältere laden“: keine Aufgabe doppelt (DAT88-3)', () async {
+      final a = await device();
+      oldDone(a, 'eins');
+      oldDone(a, 'zwei');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      final loading = b.sync.loadOlderDone();
+      final older = (await b.sync.fetchOlderDone())!;
+      expect(await loading, isTrue);
+      final ids = [...b.store.tasksWithOlder, ...older.tasks].map((t) => t.id).toList();
+      expect(ids, hasLength(ids.toSet().length));
+      expect(ids, hasLength(2));
+      expect(older.missing, 0);
+    });
+
+    test('Export während eines Abgleichs: Merkzettel aus dem Abgleich fehlen nicht (DAT88-2)', () async {
+      final a = await device();
+      oldDone(a, 'eins');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      oldDone(a, 'zwei');
+      await a.sync.sync();
+      // Der Abgleich bringt den Merkzettel für „zwei“ erst, während der Export schon wartet.
+      final syncing = b.sync.sync();
+      final older = (await b.sync.fetchOlderDone())!;
+      await syncing;
+      expect(older.tasks.map((t) => t.title).toSet(), {'eins', 'zwei'});
+      expect(older.missing, 0);
+    });
+
     test('Bearbeiten und Löschen einer nachgeladenen Aufgabe kommen am Server an', () async {
       final a = await device();
       final one = oldDone(a, 'eins');

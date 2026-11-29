@@ -91,9 +91,7 @@ class Store extends ChangeNotifier {
     n.recurrence?.name,
     n.done,
     n.deleted,
-    for (final s
-        in _subs.values.where((s) => s.taskId == n.id && !s.deleted).toList()
-          ..sort(_subOrder))
+    for (final s in _subs.values.where((s) => s.taskId == n.id && !s.deleted).toList()..sort(_subOrder))
       [s.title, s.done],
   ]);
 
@@ -109,8 +107,7 @@ class Store extends ChangeNotifier {
 
   // ---------- Lesen ----------
 
-  List<TaskCategory> get categories =>
-      _cats.values.where((c) => !c.deleted).toList()..sort(_categoryOrder);
+  List<TaskCategory> get categories => _cats.values.where((c) => !c.deleted).toList()..sort(_categoryOrder);
 
   List<Task> get tasks => _tasks.values.where((t) => !t.deleted).toList();
 
@@ -181,6 +178,9 @@ class Store extends ChangeNotifier {
 
   /// Farbe des Platzhalters in [catOf] (das Himmelblau der ersten Standard-Kategorie).
   static const _placeholderColor = '#3D9BE9';
+
+  /// Liegt die ältere erledigte Aufgabe [id] schon nachgeladen im Speicher?
+  bool isOlderLoaded(String id) => _older.containsKey(id);
 
   // Der aktuelle Stand eines Eintrags – `null`, wenn er (auch durch den Abgleich) gelöscht wurde.
   // Ein Sheet, das länger offen ist, holt sich damit vor dem Speichern das frische Objekt:

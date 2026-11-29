@@ -569,7 +569,11 @@ class SyncService extends ChangeNotifier {
   /// Aufgaben, wäre das hier Geholte schon veraltet. Dann wird noch einmal geholt – höchstens
   /// dreimal; danach zählt der letzte Stand, auch wenn wieder ein Abgleich läuft. Erkannt wird nur
   /// ein Abgleich, der während des Abrufs begonnen hat.
-  Future<(List<Map<String, Object?>>, List<Map<String, Object?>>)> _olderRows(List<String> ids) async {
+  /// Die IDs bestimmt [pick] bei jedem Versuch neu, erst nach dem Warten: Ein Abgleich kann
+  /// weitere Merkzettel angelegt haben.
+  Future<(List<String>, List<Map<String, Object?>>, List<Map<String, Object?>>)> _olderRows(
+    List<String> Function() pick,
+  ) async {
     final owner = backendOwner;
     // Endet die Anmeldung unterwegs, liefert der Server ohne Fehler eine leere Liste (RLS) – das
     // hieße „gibt es nicht mehr“. Darum vor und nach dem Holen prüfen, ob es noch dasselbe Ziel ist.
@@ -581,6 +585,8 @@ class SyncService extends ChangeNotifier {
       await idle();
       check();
       final run = _syncRuns;
+      final ids = pick();
+      if (ids.isEmpty) return (ids, const <Map<String, Object?>>[], const <Map<String, Object?>>[]);
       final db = backend!;
       final (List<Map<String, Object?>>, List<Map<String, Object?>>) rows;
       try {
@@ -591,7 +597,7 @@ class SyncService extends ChangeNotifier {
         Error.throwWithStackTrace(first.error, first.stackTrace);
       }
       check();
-      if (run == _syncRuns || attempt == 2) return rows;
+      if (run == _syncRuns || attempt == 2) return (ids, rows.$1, rows.$2);
     }
   }
 
@@ -616,7 +622,7 @@ class SyncService extends ChangeNotifier {
     loadingOlder = true;
     notifyListeners();
     try {
-      final (tasks, subs) = await _olderRows(ids);
+      final (_, tasks, subs) = await _olderRows(() => ids);
       store.addOlder(ids, tasks, subs);
       return true;
     } on Object catch (e) {
@@ -633,14 +639,16 @@ class SyncService extends ChangeNotifier {
   /// [missing] = angefragte, zu denen der Server keine Zeile geliefert hat.
   /// `null`, wenn es nicht geklappt hat (offline, Server nicht erreichbar).
   Future<({List<Task> tasks, int missing})?> fetchOlderDone() async {
-    final ids = store.olderIdsToLoad(limit: store.olderWaiting());
-    if (ids.isEmpty) return (tasks: const <Task>[], missing: 0);
-    if (!canLoadOlder) return null;
+    List<String> pick() => store.olderIdsToLoad(limit: store.olderWaiting());
+    // Auch ohne Merkzettel erst nach einem laufenden Abgleich nachsehen (siehe [_olderRows]).
+    if (!canLoadOlder) return pick().isEmpty ? (tasks: const <Task>[], missing: 0) : null;
     try {
-      final (tasks, subs) = await _olderRows(ids);
+      final (ids, tasks, subs) = await _olderRows(pick);
       // Fehlt eine Zeile oder ist sie veraltet (ein Abgleich lief dazwischen), zählt sie als fehlend.
+      // Was ein gleichzeitiges [loadOlderDone] schon geholt hat, steht im Store und fehlt nicht.
       final list = store.readOlder(tasks, subs);
-      return (tasks: list, missing: ids.length - list.length);
+      final loaded = ids.where(store.isOlderLoaded).length;
+      return (tasks: list, missing: ids.length - list.length - loaded);
     } on Object catch (e) {
       debugPrint('Nachladen fehlgeschlagen: ${_logLine(e)}');
       return null;
