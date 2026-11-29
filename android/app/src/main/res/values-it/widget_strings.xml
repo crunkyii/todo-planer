@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Namen in der Widget-Auswahl von Android (richten sich nach der Systemsprache).
+     Die Texte im Widget selbst kommen aus der App (Sprache der App). -->
+<resources>
+    <string name="widget_today_name">Oggi</string>
+    <string name="widget_today_desc">Attività scadute e in scadenza oggi</string>
+    <string name="widget_upcoming_name">Prossime</string>
+    <string name="widget_upcoming_desc">Tutte le attività aperte, ordinate per scadenza</string>
+    <string name="widget_count_name">Aperte oggi</string>
+    <string name="widget_count_desc">Quante attività scadono oggi</string>
+    <string name="widget_habits_name">Abitudini</string>
+    <string name="widget_habits_desc">Le tue abitudini e se sono fatte oggi</string>
+    <string name="widget_new_task">Nuova attività</string>
+</resources>

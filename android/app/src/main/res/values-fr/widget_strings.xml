@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Namen in der Widget-Auswahl von Android (richten sich nach der Systemsprache).
+     Die Texte im Widget selbst kommen aus der App (Sprache der App). -->
+<resources>
+    <string name="widget_today_name">Aujourd\'hui</string>
+    <string name="widget_today_desc">Tâches en retard et tâches du jour</string>
+    <string name="widget_upcoming_name">À venir</string>
+    <string name="widget_upcoming_desc">Toutes les tâches ouvertes, triées par échéance</string>
+    <string name="widget_count_name">Ouvertes aujourd\'hui</string>
+    <string name="widget_count_desc">Combien de tâches sont dues aujourd\'hui</string>
+    <string name="widget_habits_name">Habitudes</string>
+    <string name="widget_habits_desc">Tes habitudes et si elles sont faites aujourd\'hui</string>
+    <string name="widget_new_task">Nouvelle tâche</string>
+</resources>

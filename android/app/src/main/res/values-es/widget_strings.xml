@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Namen in der Widget-Auswahl von Android (richten sich nach der Systemsprache).
+     Die Texte im Widget selbst kommen aus der App (Sprache der App). -->
+<resources>
+    <string name="widget_today_name">Hoy</string>
+    <string name="widget_today_desc">Tareas vencidas y las que vencen hoy</string>
+    <string name="widget_upcoming_name">Próximas</string>
+    <string name="widget_upcoming_desc">Todas las tareas abiertas, por fecha de vencimiento</string>
+    <string name="widget_count_name">Abiertas hoy</string>
+    <string name="widget_count_desc">Cuántas tareas vencen hoy</string>
+    <string name="widget_habits_name">Hábitos</string>
+    <string name="widget_habits_desc">Tus hábitos y si están hechos hoy</string>
+    <string name="widget_new_task">Nueva tarea</string>
+</resources>
