@@ -76,7 +76,10 @@ class FlickExport {
     for (final i in FlickIcon.values) {
       try {
         final data = await bundle.load(i.asset);
-        await File('$icons${Platform.pathSeparator}${i.file}').writeAsBytes(data.buffer.asUint8List(), flush: true);
+        await File('$icons${Platform.pathSeparator}${i.file}').writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          flush: true,
+        );
       } on Object catch (e) {
         debugPrint('Flick-Symbol ${i.file} nicht geschrieben: ${e.runtimeType}');
       }

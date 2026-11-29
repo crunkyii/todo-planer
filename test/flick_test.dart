@@ -429,6 +429,14 @@ void main() {
       }
     });
 
+    test('Symbole: nur die Bytes des Assets, auch wenn es eine Sicht in einen größeren Puffer ist', () async {
+      final f = FlickExport(dir: '${tmp.path}${Platform.pathSeparator}Heute');
+      await f.writeIcons(_SliceBundle());
+      for (final i in FlickIcon.values) {
+        expect(File('${f.iconDir}${Platform.pathSeparator}${i.file}').readAsBytesSync(), [1, 2, 3], reason: i.file);
+      }
+    });
+
     test('Symbol-Ordner: Trenner am Ende stört nicht, ohne Elternordner ein klarer Fehler', () {
       expect(flickIconDir(r'C:\Flick\Heute\'), 'C:/Flick/Icons');
       expect(flickIconDir('/tmp/Flick/Heute/'), '/tmp/Flick/Icons');
@@ -768,4 +776,13 @@ class _MissingAsset extends CachingAssetBundle {
   @override
   Future<ByteData> load(String key) async =>
       key == missing ? throw FlutterError('Unable to load asset: "$key".') : ByteData(4);
+}
+
+/// Liefert jedes Asset als Sicht mitten in einen größeren Puffer (Bytes 1, 2, 3 zwischen Nullen).
+class _SliceBundle extends AssetBundle {
+  @override
+  Future<ByteData> load(String key) async => ByteData.sublistView(Uint8List.fromList([0, 0, 1, 2, 3, 0, 0]), 2, 5);
+
+  @override
+  Future<T> loadStructuredData<T>(String key, Future<T> Function(String value) parser) => throw UnimplementedError();
 }
