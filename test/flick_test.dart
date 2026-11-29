@@ -3,7 +3,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart' show FlutterError, TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -368,6 +368,27 @@ void main() {
       await expectLater(g.writeIcons(_Bundle()), completes);
     });
 
+    test('Ein Name lässt sich nicht anlegen: die übrigen kommen trotzdem, später erneut versucht (SVC14-2)', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute')..createSync();
+      final blocker = File('${dir.path}${sep}01 · A')..writeAsStringSync('fremd');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · Kopf', '01 · A', '02 · B']);
+      expect(folders(dir), ['00 · Kopf', '02 · B']);
+      blocker.deleteSync();
+      await f.push(['00 · Kopf', '01 · A', '02 · B']);
+      expect(folders(dir), ['00 · Kopf', '01 · A', '02 · B'], reason: 'derselbe Stand wird noch einmal versucht');
+    });
+
+    test('Fehlendes Symbol: die anderen werden trotzdem abgelegt, kein Fehler (SVC11-1)', () async {
+      final f = FlickExport(dir: '${tmp.path}${Platform.pathSeparator}Flick${Platform.pathSeparator}Heute');
+      final broken = FlickIcon.values.first;
+      await f.writeIcons(_MissingAsset(broken.asset));
+      for (final i in FlickIcon.values) {
+        expect(File('${f.iconDir}${Platform.pathSeparator}${i.file}').existsSync(), i != broken, reason: i.file);
+      }
+    });
+
     test('Shortcuts für Flick: Pfad mit / und Platzhalter, die Flick verlangt', () {
       final toml = flickShortcuts(l10n('de'), r'C:\Users\Max Mustermann\AppData\Local\ToDo Planer\Flick\Heute');
       const icons = 'C:/Users/Max Mustermann/AppData/Local/ToDo Planer/Flick/Icons';
@@ -689,4 +710,14 @@ class _Bundle extends AssetBundle {
   @override
   Future<T> loadStructuredData<T>(String key, Future<T> Function(String value) parser) async =>
       parser(await loadString(key));
+}
+
+/// Asset-Quelle, der [missing] fehlt (wie `rootBundle` bei einer nicht eingetragenen Datei).
+class _MissingAsset extends CachingAssetBundle {
+  _MissingAsset(this.missing);
+  final String missing;
+
+  @override
+  Future<ByteData> load(String key) async =>
+      key == missing ? throw FlutterError('Unable to load asset: "$key".') : ByteData(4);
 }

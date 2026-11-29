@@ -61,12 +61,18 @@ class FlickExport {
     if (icons == null) return;
     try {
       await Directory(icons).create(recursive: true);
-      for (final i in FlickIcon.values) {
-        final data = await bundle.load(i.asset);
-        await File('$icons${Platform.pathSeparator}${i.file}').writeAsBytes(data.buffer.asUint8List(), flush: true);
-      }
     } on FileSystemException catch (e) {
       debugPrint('Flick-Symbole nicht geschrieben: ${e.osError?.errorCode}');
+      return;
+    }
+    // Je Symbol einzeln: Fehlt ein Asset (FlutterError) oder ist eine Datei gesperrt, fehlt nur dieses.
+    for (final i in FlickIcon.values) {
+      try {
+        final data = await bundle.load(i.asset);
+        await File('$icons${Platform.pathSeparator}${i.file}').writeAsBytes(data.buffer.asUint8List(), flush: true);
+      } on Object catch (e) {
+        debugPrint('Flick-Symbol ${i.file} nicht geschrieben: ${e.runtimeType}');
+      }
     }
   }
 
@@ -177,9 +183,17 @@ class FlickExport {
         }
       }
     }
+    // Scheitert ein Name, kommen die übrigen trotzdem; danach der erste Fehler, damit erneut versucht wird.
+    FileSystemException? failed;
     for (final n in names) {
-      if (!have.contains(n)) await Directory('${root.path}${Platform.pathSeparator}$n').create();
+      if (have.contains(n)) continue;
+      try {
+        await Directory('${root.path}${Platform.pathSeparator}$n').create();
+      } on FileSystemException catch (e) {
+        failed ??= e;
+      }
     }
+    if (failed != null) throw failed;
     return ok;
   }
 }
