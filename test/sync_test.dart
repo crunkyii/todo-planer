@@ -1725,6 +1725,19 @@ void main() {
       final sql = File('supabase/schema.sql').readAsStringSync();
       expect(sql, contains('revoke execute on function public.sync_field_times(jsonb, timestamptz) from public, anon;'));
       expect(sql, contains('revoke execute on function public.sync_guard() from public, anon;'));
+    });
+
+    // TSW03-1: Bricht das Skript zwischen „create table“ und dem RLS-Block ab, darf keine Tabelle
+    // ohne RLS stehen bleiben.
+    test('schema.sql schaltet RLS direkt nach jedem create table ein', () {
+      final sql = File('supabase/schema.sql').readAsStringSync().replaceAll('\r\n', '\n');
+      final created = RegExp(r'^create table if not exists public\.(\w+) \(\n[\s\S]*?^\);\n(.*)$', multiLine: true)
+          .allMatches(sql)
+          .toList();
+      expect(created.map((m) => m[1]).toSet(), {for (final t in syncTables) t.name, 'settings'});
+      for (final m in created) {
+        expect(m[2], 'alter table public.${m[1]} enable row level security;', reason: m[1]);
+      }
       expect(sql.trimRight().split('\n').last, "notify pgrst, 'reload schema';");
     });
   });

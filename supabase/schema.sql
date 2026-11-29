@@ -16,6 +16,8 @@
 -- Row Level Security: jeder sieht und ändert nur seine eigenen Zeilen.
 
 -- 1) Tabellen -----------------------------------------------------------------
+-- Row Level Security direkt nach jedem „create table“: Bricht das Skript später ab oder läuft
+-- es nicht als eine Transaktion, steht trotzdem keine Tabelle ohne RLS da.
 
 create table if not exists public.categories (
   id          uuid        primary key,
@@ -28,6 +30,7 @@ create table if not exists public.categories (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.categories enable row level security;
 
 create table if not exists public.tasks (
   id          uuid        primary key,
@@ -43,6 +46,7 @@ create table if not exists public.tasks (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.tasks enable row level security;
 
 create table if not exists public.subtasks (
   id          uuid        primary key,
@@ -55,6 +59,7 @@ create table if not exists public.subtasks (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.subtasks enable row level security;
 
 create table if not exists public.habits (
   id          uuid        primary key,
@@ -67,6 +72,7 @@ create table if not exists public.habits (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.habits enable row level security;
 
 create table if not exists public.habit_logs (
   habit_id    uuid        not null,
@@ -77,6 +83,7 @@ create table if not exists public.habit_logs (
   synced_at   timestamptz not null default now(),
   primary key (habit_id, day)
 );
+alter table public.habit_logs enable row level security;
 
 create table if not exists public.week_blocks (
   id          uuid        primary key,
@@ -94,6 +101,7 @@ create table if not exists public.week_blocks (
   deleted     boolean     not null default false,
   check (end_min > start_min)
 );
+alter table public.week_blocks enable row level security;
 
 create table if not exists public.board_columns (
   id           uuid        primary key,
@@ -110,6 +118,7 @@ create table if not exists public.board_columns (
   synced_at    timestamptz not null default now(),
   deleted      boolean     not null default false
 );
+alter table public.board_columns enable row level security;
 
 create table if not exists public.settings (
   user_id     uuid        primary key default auth.uid() references auth.users (id) on delete cascade,
@@ -123,6 +132,7 @@ create table if not exists public.settings (
   updated_at  timestamptz not null default now(),
   synced_at   timestamptz not null default now()
 );
+alter table public.settings enable row level security;
 
 -- Längen-Grenzen: Die App begrenzt auf sichtbare Zeichen (30, 200, …). Postgres zählt
 -- Codepunkte, und ein sichtbares Zeichen kann beliebig viele haben (kein fester Faktor) –
