@@ -234,8 +234,24 @@ List<({String name, Task? task})> _flickRows(Store store, AppLocalizations l, Da
 /// Der Ordnername ohne die unsichtbare Sortiernummer.
 String _stripSortKey(String name) => name.replaceAll(RegExp('^[${_sortDigits.join()}]+'), '');
 
-/// Zeichen, die in Windows-Ordnernamen verboten sind, durch ähnlich aussehende ersetzt.
-const _lookalikes = {':': '∶', '/': '∕', '\\': '∖', '*': '∗', '?': '？', '"': '”', '<': '‹', '>': '›', '|': 'ǀ'};
+/// Zeichen, die in Windows-Ordnernamen verboten sind, durch ähnlich aussehende ersetzt. Ebenso
+/// `&`, `#`, `+` und `%`: Flick setzt den Namen als `{name}` in den Link – ob kodiert, ist nicht
+/// belegt. Roh hätten sie dort eine Bedeutung (`&` trennt, `#` schneidet ab, `+` wird zum Leerzeichen).
+const _lookalikes = {
+  ':': '∶',
+  '/': '∕',
+  '\\': '∖',
+  '*': '∗',
+  '?': '？',
+  '"': '”',
+  '<': '‹',
+  '>': '›',
+  '|': 'ǀ',
+  '&': '＆',
+  '#': '＃',
+  '+': '＋',
+  '%': '％',
+};
 
 /// Unsichtbare Zeichen (Unicode „default ignorable“, nach Codepunkt aufsteigend) als Ziffern der
 /// Sortiernummer: Flick zeigt sie nicht an, sortiert aber danach.

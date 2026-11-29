@@ -145,6 +145,14 @@ void main() {
       expect(RegExp(r'[<>:"/\\|?*\x00-\x1F]').hasMatch(n), isFalse);
     });
 
+    test('Zeichen mit Bedeutung im Link werden ersetzt – auch ein roh eingesetzter Name kommt ganz an', () {
+      final n = flickFolderName(1, 'Mathe & Physik: 50% + C#');
+      expect(_visible(n), 'Mathe ＆ Physik∶ 50％ ＋ C＃');
+      // Falls Flick `{name}` nicht kodiert:
+      final cmd = parseLaunchCommand(['$launchScheme://tab/aufgaben?zeile=$n']);
+      expect(cmd, isA<OpenTab>().having((c) => c.row, 'row', n));
+    });
+
     test('Kein Punkt oder Leerzeichen am Ende, nicht zu lang, kein halbes Emoji', () {
       expect(_visible(flickFolderName(2, 'Referat...  ')), 'Referat');
       final long = flickFolderName(4, '😀' * 100);
