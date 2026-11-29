@@ -32,6 +32,10 @@ class HomeWidgets {
   VoidCallback? onNewTask;
   bool _pendingNewTask = false;
   bool _listening = false;
+
+  /// Was [push] zuletzt unter [prefsKey] geschrieben hat. Dort schreibt aber auch Android
+  /// (`WidgetData.save` nach einem Haken im Widget) – nach einem Merkzettel gilt der Wert darum
+  /// nicht mehr, siehe [applyHabitToggles].
   String? _last;
 
   bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -73,6 +77,9 @@ class HomeWidgets {
     try {
       final raw = await _channel.invokeMethod<String>('takeHabitToggles');
       if (raw == null) return;
+      // Android hat die Zusammenfassung schon selbst geändert: Der nächste [push] schreibt den
+      // Stand des Stores sicher zurück, auch wenn er gleich aussieht wie vorher.
+      _last = null;
       applyWidgetHabitToggles(store, raw);
       await store.flush();
       await _channel.invokeMethod<void>('ackHabitToggles', raw);

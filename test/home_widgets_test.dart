@@ -290,6 +290,41 @@ void main() {
     await finishApp(tester, app);
   });
 
+  testWidgets('nach einem Merkzettel schreibt push die Zusammenfassung neu, auch ohne Änderung', (tester) async {
+    // Befund SVC17-3: Android schreibt nach einem Haken selbst in die Zusammenfassung. Ging der
+    // Haken in der App verloren (oder war er schon eingetragen), hielt push den alten Stand für
+    // geschrieben und das Widget zeigte einen Haken, den es nicht gibt.
+    useFixedClock();
+    final l = l10n('de');
+    final app = await makeServices();
+    seedDemo(app.store, l);
+    final day = isoDate(today());
+    final sport = app.store.habits.last;
+    final raw = jsonEncode({'${sport.id}|$day': app.store.habitDone(sport.id, day)});
+    var updates = 0;
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'takeHabitToggles') return raw;
+      if (call.method == 'update') updates++;
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final w = HomeWidgets();
+      await w.push(app.store, l, themeId: 'wald');
+      await w.push(app.store, l, themeId: 'wald');
+      expect(updates, 1, reason: 'gleicher Stand wird nicht zweimal geschrieben');
+      await w.listen(() {}, store: app.store); // holt den Merkzettel; der Store bleibt gleich
+      await w.push(app.store, l, themeId: 'wald');
+      expect(updates, 2);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    await finishApp(tester, app);
+  });
+
   testWidgets('Fehler beim Abholen der Haken oder des „+“-Starts landen nicht beim Aufrufer', (tester) async {
     // Befunde SVC18-1, SVC19-1.
     final app = await makeServices();
