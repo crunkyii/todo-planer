@@ -95,3 +95,11 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+
+// Sicherheitsnetz für `flutter run`/`flutter test integration_test` (Debug): flutter liest App-ID und
+// Start-Activity aus der gebauten APK (aapt). Scheitert das (APK gerade gesperrt oder halb geschrieben),
+// nimmt flutter den LETZTEN `namespace = "…"`-Treffer dieser Datei als App-ID. Ohne die Zeile unten wäre
+// das die ID der echten App – flutter würde sie stoppen, starten oder sogar deinstallieren.
+// Mit ihr trifft der Rückfall die Test-Kopie (oder schlägt fehl). Muss die letzte Zeile mit „namespace“
+// bleiben; geprüft in test/android_launch_id_test.dart.
+// namespace = "at.todoliste.todo_liste.debug"

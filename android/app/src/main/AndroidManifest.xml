@@ -19,8 +19,11 @@
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true">
+        <!-- Voller Klassenname statt ".MainActivity": Kann flutter die gebaute APK nicht lesen, nimmt es
+             die ID aus dem Namespace-Rückfall in build.gradle.kts (.debug) und startet dann
+             at.todoliste.todo_liste.debug/at.todoliste.todo_liste.MainActivity – nie die echte App. -->
         <activity
-            android:name=".MainActivity"
+            android:name="at.todoliste.todo_liste.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""

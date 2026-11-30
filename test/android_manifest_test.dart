@@ -29,7 +29,7 @@ void main() {
       for (final e in _components().entries)
         if (e.value.contains('android:exported="true"')) e.key,
     ];
-    expect(exported, ['.MainActivity']);
+    expect(exported, ['at.todoliste.todo_liste.MainActivity']);
   });
 
   test('Berechtigungen sind genau die bekannten', () {
