@@ -2126,6 +2126,19 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Tastatur höher als das Fenster: Sheet ohne negative Höhe', (tester) async {
+      // Kleines Fenster (Mehrfenster-Modus) oder Integrationstest mit devicePixelRatio 1 am Handy:
+      // Der Tastatur-Abstand kann größer sein als die Fensterhöhe.
+      final l = l10n('de');
+      final app = await makeServices();
+      await pumpApp(tester, app, size: const Size(412, 600));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 680);
+      addTearDown(tester.view.resetViewInsets);
+      await _tap(tester, find.bySemanticsLabel(l.newTask).last);
+      expect(tester.takeException(), isNull);
+      await finishApp(tester, app);
+    });
+
     testWidgets('Android-Zurück schließt erst das Sheet', (tester) async {
       final l = l10n('de');
       final app = await makeServices();

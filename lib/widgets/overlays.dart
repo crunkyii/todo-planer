@@ -97,7 +97,9 @@ class AppSheetRoute<T> extends PopupRoute<T> {
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: Sizes.maxWidth,
-            maxHeight: (mq.size.height - mq.viewInsets.bottom) * 0.88,
+            // Deckt die Tastatur mehr als das Fenster ab (kleines Fenster, Mehrfenster-Modus),
+            // bliebe hier eine negative Höhe: nie unter 0.
+            maxHeight: (mq.size.height - mq.viewInsets.bottom).clamp(0.0, double.infinity) * 0.88,
           ),
           child: Semantics(
             scopesRoute: true,
