@@ -14,7 +14,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/settings_store.dart';
 import 'package:todo_liste/data/sync_service.dart';
+import 'package:todo_liste/screens/language_page.dart';
 import 'package:todo_liste/screens/login_screen.dart';
+import 'package:todo_liste/screens/settings_tab.dart';
 import 'package:todo_liste/screens/shell.dart';
 import 'package:todo_liste/theme/tokens.dart';
 import 'package:todo_liste/util/dates.dart';
@@ -36,6 +38,23 @@ Future<void> _until(WidgetTester t, bool Function() done, {String what = ''}) as
   expect(done(), isTrue, reason: 'Zeitüberschreitung: $what');
 }
 
+/// Scrollt [list] mit eigenem Finger (eigene Geräte-Nummer), bis [target] sichtbar ist.
+/// `scrollUntilVisible` nimmt die Standard-Nummern des Testers – am Handy kamen diese Züge nach
+/// dem Cloud-Ablauf nicht mehr bei der Liste an, die Liste blieb oben stehen.
+Future<void> _scrollTo(WidgetTester t, Finder target, Finder list) async {
+  for (var i = 0; i < 20 && target.hitTestable().evaluate().isEmpty; i++) {
+    final g = await t.startGesture(t.getCenter(list), pointer: 7300 + i);
+    for (var k = 0; k < 10; k++) {
+      await g.moveBy(const Offset(0, -30));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await t.pumpAndSettle();
+  }
+  await t.ensureVisible(target);
+  await t.pumpAndSettle();
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -48,9 +67,11 @@ void main() {
     await pumpApp(tester, app, size: const Size(412, 915));
     final en = l10n('en'), l = l10n('de');
 
-    // Willkommen: Sprache umstellen, „Nur auf diesem Gerät“
+    // Willkommen: Sprache über die eigene Sprachseite umstellen, „Nur auf diesem Gerät“
     expect(find.text(en.welcome), findsOneWidget);
+    await _tap(tester, find.byType(LangButton));
     await _tap(tester, find.text(en.langDe));
+    await _tap(tester, find.bySemanticsLabel(l.finish));
     expect(find.text(l.welcome), findsOneWidget);
     await _tap(tester, find.text(l.setupLocalTitle));
     expect(find.byType(AppShell), findsOneWidget);
@@ -128,7 +149,7 @@ void main() {
     await _tap(tester, find.bySemanticsLabel(l.statistics));
     expect(find.text(l.activity), findsOneWidget);
     expect(find.byKey(const ValueKey('bar-segment')), findsWidgets);
-    await _tap(tester, find.text(l.daysRange(30)));
+    await choose(tester, selectRow(l.period), l.daysRange(30));
 
     // Optionen: alle Themes, dunkel, Sprache, Kategorie anlegen
     await _tap(tester, find.bySemanticsLabel(l.settings));
@@ -139,11 +160,14 @@ void main() {
       await _tap(tester, name);
       expect(app.settings.theme, t.id);
     }
-    await _tap(tester, find.text(l.dark));
+    await choose(tester, selectRow(l.appearance), l.dark);
     expect(app.settings.mode, AppMode.dark);
-    await _tap(tester, find.text(l.langEn));
-    expect(find.text(en.appearance), findsOneWidget);
+    await _tap(tester, find.text(l.language).last);
+    await _tap(tester, find.text('English'));
+    expect(find.text(en.language), findsOneWidget);
     await _tap(tester, find.text(en.langDe));
+    await _tap(tester, find.bySemanticsLabel(l.finish));
+    expect(find.text(l.appearance), findsOneWidget);
     await _tap(tester, find.text(l.categories).last);
     await _tap(tester, find.bySemanticsLabel(l.newCategory).last);
     await tester.enterText(find.byType(TextField).first, 'Referat');
@@ -241,7 +265,8 @@ void main() {
 
     // Abmelden führt zur Anmeldung
     await _tap(tester, find.bySemanticsLabel(l.settings));
-    await tester.scrollUntilVisible(find.text(l.signOut), 300, scrollable: find.byType(Scrollable).first);
+    final settingsList = find.descendant(of: find.byType(SettingsTab), matching: find.byType(Scrollable)).first;
+    await _scrollTo(tester, find.text(l.signOut), settingsList);
     await tester.tap(find.text(l.signOut));
     await _until(tester, () => find.byType(LoginScreen).evaluate().isNotEmpty, what: 'Anmelde-Bildschirm');
     await tester.pumpAndSettle();

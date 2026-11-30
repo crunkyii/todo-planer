@@ -65,7 +65,7 @@ void main() {
       for (final n in [2, 3, 4]) {
         await _tap(tester, find.bySemanticsLabel(l.moreOptions));
         await _tap(tester, find.text(l.columns));
-        await _tap(tester, find.descendant(of: find.byType(ColumnsSheet), matching: find.text('$n')));
+        await choose(tester, find.descendant(of: find.byType(ColumnsSheet), matching: selectRow(l.columnsVisible)), '$n');
         await _tap(tester, find.text(l.close));
         final shown = [for (final g in board().groups) head(g.id).hitTestable()].where((f) => f.evaluate().isNotEmpty);
         expect(shown, hasLength(n), reason: '$n Spalten bei $size');

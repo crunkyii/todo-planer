@@ -23,6 +23,8 @@ import 'package:todo_liste/services/updater.dart';
 import 'package:todo_liste/util/dates.dart';
 import 'package:todo_liste/widgets/select.dart';
 
+import 'fake_supabase.dart' show FakeCloud;
+
 /// Fester Zeitpunkt für alle Screen-Tests: Mittwoch, 18. November 2026, 10:30.
 final fixedNow = DateTime(2026, 11, 18, 10, 30);
 
@@ -198,6 +200,10 @@ Future<void> pumpApp(
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
+  // Integrationstest am Handy: Dort öffnet sich die echte Tastatur (die Integrations-Bindung simuliert
+  // keine). Ihr Abstand kommt in echten Pixeln und gälte bei devicePixelRatio 1 als ebenso viele
+  // logische – mehr als die ganze Fensterhöhe. Tests, die eine Tastatur brauchen, setzen ihn selbst.
+  tester.view.viewInsets = FakeViewPadding.zero;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -214,7 +220,8 @@ Future<void> finishApp(WidgetTester tester, AppServices app, {bool closeDb = tru
   app.sync.dispose();
   app.dispose();
   // Hat die Anmeldung Supabase gestartet (ensureCloud), läuft sonst dessen Auffrisch-Timer weiter.
-  if (app.cloud.ready) Supabase.instance.client.auth.stopAutoRefresh();
+  // Der nachgebaute Cloud-Zugang (FakeCloud) startet Supabase nie – dort gibt es nichts anzuhalten.
+  if (app.cloud.ready && app.cloud is! FakeCloud) Supabase.instance.client.auth.stopAutoRefresh();
 }
 
 /// Die Auswahl-Zeile mit diesem Titel bzw. Namen.
