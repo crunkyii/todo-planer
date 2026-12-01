@@ -46,7 +46,7 @@ class Glass extends StatelessWidget {
 /// Eigene Seite, die von rechts hereinschiebt (bei „Animationen reduzieren“ ohne Bewegung).
 Route<T> slideInRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
   transitionDuration: Motion.sheet,
-  reverseTransitionDuration: const Duration(milliseconds: 220),
+  reverseTransitionDuration: Motion.routeBack,
   pageBuilder: (context, _, _) => builder(context),
   transitionsBuilder: (context, a, _, child) {
     if (Motion.reduced(context)) return child;
@@ -80,7 +80,7 @@ class AppSheetRoute<T> extends PopupRoute<T> {
   Duration get transitionDuration => Motion.sheet;
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+  Duration get reverseTransitionDuration => Motion.routeBack;
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) {
@@ -97,7 +97,9 @@ class AppSheetRoute<T> extends PopupRoute<T> {
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: Sizes.maxWidth,
-            maxHeight: (mq.size.height - mq.viewInsets.bottom) * 0.88,
+            // Deckt die Tastatur mehr als das Fenster ab (kleines Fenster, Mehrfenster-Modus),
+            // bliebe hier eine negative Höhe: nie unter 0.
+            maxHeight: (mq.size.height - mq.viewInsets.bottom).clamp(0.0, double.infinity) * 0.88,
           ),
           child: Semantics(
             scopesRoute: true,
@@ -199,7 +201,7 @@ class AppMenuRoute extends PopupRoute<void> {
   Duration get transitionDuration => Motion.menu;
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 150);
+  Duration get reverseTransitionDuration => Motion.menuOut;
 
   void _close() {
     if (isActive) navigator?.removeRoute(this);
@@ -348,7 +350,7 @@ class MenuItemRow extends StatelessWidget {
                 entry.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: tok.text),
+                style: TextStyle(fontSize: Fs.base, color: tok.text),
               ),
             ),
             if (entry.checked) ...[const SizedBox(width: 12), AppIcon(Ic.check, size: 18, stroke: 2.4, color: tok.p)],

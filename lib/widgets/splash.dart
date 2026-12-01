@@ -290,8 +290,8 @@ void showBurst(
 }
 
 /// Der Splash in den Farben eines abgehakten Kreises – eine zufällige der 50 Varianten.
-void showSplash(BurstAnchor? anchor, {required Color color, required Color shine, LayerLink? link, int? variant}) {
-  final v = SplashVariant.of(variant ?? math.Random().nextInt(SplashVariant.count));
+void showSplash(BurstAnchor? anchor, {required Color color, required Color shine, LayerLink? link}) {
+  final v = SplashVariant.of(math.Random().nextInt(SplashVariant.count));
   showBurst(
     anchor,
     link: link,

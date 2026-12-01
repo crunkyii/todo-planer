@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory;
 import 'dart:ui' show PointerDeviceKind, Tristate;
@@ -428,6 +429,28 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Kategorie hier noch unbekannt: Speichern nur des Titels behält sie', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      await pumpApp(tester, app);
+      final t = app.store.tasks.firstWhere((t) => t.title == 'Referat Geschichte');
+      // Die Aufgabe kam schon in einer Kategorie an, die der Abruf noch nicht gebracht hat.
+      await tester.runAsync(
+        () => app.store.applyRemote(tasksTable, [
+          newer(t.toJson(), {'category_id': 'noch-nicht-da'}),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Referat Geschichte'));
+      await tester.enterText(find.byType(TextField).first, 'Referat neu');
+      await _tap(tester, find.bySemanticsLabel(l.save));
+      final saved = app.store.taskById(t.id)!;
+      expect(saved.title, 'Referat neu');
+      expect(saved.categoryId, 'noch-nicht-da');
+      await finishApp(tester, app);
+    });
+
     testWidgets('Am anderen Gerät kommt eine Unteraufgabe dazu: Speichern behält sie', (tester) async {
       final l = l10n('de');
       final app = await makeServices();
@@ -452,6 +475,55 @@ void main() {
       final saved = app.store.taskById(t.id)!;
       expect(saved.subs.map((s) => s.title), ['Quellen suchen', 'Folien bauen', 'Handout drucken']);
       expect(saved.subs.last.done, isTrue);
+      await finishApp(tester, app);
+    });
+
+    testWidgets('Am anderen Gerät Notiz und Unteraufgabe geändert: Speichern ändert nur den Titel', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      await pumpApp(tester, app);
+      final t = app.store.tasks.firstWhere((t) => t.title == 'Referat Geschichte');
+      final sub = t.subs.first;
+      await _tap(tester, find.text('Referat Geschichte'));
+
+      await tester.runAsync(() async {
+        await app.store.applyRemote(tasksTable, [
+          newer(t.toJson(), {'notes': 'vom Handy', 'due_time': '11:40'}),
+        ]);
+        await app.store.applyRemote(subtasksTable, [
+          newer(sub.toJson(), {'title': 'Quellen (Handy)'}),
+        ]);
+      });
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'Referat neu');
+      await _tap(tester, find.bySemanticsLabel(l.save));
+      final saved = app.store.taskById(t.id)!;
+      expect((saved.title, saved.notes, saved.dueTime), ('Referat neu', 'vom Handy', 700));
+      expect(saved.subs.first.title, 'Quellen (Handy)');
+      await finishApp(tester, app);
+    });
+
+    testWidgets('Gewohnheit am anderen Gerät umgefärbt: Umbenennen behält die neue Farbe', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      await pumpApp(tester, app);
+      final h = app.store.habits.firstWhere((h) => h.name == 'Lesen');
+      await _tap(tester, find.text('Lesen').first);
+
+      await tester.runAsync(
+        () => app.store.applyRemote(habitsTable, [
+          newer(h.toJson(), {'color': '#123456'}),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'Lesen neu');
+      await _tap(tester, find.text(l.save).last);
+      final saved = app.store.habitById(h.id)!;
+      expect((saved.name, saved.color), ('Lesen neu', '#123456'));
       await finishApp(tester, app);
     });
 
@@ -856,6 +928,21 @@ void main() {
       expect(app.store.blocksOn(DateTime(2026, 11, 15)).map((b) => b.name), ['Nur Montag'], reason: 'der Sonntag');
       expect(app.store.blocksOn(DateTime(2026, 11, 22)), isEmpty, reason: 'nächster Sonntag: andere Woche');
       expect(app.store.blocksOn(DateTime(2026, 11, 23)), isEmpty);
+
+      // Eine Aufgabe mit Block an diesem Tag rückt in der Auswahl nach hinten, an anderen Tagen nicht.
+      app.store.addBlocks(
+        name: 'Lernen',
+        color: '#AABBCC',
+        days: [0],
+        start: 700,
+        end: 760,
+        repeat: false,
+        weekStart: DateTime(2026, 11, 16),
+        taskId: 'x21',
+      );
+      final list = [due(21), due(22), due(23)];
+      expect(app.store.plannedLast(list, DateTime(2026, 11, 16)).map((t) => t.id), ['x22', 'x23', 'x21']);
+      expect(app.store.plannedLast(list, DateTime(2026, 11, 17)).map((t) => t.id), ['x21', 'x22', 'x23']);
       await tester.pumpAndSettle();
       await finishApp(tester, app);
     });
@@ -1149,6 +1236,7 @@ void main() {
     });
 
     testWidgets('Spalten: 2, 3 und 4 nebeneinander – genau so viele sind zu sehen', (tester) async {
+      useFixedClock();
       final l = l10n('de');
       final app = await makeServices();
       seedDemo(app.store, l);
@@ -1174,6 +1262,7 @@ void main() {
     });
 
     testWidgets('Spalten: weniger Listen als eingestellt füllen die ganze Breite', (tester) async {
+      useFixedClock();
       final l = l10n('de');
       final app = await makeServices();
       seedDemo(app.store, l);
@@ -1502,7 +1591,14 @@ void main() {
             (req) async =>
                 req.url == latestManifestUrl ? http.Response(manifest, 200) : http.Response.bytes(installer, 200),
           ),
-          platform: WindowsUpdate(launch: (path) async => launched.add(path)),
+          platform: WindowsUpdate(
+            tempDir: () async {
+              final d = Directory.systemTemp.createTempSync('updater-test-');
+              addTearDown(() => d.deleteSync(recursive: true));
+              return d;
+            },
+            launch: (path) async => launched.add(path),
+          ),
         );
       }))!;
       final app = await makeServices(updater: updater);
@@ -1512,6 +1608,9 @@ void main() {
       expect(find.text(l.updateAvailable('1.1.0')), findsOneWidget);
       await _tap(tester, find.bySemanticsLabel(l.settings));
       await tester.scrollUntilVisible(find.text(l.updates), 300, scrollable: find.byType(Scrollable).first);
+      // Ganz ans Ende, damit die Zeile nicht unter der Navigation liegt.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
       // … und in den Optionen steht sie mit dem Knopf zum Installieren.
       expect(find.text(l.updateInstall), findsOneWidget);
       await tester.runAsync(() async {
@@ -1860,6 +1959,49 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Export: Blatt schließen und neu öffnen startet keinen zweiten Lauf (SVC03-2)', (tester) async {
+      final l = l10n('de');
+      useFixedClock();
+      final app = await makeServices();
+      seedDemo(app.store, l);
+      var calls = 0;
+      final dialog = Completer<bool>();
+      final real = saveExportFile;
+      saveExportFile = (name, bytes, mime) {
+        calls++;
+        return dialog.future;
+      };
+      addTearDown(() => saveExportFile = real);
+      await pumpApp(tester, app);
+      await goTab(tester, l.navSettings);
+      Future<void> openSheet() async {
+        await tester.scrollUntilVisible(
+          find.text(l.exportData),
+          200,
+          scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last,
+        );
+        await _tap(tester, find.text(l.exportData));
+      }
+
+      await openSheet();
+      await tester.tap(find.text('CSV'));
+      await tester.pump();
+      expect(calls, 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await openSheet();
+      await tester.tap(find.text('CSV'));
+      await tester.pump();
+      expect(calls, 1, reason: 'der erste Lauf ist noch nicht fertig');
+      dialog.complete(false);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CSV'));
+      await tester.pump();
+      expect(calls, 2, reason: 'danach geht es wieder');
+      await tester.pumpAndSettle();
+      await finishApp(tester, app);
+    });
+
     testWidgets('Tippen neben ein Textfeld nimmt Fokus und Tastatur weg – in jedem Formular', (tester) async {
       final l = l10n('de');
       useFixedClock();
@@ -1936,7 +2078,7 @@ void main() {
       // Anmeldung
       app = await makeServices(syncMode: 'cloud', cloudConfig: true);
       await pumpApp(tester, app);
-      await type('ich@beispiel.at');
+      await type('ich@example.com');
       await _tap(tester, find.text(l.signIn).first); // Überschrift
       expect(editing(), isFalse, reason: 'Anmeldung: daneben getippt');
       await finishApp(tester, app);
@@ -1984,6 +2126,19 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Tastatur höher als das Fenster: Sheet ohne negative Höhe', (tester) async {
+      // Kleines Fenster (Mehrfenster-Modus) oder Integrationstest mit devicePixelRatio 1 am Handy:
+      // Der Tastatur-Abstand kann größer sein als die Fensterhöhe.
+      final l = l10n('de');
+      final app = await makeServices();
+      await pumpApp(tester, app, size: const Size(412, 600));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 680);
+      addTearDown(tester.view.resetViewInsets);
+      await _tap(tester, find.bySemanticsLabel(l.newTask).last);
+      expect(tester.takeException(), isNull);
+      await finishApp(tester, app);
+    });
+
     testWidgets('Android-Zurück schließt erst das Sheet', (tester) async {
       final l = l10n('de');
       final app = await makeServices();
@@ -2007,7 +2162,7 @@ void main() {
         await tester.enterText(fields.at(0), 'keine-mail');
         await _tap(tester, find.text(l.signIn).last);
         expect(find.text(l.errEmail), findsOneWidget);
-        await tester.enterText(fields.at(0), 'ich@beispiel.at');
+        await tester.enterText(fields.at(0), 'ich@example.com');
         await _tap(tester, find.text(l.signIn).last);
         expect(find.text(l.errPassword), findsOneWidget);
         // Zu langes Passwort: nur beim Registrieren gemeldet (höchstens 72 Zeichen), nicht beim Anmelden
@@ -2015,7 +2170,7 @@ void main() {
         await _tap(tester, find.text(l.signIn).last);
         expect(find.text(l.errPasswordLong), findsNothing);
         await _tap(tester, find.text(l.signUp));
-        await tester.enterText(fields.at(0), 'ich@beispiel.at');
+        await tester.enterText(fields.at(0), 'ich@example.com');
         await tester.enterText(fields.at(1), 'a' * 73);
         await _tap(tester, find.text(l.signUp));
         expect(find.text(l.errPasswordLong), findsOneWidget);
@@ -2063,6 +2218,27 @@ void main() {
         expect(app.settings.cloud, isNull, reason: 'nichts davon darf gespeichert werden');
         await finishApp(tester, app);
       }
+    });
+
+    testWidgets('„SQL kopieren“ legt die ganze schema.sql aus dem App-Paket in die Zwischenablage', (tester) async {
+      final l = l10n('de');
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final app = await makeServices(syncMode: null, cloud: FakeCloud('http://localhost:1')..signedIn = false);
+      await pumpApp(tester, app);
+      await _tap(tester, find.text(l.createAccount));
+      await tester.ensureVisible(find.text(l.copySql));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text(l.copySql));
+      expect(copied, isNotNull);
+      expect(copied!.trimRight(), endsWith("notify pgrst, 'reload schema';"));
+      expect(copied, contains('create table if not exists public.tasks'));
+      expect(find.text(l.sqlCopied), findsOneWidget);
+      await finishApp(tester, app);
     });
 
     testWidgets('Erster Start: Konto erstellen oder anmelden – beides führt über die Datenbank zur passenden Seite', (
@@ -2450,10 +2626,36 @@ void main() {
       expect(find.byTooltip(l.pendingSyncHint), findsWidgets);
 
       await tester.pump(const Duration(seconds: 6));
+      await tester.runAsync(app.store.refreshPending);
+      final n = app.store.pending + (app.settings.dirty ? 1 : 0);
+      expect(n, greaterThan(0));
       conn.set(true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.textContaining('online'), findsOneWidget);
+      expect(find.text(l.backOnlineSyncing(n)), findsOneWidget, reason: 'mit der Zahl der wartenden Änderungen');
+      await finishApp(tester, app);
+    });
+    testWidgets('Gescheiterter Abgleich und abgelehnte Zeilen stehen in den Optionen', (tester) async {
+      final l = l10n('de');
+      final app = await makeServices(syncMode: 'cloud', cloudConfig: true, cloud: FakeCloud('http://localhost:1'));
+      await pumpApp(tester, app);
+      await goTab(tester, l.navSettings);
+      expect(find.text(l.synced), findsOneWidget);
+      expect(find.text(l.syncProblem), findsNothing);
+
+      app.sync
+        ..lastError = TimeoutException(null)
+        ..rejected = 2
+        ..rejectedCode = '23514';
+      app.store.skippedRemote = 1;
+      await goTab(tester, l.navCalendar);
+      await goTab(tester, l.navSettings);
+      expect(find.text(l.syncFailed), findsOneWidget);
+      expect(find.text(l.syncProblem), findsOneWidget);
+      expect(
+        find.text([l.errNetwork, '${l.syncRejected(2)} · ${l.syncErrorCode('23514')}', l.rowsSkipped(1)].join('\n')),
+        findsOneWidget,
+      );
       await finishApp(tester, app);
     });
     testWidgets('Ältere erledigte Aufgaben: online ein Knopf zum Nachladen, offline ein Hinweis', (tester) async {
@@ -2466,6 +2668,8 @@ void main() {
         sync: (store, settings, c) => SyncService(store: store, settings: settings, cloud: c, connectivity: conn),
       );
       await app.sync.start();
+      // Die lokalen Daten gehören dem angemeldeten Konto – sonst gleicht der Abgleich nichts ab.
+      await app.settings.adoptOwner(app.sync.backendOwner!);
       seedDemo(app.store, l);
       // Wie beim Abruf vom Server: eine vor zehn Tagen abgehakte Aufgabe, die nicht am Gerät liegt.
       final at = nowUtc().subtract(const Duration(days: 10));

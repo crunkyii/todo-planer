@@ -7,8 +7,9 @@ import 'dart:ui' show Color;
 const Color black = Color(0xFF000000);
 const Color white = Color(0xFFFFFFFF);
 
-/// Liest `#RRGGBB` (mit oder ohne #). Ungültige Werte ergeben [fallback].
-Color parseHex(String hex, {Color fallback = const Color(0xFF3D9BE9)}) {
+/// Liest `#RRGGBB` (mit oder ohne #). Ungültige Werte ergeben das Blau des Standard-Themes.
+Color parseHex(String hex) {
+  const fallback = Color(0xFF3D9BE9);
   final h = hex.startsWith('#') ? hex.substring(1) : hex;
   if (h.length != 6) return fallback;
   final n = int.tryParse(h, radix: 16);

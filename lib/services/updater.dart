@@ -23,6 +23,8 @@ class Updater extends ChangeNotifier {
     http.Client? client,
     Uri? manifestUrl,
     String publicKey = updatePublicKey,
+    this.manifestTimeLimit = const Duration(minutes: 1),
+    this.downloadTimeLimit = const Duration(minutes: 30),
   }) : _client = client ?? http.Client(),
        _manifestUrl = manifestUrl ?? latestManifestUrl,
        _publicKey = SimplePublicKey(base64Decode(publicKey), type: KeyPairType.ed25519);
@@ -51,8 +53,12 @@ class Updater extends ChangeNotifier {
 
   /// Größer wird weder `latest.json` noch die Update-Datei angenommen.
   static const maxManifestBytes = 64 * 1024;
-  static const maxInstallerBytes = 300 * 1024 * 1024;
+  static const maxInstallerBytes = maxUpdateBytes;
   static const _timeout = Duration(seconds: 20);
+
+  /// Gesamtzeit für `latest.json` bzw. die Datei: [_timeout] greift nur bei einer Pause, eine
+  /// tröpfelnde Verbindung hielte sonst „Prüfen“ oder „Laden“ ohne Ende fest.
+  final Duration manifestTimeLimit, downloadTimeLimit;
 
   final String currentVersion;
 
@@ -60,6 +66,11 @@ class Updater extends ChangeNotifier {
   final bool supported;
 
   final UpdatePlatform _platform;
+
+  /// Läuft direkt vor dem Start des Installers – unter Windows endet die App danach sofort.
+  /// Die App hängt hier das Wegschreiben offener Änderungen an.
+  Future<void> Function()? beforeLaunch;
+
   final http.Client _client;
   final Uri _manifestUrl;
   final SimplePublicKey _publicKey;
@@ -71,6 +82,10 @@ class Updater extends ChangeNotifier {
 
   /// Fortschritt des Downloads, 0–1.
   double progress = 0;
+
+  /// Ist der letzte Fehler eine abgelehnte Signatur (nicht Netz oder Speicher)? Dann hilft
+  /// Wiederholen nicht, die Oberfläche sagt es anders.
+  bool rejected = false;
 
   /// Bestätigt der Nutzer die Installation in einem Fenster des Systems (Android)?
   bool get asksUser => _platform.asksUser;
@@ -90,11 +105,14 @@ class Updater extends ChangeNotifier {
   /// bei [silent] (Prüfung von selbst beim Start) ohne Meldung wieder in [UpdateState.idle].
   Future<void> check({bool silent = false}) async {
     if (!supported || busy) return;
+    rejected = false;
     _set(UpdateState.checking);
     try {
       final body = BytesBuilder(copy: false);
-      await _get(_manifestUrl, maxManifestBytes).forEach(body.add);
+      await _get(_manifestUrl, maxManifestBytes, manifestTimeLimit).forEach(body.add);
       final m = UpdateManifest.parse(utf8.decode(body.takeBytes()));
+      // Sonst hieße „eigene Version unlesbar“ still „aktuell“.
+      if (parseVersion(currentVersion) == null) throw const FormatException('Eigene Version unlesbar');
       // Ein Release ohne Datei für dieses Gerät ist hier kein Update.
       if (isNewer(m.version, currentVersion) && _platform.fileOf(m) != null) {
         found = m;
@@ -105,6 +123,8 @@ class Updater extends ChangeNotifier {
       }
     } on Object catch (e) {
       debugPrint('Update-Prüfung fehlgeschlagen: ${e.runtimeType}');
+      // Ohne Antwort ist auch nichts mehr „gefunden“ – ein Stand von früher gilt nicht weiter.
+      found = null;
       _set(silent ? UpdateState.idle : UpdateState.failed);
     }
   }
@@ -117,9 +137,13 @@ class Updater extends ChangeNotifier {
     final source = m == null ? null : _platform.fileOf(m);
     if (!supported || m == null || source == null || state != UpdateState.available) return;
     progress = 0;
+    rejected = false;
     _set(UpdateState.downloading);
     File? file;
     var launched = false;
+    // Der Zustand am Ende – gesetzt erst, nachdem eine nicht gestartete Datei gelöscht ist. Sonst
+    // gäbe er den Knopf frei, während der nächste Versuch noch dieselbe Datei löscht.
+    UpdateState? end;
     try {
       if (!await _platform.prepare()) return _set(UpdateState.available);
       final dir = await _platform.downloadDir();
@@ -129,16 +153,23 @@ class Updater extends ChangeNotifier {
         _platform.message(m.version, hash),
         signature: Signature(source.signature, publicKey: _publicKey),
       );
-      if (!ok) throw const FormatException('Signatur passt nicht');
+      if (!ok) {
+        rejected = true;
+        throw const FormatException('Signatur passt nicht');
+      }
+      // Nach dem Schließen der App nichts mehr starten (Windows beendete sie sonst noch einmal).
+      if (_disposed) return;
       _set(UpdateState.installing);
+      await beforeLaunch?.call();
       launched = await _platform.launch(file);
-      if (!launched) _set(UpdateState.available);
+      if (!launched) end = UpdateState.available;
     } on Object catch (e) {
       debugPrint('Update fehlgeschlagen: ${e.runtimeType}');
-      _set(UpdateState.failed);
+      end = UpdateState.failed;
     } finally {
       // Nicht geprüft oder nicht installiert: Die Datei soll nicht liegen bleiben.
       if (!launched && file != null) await _delete(file);
+      if (end != null) _set(end);
     }
   }
 
@@ -163,7 +194,7 @@ class Updater extends ChangeNotifier {
     final out = await file.open(mode: FileMode.write);
     final sha = Sha256().newHashSink();
     try {
-      await for (final chunk in _get(url, maxInstallerBytes, onProgress: _onProgress)) {
+      await for (final chunk in _get(url, maxInstallerBytes, downloadTimeLimit, onProgress: _onProgress)) {
         await out.writeFrom(chunk);
         sha.add(chunk);
       }
@@ -175,17 +206,25 @@ class Updater extends ChangeNotifier {
     return (await sha.hash()).bytes;
   }
 
-  /// Lädt [url] und bricht ab, sobald mehr als [limit] Bytes kommen oder länger nichts kommt.
-  Stream<List<int>> _get(Uri url, int limit, {void Function(double)? onProgress}) async* {
+  /// Lädt [url] und bricht ab, sobald mehr als [limit] Bytes kommen, länger nichts kommt oder alles
+  /// zusammen länger als [maxTime] dauert.
+  Stream<List<int>> _get(Uri url, int limit, Duration maxTime, {void Function(double)? onProgress}) async* {
+    final clock = Stopwatch()..start();
     final res = await _client.send(http.Request('GET', url)).timeout(_timeout);
+    // Fehlerantwort oder zu groß: den Körper nicht lesen, sondern die Verbindung beenden.
+    void abort() => unawaited(res.stream.listen(null).cancel().catchError((_) {}));
     if (res.statusCode != 200) {
-      unawaited(res.stream.drain<void>().catchError((_) {}));
+      abort();
       throw HttpException('HTTP ${res.statusCode}');
     }
     final total = res.contentLength;
-    if (total != null && total > limit) throw const HttpException('Datei zu groß');
+    if (total != null && total > limit) {
+      abort();
+      throw const HttpException('Datei zu groß');
+    }
     var got = 0;
     await for (final chunk in res.stream.timeout(_timeout)) {
+      if (clock.elapsed > maxTime) throw TimeoutException('Laden dauert zu lange', maxTime);
       got += chunk.length;
       if (got > limit) throw const HttpException('Datei zu groß');
       if (total != null && total > 0) onProgress?.call(got / total);

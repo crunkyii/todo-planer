@@ -142,6 +142,24 @@
     }
   },
   "widgetNoHabits": "Noch keine Gewohnheiten.",
+  "widgetHabitDone": "{name}, heute erledigt",
+  "@widgetHabitDone": {
+    "description": "Bildschirmleser: Gewohnheit im Widget, heute erledigt",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetHabitOpen": "{name}, heute offen",
+  "@widgetHabitOpen": {
+    "description": "Bildschirmleser: Gewohnheit im Widget, heute noch offen",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "widgetSettings": "Widget einstellen",
   "widgetContent": "Inhalt",
   "widgetContentHint": "Was das Widget zeigt",
@@ -812,6 +830,14 @@
   "yearly": "Jährlich",
   "yearlyHint": "Wiederholt sich jedes Jahr",
   "doneYearly": "Erledigt – nächstes Jahr wieder",
+  "repeat": "Wiederholen",
+  "repeatNever": "Nie",
+  "weekly": "Wöchentlich",
+  "monthly": "Monatlich",
+  "dailyHint": "Wiederholt sich jeden Tag",
+  "weeklyHint": "Wiederholt sich jede Woche",
+  "monthlyHint": "Wiederholt sich jeden Monat",
+  "doneRepeat": "Erledigt – kommt wieder",
   "holidayLine": "Feiertag: {name}",
   "@holidayLine": {
     "placeholders": {
@@ -934,6 +960,33 @@
     }
   },
   "olderDoneFailed": "Ältere Aufgaben konnten nicht geladen werden",
+  "saveFailed": "Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand",
+  "syncFailed": "Abgleich fehlgeschlagen",
+  "syncProblem": "Nicht alles ist abgeglichen",
+  "syncRejected": "{count, plural, =1{1 Änderung vom Server abgelehnt – sie bleibt am Gerät} other{{count} Änderungen vom Server abgelehnt – sie bleiben am Gerät}}",
+  "@syncRejected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncErrorCode": "Code {code}",
+  "@syncErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "rowsSkipped": "{count, plural, =1{1 unlesbarer Eintrag übersprungen} other{{count} unlesbare Einträge übersprungen}}",
+  "@rowsSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "exportOlderMissing": "{count, plural, =1{Ohne 1 ältere erledigte Aufgabe – die gibt es nur online} other{Ohne {count} ältere erledigte Aufgaben – die gibt es nur online}}",
   "@exportOlderMissing": {
     "placeholders": {
@@ -1020,5 +1073,163 @@
   "allHabitsDone": "Alle Gewohnheiten für heute erledigt. Stark!",
   "@allHabitsDone": {
     "description": "Meldung, wenn alle Gewohnheiten des Tages abgehakt sind"
+  },
+  "extensions": "Erweiterungen",
+  "@extensions": {
+    "description": "Optionen: Seite des Marktplatzes für Themes und Plugins"
+  },
+  "extensionsSub": "Themes und Plugins",
+  "extSearch": "Erweiterungen suchen",
+  "@extSearch": {
+    "description": "Suchfeld auf der Seite „Erweiterungen“"
+  },
+  "extThemes": "Themes",
+  "extPlugins": "Plugins",
+  "extByline": "{author} · Version {version}",
+  "@extByline": {
+    "description": "Autor und Version eines Eintrags im Marktplatz",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "extStateOn": "Installiert",
+  "extStateOff": "Installiert, aus",
+  "extInstall": "Installieren",
+  "extRemove": "Entfernen",
+  "extEnabled": "Eingeschaltet",
+  "@extEnabled": {
+    "description": "Schalter eines installierten Plugins"
+  },
+  "extUseTheme": "Theme verwenden",
+  "@extUseTheme": {
+    "description": "Schalter eines installierten Themes"
+  },
+  "extAuthor": "Autor",
+  "extVersion": "Version",
+  "extNeedsApp": "Braucht App-Version",
+  "extPreview": "Vorschau",
+  "extPreviewOf": "Vorschau {mode}",
+  "@extPreviewOf": {
+    "description": "Bildschirmleser: Vorschau eines Themes in hell bzw. dunkel",
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "extRights": "Rechte",
+  "extLinks": "Links",
+  "extInstallTitle": "„{name}“ installieren?",
+  "@extInstallTitle": {
+    "description": "Titel des Dialogs mit den Rechten eines Plugins",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "extInstallIntro": "Dieses Plugin darf:",
+  "extInstallNote": "Du kannst es jederzeit ausschalten oder entfernen.",
+  "rightTasksRead": "Aufgaben lesen",
+  "rightTasksWrite": "Datenbank verändern: Aufgaben anlegen und abhaken (wird mit deinen anderen Geräten abgeglichen)",
+  "rightFilesOwn": "Dateien in einem eigenen Ordner anlegen und löschen",
+  "extDetails": "Details",
+  "dbWhere": "Wo liegen deine Daten?",
+  "dbSupabase": "Supabase",
+  "dbOwnSql": "Eigene Datenbank",
+  "sqlLead": "Die App verbindet sich direkt mit deiner eigenen Datenbank und legt die Tabellen selbst an. Angemeldet wird mit dem <b>Datenbank-Benutzer</b> – ein Konto mit E-Mail gibt es dabei nicht.",
+  "sqlKind": "Datenbank-System",
+  "sqlHost": "Server (Host)",
+  "sqlHostHint": "z. B. db.example.com",
+  "sqlPort": "Port",
+  "sqlDatabase": "Datenbank",
+  "sqlDatabaseHint": "z. B. todo",
+  "sqlUser": "Benutzer",
+  "sqlPassword": "Passwort",
+  "sqlTls": "Verschlüsselt verbinden (TLS)",
+  "sqlTlsSub": "Mit Prüfung des Zertifikats",
+  "sqlTlsOffWarning": "Ohne TLS gehen deine Daten und das Passwort unverschlüsselt durchs Netz. Nur in einem eigenen, vertrauenswürdigen Netz abschalten.",
+  "sqlPasswordNote": "Das Passwort wird <b>unverschlüsselt</b> auf diesem Gerät gespeichert. Nimm am besten einen eigenen Datenbank-Benutzer nur für diese App.",
+  "sqlTest": "Verbindung testen",
+  "sqlTesting": "Teste …",
+  "sqlTestOk": "Verbindung klappt – die Tabellen sind angelegt.",
+  "errSqlHost": "Bitte den Server angeben – nur den Namen oder die IP-Adresse, ohne https://.",
+  "errSqlPort": "Der Port muss eine Zahl von 1 bis 65535 sein.",
+  "errSqlDatabaseName": "Bitte den Namen der Datenbank angeben.",
+  "errSqlUser": "Bitte den Benutzer angeben.",
+  "errSqlPassword": "Bitte das Passwort angeben.",
+  "errSqlLogin": "Benutzer oder Passwort stimmen nicht.",
+  "errSqlNoDatabase": "Diese Datenbank gibt es auf dem Server nicht.",
+  "errSqlRights": "Der Datenbank-Benutzer darf das nicht. Er braucht Rechte zum Anlegen, Lesen und Schreiben der Tabellen.",
+  "errSqlTls": "Die verschlüsselte Verbindung (TLS) kam nicht zustande: Das Zertifikat ist ungültig oder der Server kann kein TLS.",
+  "errSqlConnect": "Keine Verbindung zur Datenbank. Stimmen Server und Port, und ist der Server erreichbar?",
+  "errSqlServer": "Die Datenbank hat einen Fehler gemeldet (Code {code}).",
+  "@errSqlServer": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "discardTitle": "Nicht hochgeladene Änderungen löschen?",
+  "discardBody": "{count, plural, =1{1 Änderung ist noch nicht hochgeladen. Sie gehört zu einem anderen Konto oder einer anderen Datenbank und wird beim Wechsel von diesem Gerät gelöscht.} other{{count} Änderungen sind noch nicht hochgeladen. Sie gehören zu einem anderen Konto oder einer anderen Datenbank und werden beim Wechsel von diesem Gerät gelöscht.}} Zum Hochladen zuerst wieder mit dem bisherigen Konto bzw. der bisherigen Datenbank verbinden.",
+  "@discardBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "discardConfirm": "Löschen und wechseln",
+  "startErrorTitle": "Die App konnte nicht starten",
+  "startErrorBody": "Schließe die App und öffne sie neu. Bleibt der Fehler, hilft vielleicht ein Update. Fehler: {error}",
+  "@startErrorBody": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "startErrorTooNew": "Die Daten auf diesem Gerät stammen von einer neueren Version der App. Installiere die neueste Version – die Daten bleiben bis dahin unverändert.",
+  "@startErrorTooNew": {
+    "description": "Startfehler: Die lokale Datenbank ist von einer neueren App-Version (z. B. nach dem Zurückgehen auf eine ältere Version)."
+  },
+  "updateRejected": "Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.",
+  "@updateRejected": {
+    "description": "Update: Signatur der geladenen Datei passt nicht – Wiederholen hilft nicht."
+  },
+  "errServerUnavailable": "Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.",
+  "@errServerUnavailable": {
+    "description": "Fehlermeldung: Der Anmelde-Server hat mit einem Fehler ab 500 geantwortet (Projekt pausiert oder überlastet) – keine Netzwerkstörung beim Nutzer."
+  },
+  "remindBlocked": "Benachrichtigungen sind aus",
+  "@remindBlocked": {
+    "description": "Optionen: Hinweis unter „Erinnerungen“, wenn das System Benachrichtigungen verweigert oder sie nicht starten."
+  },
+  "remindBlockedSub": "Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.",
+  "signOutKeepsData": "Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.",
+  "@signOutKeepsData": {
+    "description": "Hinweis beim Abmelden in den Optionen: Die lokalen Daten werden nicht gelöscht, aber nirgends mehr angezeigt."
+  },
+  "a11yLabelValue": "{label}: {value}",
+  "@a11yLabelValue": {
+    "description": "Screenreader: Bezeichnung und Wert, z. B. „Sprache: Deutsch“. Zeichensetzung je Sprache.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yListSep": ", ",
+  "@a11yListSep": {
+    "description": "Screenreader: Trenner zwischen Teilen einer Aufzählung (Titel, Kategorie, Zeit …)."
   }
 }

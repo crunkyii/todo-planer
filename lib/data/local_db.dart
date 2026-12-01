@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 
+import 'db_location.dart';
 import 'models.dart';
 
 /// Beschreibt eine Tabelle, die lokal und in Supabase gleich aufgebaut ist.
@@ -12,7 +15,9 @@ import 'models.dart';
 /// 2. ein Modell mit `toJson()`/`fromJson()` in `models.dart`,
 /// 3. im `Store`: eine eigene Map sowie `_put`, `_ingest` und `_merge`,
 /// 4. in `supabase/schema.sql`: die Tabelle und ihr Name in der Schleife für Trigger, RLS und Realtime
-///    (samt Feld-Gruppen, wenn sie feldweise zusammengeführt werden soll).
+///    (samt Feld-Gruppen, wenn sie feldweise zusammengeführt werden soll),
+/// 5. hier in [LocalDb]: `schemaVersion` erhöhen und die Tabelle in `onUpgrade` anlegen
+///    (wie `if (from < 9) await _createTable(boardColumnsTable)`).
 class TableSpec {
   const TableSpec(this.name, this.keys, this.columns, {this.bools = const {}, this.groups = const {}});
 
@@ -50,6 +55,7 @@ const categoriesTable = TableSpec(
     'offset_days': 'INTEGER NOT NULL',
     // Ohne NOT NULL, damit `ALTER TABLE` bei alten Datenbanken geht; leer heißt „immer“.
     'list_from': 'TEXT',
+    'remind_min': 'INTEGER',
     'position': 'INTEGER NOT NULL',
     'updated_at': 'TEXT NOT NULL',
     'deleted': 'INTEGER NOT NULL',
@@ -61,6 +67,7 @@ const categoriesTable = TableSpec(
     'color': ['color'],
     'offset': ['offset_days'],
     'list_from': ['list_from'],
+    'remind': ['remind_min'],
     'position': ['position'],
     'deleted': ['deleted'],
   },
@@ -78,6 +85,8 @@ const tasksTable = TableSpec(
     'due_date': 'TEXT NOT NULL',
     'due_time': 'TEXT',
     'remind_min': 'INTEGER',
+    // Leer = nie selbst gewählt (dann zählt der Titel, siehe `repeatOf`).
+    'recurrence': 'TEXT',
     'done': 'INTEGER NOT NULL',
     'done_at': 'TEXT',
     'created_at': 'TEXT NOT NULL',
@@ -92,6 +101,7 @@ const tasksTable = TableSpec(
     'category': ['category_id'],
     'due': ['due_date', 'due_time'],
     'remind': ['remind_min'],
+    'recurrence': ['recurrence'],
     'done': ['done', 'done_at'],
     'deleted': ['deleted'],
   },
@@ -219,10 +229,28 @@ const syncTables = [
   boardColumnsTable,
 ];
 
+/// Die Datenbank am Gerät stammt von einer neueren App-Version ([found] > [known]).
+class DatabaseTooNew implements Exception {
+  const DatabaseTooNew(this.found, this.known);
+  final int found, known;
+
+  @override
+  String toString() => 'DatabaseTooNew($found > $known)';
+}
+
 /// Lokale SQLite-Datenbank (über drift). Jede Zeile hat zusätzlich `dirty`:
 /// 1 = noch nicht an Supabase geschickt (Sync-Warteschlange).
 class LocalDb extends GeneratedDatabase {
-  LocalDb([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'todo_liste'));
+  LocalDb([QueryExecutor? executor]) : super(executor ?? _open());
+
+  /// Die Datei am Gerät – wo sie liegt und warum, steht in `db_location.dart`.
+  static QueryExecutor _open() {
+    final place = dbPlace(os: Platform.operatingSystem, env: Platform.environment, debug: kDebugMode);
+    return driftDatabase(
+      name: place.name,
+      native: place.dir == null ? null : DriftNativeOptions(databasePath: () => prepareDbFile(place)),
+    );
+  }
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -231,9 +259,9 @@ class LocalDb extends GeneratedDatabase {
   /// 2: `tasks.notes` · 3: `categories.list_from` · 4: Tabelle `done_archive` ·
   /// 5: `field_times` (Zeitstempel je Feld-Gruppe) · 6: leere `list_from`/`notes` auffüllen ·
   /// 7: `week_blocks.task_id` · 8: `remind_min` (Aufgaben und Blöcke) ·
-  /// 9: Tabelle `board_columns`.
+  /// 9: Tabelle `board_columns` · 10: `categories.remind_min` · 11: `tasks.recurrence`.
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 11;
 
   /// Merkzettel der erledigten Aufgaben, die nur noch online liegen (siehe [ArchivedDone]).
   /// Nur am Gerät – diese Tabelle wird nie abgeglichen.
@@ -250,6 +278,10 @@ class LocalDb extends GeneratedDatabase {
       await customStatement(_createArchive);
     },
     onUpgrade: (m, from, to) async {
+      // Eine neuere App-Version hat die Datei schon umgebaut: Diese kennt deren Spalten nicht und
+      // setzte sie bei jeder Änderung still zurück (`INSERT OR REPLACE` mit ihren Spalten). Also
+      // gar nicht öffnen – die Daten bleiben, wie sie sind, bis die neuere Version wieder da ist.
+      if (from > to) throw DatabaseTooNew(from, to);
       // Zuerst: Die Schritte unten gehen über alle Tabellen.
       if (from < 9) await _createTable(boardColumnsTable);
       if (from < 2) await _addColumn('tasks', 'notes', 'TEXT');
@@ -276,6 +308,13 @@ class LocalDb extends GeneratedDatabase {
         await customStatement('UPDATE "tasks" SET "remind_min" = 0 WHERE "remind_min" IS NULL');
         await customStatement('UPDATE "week_blocks" SET "remind_min" = $remindNone WHERE "remind_min" IS NULL');
       }
+      // Voreinstellung der Kategorie: wie bisher zur Uhrzeit (siehe Version 8).
+      if (from < 10) {
+        await _addColumn('categories', 'remind_min', 'INTEGER');
+        await customStatement('UPDATE "categories" SET "remind_min" = 0 WHERE "remind_min" IS NULL');
+      }
+      // Bleibt leer: Alte Aufgaben wiederholen sich weiter nach dem Titel („Geburtstag“).
+      if (from < 11) await _addColumn('tasks', 'recurrence', 'TEXT');
     },
   );
 
@@ -343,13 +382,12 @@ class LocalDb extends GeneratedDatabase {
     }
   });
 
+  /// Eine einzige Abfrage über alle Tabellen – so passen die Teilsummen zusammen, auch wenn
+  /// zwischendurch geschrieben oder gelöscht wird.
   Future<int> pendingCount() async {
-    var n = 0;
-    for (final t in syncTables) {
-      final r = await customSelect('SELECT COUNT(*) AS n FROM "${t.name}" WHERE dirty = 1').getSingle();
-      n += r.read<int>('n');
-    }
-    return n;
+    final parts = [for (final t in syncTables) '(SELECT COUNT(*) FROM "${t.name}" WHERE dirty = 1)'];
+    final r = await customSelect('SELECT ${parts.join(' + ')} AS n').getSingle();
+    return r.read<int>('n');
   }
 
   /// Löscht alle lokalen Daten (z. B. wenn sich ein anderes Konto anmeldet).

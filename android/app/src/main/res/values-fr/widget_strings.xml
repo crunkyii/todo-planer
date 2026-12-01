@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Namen in der Widget-Auswahl von Android (richten sich nach der Systemsprache).
+     Die Texte im Widget selbst kommen aus der App (Sprache der App). -->
+<resources>
+    <string name="widget_today_name">Aujourd\'hui</string>
+    <string name="widget_today_desc">Tâches en retard et tâches du jour</string>
+    <string name="widget_upcoming_name">À venir</string>
+    <string name="widget_upcoming_desc">Toutes les tâches ouvertes, triées par échéance</string>
+    <string name="widget_count_name">Ouvertes aujourd\'hui</string>
+    <string name="widget_count_desc">Combien de tâches sont dues aujourd\'hui</string>
+    <string name="widget_habits_name">Habitudes</string>
+    <string name="widget_habits_desc">Tes habitudes et si elles sont faites aujourd\'hui</string>
+    <string name="widget_new_task">Nouvelle tâche</string>
+    <!-- Ersatz, wenn die App noch keine Texte geschrieben hat (ältere Daten); {} = Platzhalter. -->
+    <string name="widget_fb_today">Aujourd\'hui</string>
+    <string name="widget_fb_tomorrow">Demain</string>
+    <string name="widget_fb_yesterday">Hier</string>
+    <string name="widget_fb_overdue">En retard</string>
+    <string name="widget_fb_upcoming">À venir</string>
+    <string name="widget_fb_habits">Habitudes</string>
+    <string name="widget_fb_nothing_due">Rien à faire.</string>
+    <string name="widget_fb_no_habits">Pas encore d\'habitudes.</string>
+    <string name="widget_fb_until">pour : {}</string>
+    <string name="widget_fb_habit_done">{}, fait aujourd\'hui</string>
+    <string name="widget_fb_habit_open">{}, pas encore fait aujourd\'hui</string>
+</resources>

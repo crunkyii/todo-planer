@@ -7,7 +7,12 @@ Die App zeigt diese Schritte auch selbst an („Datenbank verbinden“).
 3. Unter **Project Settings → API Keys** die **Project URL** (`https://….supabase.co`) und den **Publishable Key** (`sb_publishable_…`, bei älteren Projekten der `anon`-Key `eyJ…`) kopieren und in der App einfügen.
    **Niemals den Secret Key (`sb_secret_…` / `service_role`) eingeben** – die App lehnt ihn ab.
 4. In der App ein Konto erstellen (einmalig, danach bleibt man angemeldet).
+   Ist in Supabase **„Confirm email“** an (Standard), kommt zuerst eine Mail. Der Link darin führt nach dem Bestätigen
+   auf die **„Site URL“** des Projekts (ohne Änderung `http://localhost:3000`, also eine Fehlerseite) – das ist egal,
+   die Bestätigung gilt trotzdem. Danach in der App anmelden. Wer die Mail nicht will: unter
+   **Authentication → Sign In / Providers → Email** „Confirm email“ ausschalten, bevor das Konto angelegt wird.
 5. Danach in Supabase unter **Authentication → Sign In / Providers** die Option **„Allow new users to sign up“** ausschalten. Dann kann sich niemand sonst ein Konto in deiner Datenbank anlegen.
+   Das schützt auch vor Realtime: Meldungen über echt gelöschte Zeilen (z. B. wenn ein Konto im Dashboard gelöscht wird) gehen laut Supabase ohne Row Level Security an alle angemeldeten Abonnenten – mit dem Schlüssel der Zeile, ohne Inhalt. Abgemeldete dürfen außer `categories` keine Tabelle lesen und daher auch nicht abonnieren.
 
 Auf weiteren Geräten: beim ersten Start **„Ich habe schon ein Konto“** wählen, gleiche URL und gleichen Key eingeben und mit demselben Konto **anmelden**.
 
@@ -26,7 +31,7 @@ Beispiel: Du änderst offline am Handy den **Titel** und am PC das **Datum** der
 - Die App merkt sich je Feld, wann es zuletzt geändert wurde (Spalte `field_times`, ein kleines JSON wie `{"title": "…", "due": "…"}`).
 - Beim Abgleich gewinnt **je Feld** der neuere Wert – am Gerät (`lib/data/field_merge.dart`) und in der Datenbank (Trigger `sync_guard` in [`supabase/schema.sql`](../supabase/schema.sql)) mit derselben Regel. In welcher Reihenfolge die Geräte hochladen, ist egal.
 - Was zusammengehört, zählt als ein Feld: **Datum und Uhrzeit**, **erledigt und der Zeitpunkt des Abhakens**, beim Wochenplan **Tag, Zeit und Wiederholung**.
-- Das gilt für Aufgaben, Unteraufgaben, Kategorien, Gewohnheiten und Wochenblöcke. Die Haken der Gewohnheiten und die Einstellungen haben nur einen Stand – dort gewinnt wie bisher der neuere.
+- Das gilt für Aufgaben, Unteraufgaben, Kategorien, Gewohnheiten, Wochenblöcke und eigene Spalten der Aufgabenliste. Die Haken der Gewohnheiten und die Einstellungen haben nur einen Stand – dort gewinnt wie bisher der neuere.
 - **Löschen gegen Bearbeiten:** Löscht ein Gerät die Aufgabe und das andere ändert sie, bleibt sie gelöscht. Die Änderung ist trotzdem gespeichert – machst du das Löschen rückgängig, ist sie da.
 - **Ältere App-Versionen und alte Zeilen** haben keine Zeitstempel je Feld. Dann gilt wie früher: Die ganze Zeile mit der neueren Änderung gewinnt.
 - Die Uhren der Geräte sollten ungefähr stimmen – „neuer“ heißt: laut Uhr des Geräts, das geändert hat. Haben zwei Änderungen am selben Feld exakt denselben Zeitpunkt, gilt die, die zuerst in der Datenbank war.
@@ -48,7 +53,7 @@ Damit die Daten am Gerät klein bleiben, behält die App erledigte Aufgaben nur 
 
 ## Nach einem Update der App
 
-Bringt eine neue Version neue Spalten mit, zeigt die App den Hinweis „Die Datenbank ist älter als die App“. Dann [`supabase/schema.sql`](../supabase/schema.sql) noch einmal komplett im SQL Editor ausführen – bestehende Daten bleiben erhalten.
+Bringt eine neue Version neue Spalten oder Tabellen mit, zeigt die App den Hinweis „Die Datenbank ist älter als die App“. Dann [`supabase/schema.sql`](../supabase/schema.sql) noch einmal komplett im SQL Editor ausführen – bestehende Daten bleiben erhalten. Fehlt eine ganze Tabelle (z. B. die eigenen Spalten, neu in 1.8.0), bleibt deren Inhalt bis dahin nur am Gerät und wird nicht abgeglichen.
 
 Für das feldweise Zusammenführen (Spalte `field_times`) gilt: Bis das Skript ausgeführt ist, gleicht die App weiter ab, aber wie früher mit der ganzen Zeile.
 

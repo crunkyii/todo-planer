@@ -136,6 +136,24 @@ class Fmt {
     return minutes % day == 0 ? offsetLabel(minutes ~/ day) : l.remindBefore(duration(minutes));
   }
 
+  /// Name der Wiederholung („Täglich“ … „Jährlich“; ohne: „Nie“).
+  String repeatLabel(Recurrence r) => switch (r) {
+    Recurrence.none => l.repeatNever,
+    Recurrence.daily => l.daily,
+    Recurrence.weekly => l.weekly,
+    Recurrence.monthly => l.monthly,
+    Recurrence.yearly => l.yearly,
+  };
+
+  /// „Wiederholt sich jeden Tag“ … – `null` ohne Wiederholung.
+  String? repeatHint(Recurrence r) => switch (r) {
+    Recurrence.none => null,
+    Recurrence.daily => l.dailyHint,
+    Recurrence.weekly => l.weeklyHint,
+    Recurrence.monthly => l.monthlyHint,
+    Recurrence.yearly => l.yearlyHint,
+  };
+
   String categoryInfo(int offset, int open, [ListFrom from = ListFrom.always]) {
     final s = offset == 0
         ? l.catDoSameDay(open)

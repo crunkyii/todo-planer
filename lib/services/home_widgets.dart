@@ -23,13 +23,19 @@ class HomeWidgets {
   static const prefsKey = 'widget.v1';
   static const _channel = MethodChannel('todo_liste/widgets');
 
-  /// Höchstens so viele offene Aufgaben wandern ins Widget (es zeigt ohnehin nur wenige).
+  /// Höchstens so viele künftige Aufgaben je Kategorie wandern ins Widget (es zeigt ohnehin nur
+  /// wenige). Was heute dran oder überfällig ist, kommt immer ganz mit – sonst stimmten die
+  /// Zahlen „heute“ und „überfällig“ nicht.
   static const maxTasks = 60;
 
   /// Wird aufgerufen, wenn im Widget auf „+“ getippt wurde.
-  VoidCallback? onNewTask;
+  VoidCallback? _onNewTask;
   bool _pendingNewTask = false;
   bool _listening = false;
+
+  /// Was [push] zuletzt unter [prefsKey] geschrieben hat. Dort schreibt aber auch Android
+  /// (`WidgetData.save` nach einem Haken im Widget) – nach einem Merkzettel gilt der Wert darum
+  /// nicht mehr, siehe [applyHabitToggles].
   String? _last;
 
   bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -39,7 +45,7 @@ class HomeWidgets {
   /// Meldet einen „+“-Tipp, der die App gestartet hat, sobald jemand zuhört, und übernimmt
   /// Gewohnheiten, die im Widget abgehakt wurden, in [store].
   Future<void> listen(VoidCallback onNewTask, {Store? store}) async {
-    this.onNewTask = onNewTask;
+    _onNewTask = onNewTask;
     _store = store;
     if (_pendingNewTask) {
       _pendingNewTask = false;
@@ -56,25 +62,49 @@ class HomeWidgets {
       if (await _channel.invokeMethod<String>('initialAction') == 'new_task') _newTask();
     } on MissingPluginException {
       // Tests und andere Plattformen: kein Widget-Kanal.
+    } on PlatformException catch (e) {
+      debugPrint('Widget-Start nicht abgefragt: ${e.code}');
     }
   }
 
   /// Holt die im Widget abgehakten Gewohnheiten von Android und trägt sie in die Daten ein
   /// (beim Start, beim Zurückkommen in die App und sofort, wenn die App im Hintergrund läuft).
+  /// Android streicht den Merkzettel erst, wenn die App ihn gespeichert hat und quittiert –
+  /// endet die App vorher oder geht etwas schief, kommt er beim nächsten Mal wieder.
   Future<void> applyHabitToggles() async {
     final store = _store;
     if (!_android || store == null) return;
     try {
-      applyWidgetHabitToggles(store, await _channel.invokeMethod<String>('takeHabitToggles'));
+      final raw = await _channel.invokeMethod<String>('takeHabitToggles');
+      if (raw == null) return;
+      // Android hat die Zusammenfassung schon selbst geändert: Der nächste [push] schreibt den
+      // Stand des Stores sicher zurück, auch wenn er gleich aussieht wie vorher.
+      _last = null;
+      applyWidgetHabitToggles(store, raw);
+      await store.flush();
+      await _channel.invokeMethod<void>('ackHabitToggles', raw);
     } on MissingPluginException {
       // Tests: kein Widget-Kanal.
     } on PlatformException catch (e) {
       debugPrint('Widget-Gewohnheiten nicht übernommen: ${e.code}');
+    } on Object catch (e) {
+      // Nicht quittiert: Der Merkzettel kommt beim nächsten Mal wieder. Der Start der App und
+      // die Abfrage eines „+“-Tipps danach hängen nicht daran.
+      debugPrint('Widget-Gewohnheiten nicht übernommen: ${e.runtimeType}');
     }
   }
 
+  /// Meldet [onNewTask] ab – nur, wenn nicht schon ein neuer App-Bildschirm übernommen hat
+  /// (Wechsel mit Animation). Danach bleiben abgehakte Gewohnheiten in Android liegen, bis
+  /// wieder jemand zuhört (abgemeldet gehören sie zu keinem Konto).
+  void unlisten(VoidCallback onNewTask) {
+    if (_onNewTask != onNewTask) return;
+    _onNewTask = null;
+    _store = null;
+  }
+
   void _newTask() {
-    final cb = onNewTask;
+    final cb = _onNewTask;
     if (cb == null) {
       _pendingNewTask = true;
     } else {
@@ -88,20 +118,38 @@ class HomeWidgets {
     final json = jsonEncode(buildWidgetSnapshot(store, l, themeId: themeId));
     if (json == _last) return;
     _last = json;
+    await _write(json);
+  }
+
+  /// Leert die Widgets (nach dem Abmelden): Ohne Zusammenfassung zeigen sie keine Aufgaben und
+  /// Gewohnheiten mehr.
+  Future<void> clear() async {
+    if (!_android || _last == '') return;
+    _last = '';
+    await _write(null);
+  }
+
+  Future<void> _write(String? json) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(prefsKey, json);
+      final ok = json == null ? await prefs.remove(prefsKey) : await prefs.setString(prefsKey, json);
+      if (!ok) throw StateError('nicht gespeichert');
       await _channel.invokeMethod<void>('update');
     } on MissingPluginException {
       // Tests: kein Widget-Kanal.
-    } on PlatformException catch (e) {
-      debugPrint('Widgets nicht aktualisiert: ${e.code}');
+    } on Object catch (e) {
+      // Beim nächsten Anstoß denselben Stand noch einmal versuchen.
+      if (_last == (json ?? '')) _last = null;
+      debugPrint('Widgets nicht aktualisiert: ${e is PlatformException ? e.code : e.runtimeType}');
     }
   }
 }
 
 /// Trägt ein, was im Widget abgehakt wurde. [json] ist der Merkzettel von Android:
-/// `{"<Gewohnheit>|<Tag>": true/false}` – der zuletzt gewünschte Zustand je Gewohnheit und Tag.
+/// `{"<Gewohnheit>|<Tag>": {"d": true/false, "t": <ms seit 1970>}}` – der zuletzt gewünschte
+/// Zustand je Gewohnheit und Tag und wann getippt wurde. Hat ein anderes Gerät den Tag danach
+/// geändert, gewinnt dessen Stand; sonst zählt der Zeitpunkt des Tipps, nicht der des Übernehmens.
+/// Ältere Versionen schrieben nur `true/false` (ohne Zeitpunkt: gilt wie bisher sofort).
 /// Unbekannte Gewohnheiten und kaputte Einträge werden übersprungen. Gibt zurück, wie viele
 /// Tage sich geändert haben.
 int applyWidgetHabitToggles(Store store, String? json) {
@@ -114,30 +162,40 @@ int applyWidgetHabitToggles(Store store, String? json) {
   }
   if (data is! Map<String, dynamic>) return 0;
   final known = {for (final h in store.habits) h.id};
-  var changed = 0;
-  data.forEach((key, done) {
+  final days = <({String habitId, String day, bool done, DateTime? at})>[];
+  data.forEach((key, value) {
     final cut = key.lastIndexOf('|');
-    if (cut <= 0 || done is! bool) return;
+    final (done, at) = switch (value) {
+      bool d => (d, null),
+      {'d': bool d, 't': int t} when t > 0 => (d, DateTime.fromMillisecondsSinceEpoch(t, isUtc: true)),
+      _ => (null, null),
+    };
+    if (cut <= 0 || done == null) return;
     final id = key.substring(0, cut);
     final day = key.substring(cut + 1);
     if (!known.contains(id) || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day)) return;
-    if (store.habitDone(id, day) != done) {
-      store.toggleHabitDay(id, day);
-      changed++;
-    }
+    days.add((habitId: id, day: day, done: done, at: at));
   });
-  return changed;
+  // Alle auf einmal: eine Neuzeichnung und ein Abgleich statt einer je Tag.
+  return store.setHabitDays(days);
 }
 
 /// Alles, was die Widgets brauchen – ohne Datum von „heute“: Das rechnet das Widget selbst,
 /// damit es auch nach Mitternacht stimmt, wenn die App nicht läuft.
 ///
-/// - `tasks`: offene Aufgaben, nach Fälligkeit sortiert (`t` Titel, `d` Abgabetag, `s` Tag, ab dem sie in der
+/// - `tasks`: offene Aufgaben, sortiert wie die Aufgabenliste (erst nach `s`, dann nach `d`): alle,
+///   die heute dran oder überfällig sind,
+///   dazu je Kategorie höchstens [HomeWidgets.maxTasks] künftige (`t` Titel, `d` Abgabetag, `s` Tag, ab dem sie in der
 ///   Liste steht (Abgabe minus Vorlauf der Kategorie), `m` Minuten oder null, `c` Farbe,
 ///   `k` Kategorie)
-/// - `cats`: Kategorien (`id`, `n` Name, `c` Farbe) – jedes Widget kann auf einzelne davon eingestellt werden
+/// - `cats`: Kategorien (`id`, `n` Name, `c` Farbe, `l` „In Aufgaben zeigen“ als [ListFrom]-Name) –
+///   jedes Widget kann auf einzelne davon eingestellt werden; ohne Auswahl filtert es wie
+///   [shownInList] (`WidgetData.tasks` in Kotlin); `more` (nur wenn gekappt): Listen-Tag der ersten
+///   künftigen Aufgabe, die fehlt – ab da zeigt „Demnächst“ die Zahl mit „+“
+/// - `wf`: erster Tag der Woche (0 = Montag) für den Abschnitt „Diese Woche“
 /// - `habits`: Gewohnheiten (`id`, `n` Name, `c` Farbe, `days` erledigte Tage der letzten 14 Tage)
-/// - `labels`: Texte in der Sprache der App (`until`/`untilDate` mit `{}` als Platz für Tag/Uhrzeit);
+/// - `labels`: Texte in der Sprache der App (`until`/`untilDate` mit `{}` als Platz für Tag/Uhrzeit,
+///   `habitDone`/`habitOpen` mit `{}` für den Namen einer Gewohnheit – für den Bildschirmleser);
 ///   `wd` Wochentage Mo–So; `mon` Monate kurz (Jän.–Dez.); `lang` für das Datumsformat
 /// - `accent` / `accentDark`: Primärfarbe des gewählten Themes
 Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {required String themeId}) {
@@ -146,6 +204,23 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
   // Gleiche Reihenfolge wie die Aufgabenliste der App.
   final open = openTasksByDo(store.tasks, offset);
   final t0 = today();
+  final sent = <Task>[];
+  final perCat = <String, int>{};
+  final more = <String, String>{};
+  for (final t in open) {
+    final s = doDate(t, offset(t));
+    if (!s.isAfter(t0)) {
+      sent.add(t);
+      continue;
+    }
+    final k = store.catOf(t.categoryId).id;
+    if ((perCat[k] ?? 0) < HomeWidgets.maxTasks) {
+      perCat.update(k, (n) => n + 1, ifAbsent: () => 1);
+      sent.add(t);
+    } else {
+      more.putIfAbsent(k, () => isoDate(s));
+    }
+  }
   final recent = [for (var i = 0; i < 14; i++) isoDate(addDays(t0, -i))];
   final th = themeOf(themeId);
   return {
@@ -166,21 +241,27 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
       'newTask': l.newTask,
       'until': l.widgetUntil('{}'),
       'untilDate': l.widgetUntilDate('{}'),
+      // Für den Bildschirmleser: Name und Zustand einer Gewohnheit (`{}` = Name).
+      'habitDone': l.widgetHabitDone('{}'),
+      'habitOpen': l.widgetHabitOpen('{}'),
     },
     'wd': [for (var i = 0; i < 7; i++) f.wd(i)],
     'mon': [for (var m = 1; m <= 12; m++) f.monShort(DateTime(2024, m))],
     'cats': [
-      for (final c in store.categories) {'id': c.id, 'n': c.name, 'c': c.color},
+      for (final c in store.categories)
+        {'id': c.id, 'n': c.name, 'c': c.color, 'l': c.listFrom.name, 'more': ?more[c.id]},
     ],
+    'wf': weekFirstDay,
     'tasks': [
-      for (final t in open.take(HomeWidgets.maxTasks))
+      for (final t in sent)
         {
           't': t.title,
           'd': isoDate(t.dueDate),
           's': isoDate(doDate(t, offset(t))),
           'm': t.dueTime,
+          // Gelöschte oder noch unbekannte Kategorie: dieselbe Ersatz-Kategorie wie in der App.
           'c': store.catOf(t.categoryId).color,
-          'k': t.categoryId,
+          'k': store.catOf(t.categoryId).id,
         },
     ],
     'habits': [

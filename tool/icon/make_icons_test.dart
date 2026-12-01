@@ -18,6 +18,9 @@ const _white = 150;
 
 /// Macht das mit den Ecken verbundene Weiß durchsichtig. [px] ist RGBA ohne Vormultiplikation.
 void cutWhiteCorners(Uint8List px, int w, int h) {
+  if (w <= 0 || h <= 0 || px.length != w * h * 4) {
+    throw ArgumentError('Bildgröße $w×$h passt nicht zu ${px.length} Bytes RGBA.');
+  }
   int minC(int i) {
     final r = px[i], g = px[i + 1], b = px[i + 2];
     return r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -35,8 +38,10 @@ void cutWhiteCorners(Uint8List px, int w, int h) {
     if (y > 0) stack.add(p - w);
     if (y < h - 1) stack.add(p + w);
   }
-  // Weiche Kante: Pixel direkt am Hintergrund sind eine Mischung aus Farbe und Weiß.
-  // Anteil Weiß herausrechnen, damit kein heller Saum bleibt.
+  // Weiche Kante: Pixel bis 2 px vom Hintergrund entfernt (5×5-Umgebung) gelten als Mischung aus
+  // Farbe und Weiß. Anteil Weiß herausrechnen, damit kein heller Saum bleibt. Das trifft auch
+  // deckende Pixel in diesem Ring: Ist ihr kleinster Kanal nicht nahe 0 (helles oder graues
+  // Motiv), werden sie halb durchsichtig – beim jetzigen gesättigten Blau/Türkis unsichtbar.
   final edge = <int>[];
   for (var p = 0; p < w * h; p++) {
     if (out[p] == 1) continue;
@@ -151,6 +156,47 @@ Uint8List _ico(List<(int size, Uint8List data)> entries) {
 }
 
 void main() {
+  test('Leeres oder zu kurzes Bild gibt eine klare Meldung statt RangeError', () {
+    expect(() => cutWhiteCorners(Uint8List(0), 0, 0), throwsArgumentError);
+    expect(() => cutWhiteCorners(Uint8List(8), 2, 2), throwsArgumentError);
+  });
+
+  test('cutWhiteCorners: Weiß an den Ecken wird durchsichtig, Saum ohne Weiß, Inneres bleibt', () {
+    // 15 × 15: weißer Rand, ein hellblauer Saum-Pixel, blaue Mitte, ein weißer Punkt mitten im Blau.
+    const w = 15, h = 15;
+    final px = Uint8List(w * h * 4);
+    void set(int x, int y, int r, int g, int b) => px.setAll((y * w + x) * 4, [r, g, b, 255]);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final inner = x >= 3 && x <= 11 && y >= 3 && y <= 11;
+        inner ? set(x, y, 0, 0, 200) : set(x, y, 255, 255, 255);
+      }
+    }
+    set(7, 7, 255, 255, 255); // nicht mit den Ecken verbunden
+    set(7, 2, 128, 128, 228); // halb Weiß, halb (0, 0, 200)
+    cutWhiteCorners(px, w, h);
+    int at(int x, int y, int c) => px[(y * w + x) * 4 + c];
+
+    expect([at(0, 0, 3), at(14, 14, 3), at(14, 0, 3), at(1, 9, 3)], everyElement(0));
+    expect(at(7, 7, 3), 255, reason: 'Weiß im Inneren bleibt deckend');
+    expect(at(7, 5, 3), 255);
+    expect(at(7, 2, 3), 127, reason: 'Saum: Weiß herausgerechnet');
+    expect([at(7, 2, 0), at(7, 2, 1), at(7, 2, 2)], [0, 0, 201]);
+  });
+
+  test('_ico: Kopf mit Anzahl, Größe (256 als 0), 32 bit und fortlaufenden Offsets', () {
+    final ico = ByteData.sublistView(_ico([(16, Uint8List(10)), (256, Uint8List(3))]));
+    expect(ico.lengthInBytes, 6 + 2 * 16 + 13);
+    expect(
+      [ico.getUint16(0, Endian.little), ico.getUint16(2, Endian.little), ico.getUint16(4, Endian.little)],
+      [0, 1, 2],
+    );
+    expect([ico.getUint8(6), ico.getUint8(7), ico.getUint8(22), ico.getUint8(23)], [16, 16, 0, 0]);
+    expect([ico.getUint16(10, Endian.little), ico.getUint16(12, Endian.little)], [1, 32]);
+    expect([ico.getUint32(14, Endian.little), ico.getUint32(18, Endian.little)], [10, 38]);
+    expect([ico.getUint32(30, Endian.little), ico.getUint32(34, Endian.little)], [3, 48]);
+  });
+
   testWidgets('App-Icons erzeugen', (tester) async {
     await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(File('tool/icon/source.webp').readAsBytesSync());

@@ -2,16 +2,22 @@
 -- Im Supabase-Dashboard unter "SQL Editor" komplett einfügen und auf "Run" klicken.
 -- Das Skript kann gefahrlos mehrfach ausgeführt werden.
 --
--- Jede Tabelle hat:
+-- Die Tabellen haben (Ausnahmen siehe unten):
 --   user_id    – wem die Zeile gehört (wird automatisch auf den angemeldeten User gesetzt)
 --   updated_at – Zeitpunkt der letzten Änderung am Gerät
 --   field_times – wann welches Feld zuletzt geändert wurde (JSON, z. B. {"title": "…", "due": "…"}).
 --                 Damit gewinnt bei Konflikten je Feld der neuere Wert statt der ganzen Zeile.
 --   synced_at  – wann die Zeile beim Server angekommen ist (die App lädt nur Neues herunter)
---   deleted    – "Grabstein": gelöschte Einträge bleiben kurz da, damit andere Geräte es erfahren
+--   deleted    – "Grabstein": gelöschte Einträge bleiben als Zeile mit deleted = true stehen, damit
+--                andere Geräte es erfahren. Sie werden nicht automatisch entfernt, weder hier noch am Gerät.
+-- Ausnahmen: habit_logs und settings haben weder field_times noch deleted – dort gewinnt die
+-- ganze Zeile mit dem neueren updated_at; bei habit_logs ersetzt done = false das Löschen.
+-- settings hat keine id, sondern eine Zeile je user_id.
 -- Row Level Security: jeder sieht und ändert nur seine eigenen Zeilen.
 
 -- 1) Tabellen -----------------------------------------------------------------
+-- Row Level Security direkt nach jedem „create table“: Bricht das Skript später ab oder läuft
+-- es nicht als eine Transaktion, steht trotzdem keine Tabelle ohne RLS da.
 
 create table if not exists public.categories (
   id          uuid        primary key,
@@ -24,6 +30,7 @@ create table if not exists public.categories (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.categories enable row level security;
 
 create table if not exists public.tasks (
   id          uuid        primary key,
@@ -39,6 +46,7 @@ create table if not exists public.tasks (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.tasks enable row level security;
 
 create table if not exists public.subtasks (
   id          uuid        primary key,
@@ -51,6 +59,7 @@ create table if not exists public.subtasks (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.subtasks enable row level security;
 
 create table if not exists public.habits (
   id          uuid        primary key,
@@ -63,6 +72,7 @@ create table if not exists public.habits (
   synced_at   timestamptz not null default now(),
   deleted     boolean     not null default false
 );
+alter table public.habits enable row level security;
 
 create table if not exists public.habit_logs (
   habit_id    uuid        not null,
@@ -73,6 +83,7 @@ create table if not exists public.habit_logs (
   synced_at   timestamptz not null default now(),
   primary key (habit_id, day)
 );
+alter table public.habit_logs enable row level security;
 
 create table if not exists public.week_blocks (
   id          uuid        primary key,
@@ -90,6 +101,7 @@ create table if not exists public.week_blocks (
   deleted     boolean     not null default false,
   check (end_min > start_min)
 );
+alter table public.week_blocks enable row level security;
 
 create table if not exists public.board_columns (
   id           uuid        primary key,
@@ -106,6 +118,7 @@ create table if not exists public.board_columns (
   synced_at    timestamptz not null default now(),
   deleted      boolean     not null default false
 );
+alter table public.board_columns enable row level security;
 
 create table if not exists public.settings (
   user_id     uuid        primary key default auth.uid() references auth.users (id) on delete cascade,
@@ -119,10 +132,12 @@ create table if not exists public.settings (
   updated_at  timestamptz not null default now(),
   synced_at   timestamptz not null default now()
 );
+alter table public.settings enable row level security;
 
 -- Längen-Grenzen: Die App begrenzt auf sichtbare Zeichen (30, 200, …). Postgres zählt
--- Codepunkte, und ein Emoji kann aus bis zu ~10 bestehen – daher hier das Zehnfache als
--- reine Schutzgrenze. Auch für schon angelegte Datenbanken neu setzen:
+-- Codepunkte, und ein sichtbares Zeichen kann beliebig viele haben (kein fester Faktor) –
+-- daher hier das Zehnfache, und die App lässt beim Tippen nicht mehr Codepunkte zu
+-- (CodePointLimit in lib/widgets/ui.dart). Auch für schon angelegte Datenbanken neu setzen:
 alter table public.categories  drop constraint if exists categories_name_check;
 alter table public.categories  add  constraint categories_name_check  check (char_length(name) between 1 and 300);
 alter table public.tasks       drop constraint if exists tasks_title_check;
@@ -160,9 +175,18 @@ alter table public.tasks       add  constraint tasks_remind_min_check       chec
 alter table public.week_blocks add column if not exists remind_min smallint not null default -1;
 alter table public.week_blocks drop constraint if exists week_blocks_remind_min_check;
 alter table public.week_blocks add  constraint week_blocks_remind_min_check check (remind_min between -1 and 10080);
+-- Voreinstellung der Kategorie für neue Aufgaben (wie bei Aufgaben):
+alter table public.categories  add column if not exists remind_min smallint not null default 0;
+alter table public.categories  drop constraint if exists categories_remind_min_check;
+alter table public.categories  add  constraint categories_remind_min_check  check (remind_min between -1 and 10080);
 
 -- Die Aufgabe, aus der ein Block entstanden ist (ohne Fremdschlüssel: sie kann gelöscht sein).
 alter table public.week_blocks add column if not exists task_id uuid;
+
+-- Wiederholung einer Aufgabe; leer = nie gewählt (dann zählt der Titel, z. B. „Geburtstag“ → jährlich).
+alter table public.tasks       add column if not exists recurrence text;
+alter table public.tasks       drop constraint if exists tasks_recurrence_check;
+alter table public.tasks       add  constraint tasks_recurrence_check       check (recurrence in ('none', 'daily', 'weekly', 'monthly', 'yearly'));
 
 -- 2) Sync-Regeln: je Feld gewinnt der neuere Wert, synced_at setzt der Server ---
 --
@@ -190,7 +214,17 @@ as $$
 declare
   latest timestamptz;
 begin
-  if times is null or jsonb_typeof(times) <> 'object' or times = '{}'::jsonb then
+  if times is null or jsonb_typeof(times) <> 'object' or times = '{}'::jsonb or updated_at is null then
+    return null;
+  end if;
+  -- Dieselbe Regel wie validFieldTimes in der App: nur Zeitpunkte als Text mit Zeitzone
+  -- (ISO 8601). Der Cast allein nähme auch null, Zahlen, Zeiten ohne Zone und Wörter wie
+  -- now, today oder infinity an.
+  if exists (
+    select 1 from jsonb_each(times)
+    where jsonb_typeof(value) <> 'string'
+       or value #>> '{}' !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$'
+  ) then
     return null;
   end if;
   select max(value::timestamptz) into latest from jsonb_each_text(times);
@@ -198,8 +232,9 @@ begin
     return null;
   end if;
   return times;
-exception when others then
-  -- Unlesbarer Inhalt: wie eine Zeile ohne Zeitstempel behandeln
+exception when data_exception then
+  -- Unlesbarer Inhalt (Klasse 22: kein Datum, Überlauf, unbekannte Zeitzone): wie eine Zeile ohne
+  -- Zeitstempel behandeln. Andere Fehler bleiben sichtbar.
   return null;
 end;
 $$;
@@ -248,11 +283,20 @@ begin
         new := jsonb_populate_record(new, jsonb_build_object('field_times', null));
       end if;
     else
+      -- Zeitstempel von Gruppen, die hier nicht stehen (neuere App-Version): je Schlüssel der
+      -- neuere. Sonst ginge der Stempel verloren, und der jüngste wäre nicht mehr updated_at.
+      for grp in select key from jsonb_each(old_times) union select key from jsonb_each(new_times) loop
+        if not grps ? grp then
+          times := times || jsonb_build_object(grp, greatest((old_times ->> grp)::timestamptz, (new_times ->> grp)::timestamptz));
+        end if;
+      end loop;
       -- Je Gruppe gewinnt der neuere Wert
       for grp, cols in select key, value from jsonb_each(grps) loop
-        new_at := coalesce((new_times ->> grp)::timestamptz, new.updated_at);
+        -- Fehlt die Gruppe in den mitgeschickten Zeitstempeln, kennt der Absender sie nicht
+        -- (ältere App-Version): Sie gilt als nicht geändert und behält ihren Wert.
+        new_at := (new_times ->> grp)::timestamptz;
         old_at := coalesce((old_times ->> grp)::timestamptz, old.updated_at);
-        if new_at > old_at then
+        if new_at is not null and new_at > old_at then
           won   := true;
           times := times || jsonb_build_object(grp, new_at);
         else
@@ -272,6 +316,10 @@ begin
       );
       new := jsonb_populate_record(new, keep);
     end if;
+  elsif grps is not null
+    and public.sync_field_times(to_jsonb(new) -> 'field_times', new.updated_at) is null then
+    -- Neue Zeile: Unbrauchbare Zeitstempel verfallen wie beim Ändern.
+    new := jsonb_populate_record(new, jsonb_build_object('field_times', null));
   end if;
   new.synced_at := now();
   return new;
@@ -284,8 +332,8 @@ declare
   -- Feld-Gruppen je Tabelle (dieselben wie in der App: lib/data/local_db.dart).
   -- Tabellen, die hier fehlen, gewinnen oder verlieren als ganze Zeile.
   field_groups constant jsonb := '{
-    "categories":  {"name": ["name"], "color": ["color"], "offset": ["offset_days"], "list_from": ["list_from"], "position": ["position"], "deleted": ["deleted"]},
-    "tasks":       {"title": ["title"], "notes": ["notes"], "category": ["category_id"], "due": ["due_date", "due_time"], "remind": ["remind_min"], "done": ["done", "done_at"], "deleted": ["deleted"]},
+    "categories":  {"name": ["name"], "color": ["color"], "offset": ["offset_days"], "list_from": ["list_from"], "remind": ["remind_min"], "position": ["position"], "deleted": ["deleted"]},
+    "tasks":       {"title": ["title"], "notes": ["notes"], "category": ["category_id"], "due": ["due_date", "due_time"], "remind": ["remind_min"], "recurrence": ["recurrence"], "done": ["done", "done_at"], "deleted": ["deleted"]},
     "subtasks":    {"title": ["title"], "done": ["done"], "position": ["position"], "deleted": ["deleted"]},
     "habits":      {"name": ["name"], "color": ["color"], "position": ["position"], "deleted": ["deleted"]},
     "week_blocks": {"name": ["name"], "color": ["color"], "time": ["day", "start_min", "end_min", "repeat", "week_start"], "task": ["task_id"], "remind": ["remind_min"], "deleted": ["deleted"]},
@@ -295,6 +343,9 @@ begin
   foreach t in array array['categories', 'tasks', 'subtasks', 'habits', 'habit_logs', 'week_blocks', 'board_columns', 'settings'] loop
     execute format('drop trigger if exists %I on public.%I', t || '_sync_guard', t);
     if field_groups ? t then
+      -- Schutzgrenze für die Zeitstempel je Feld (die App braucht nur wenige hundert Byte)
+      execute format('alter table public.%I drop constraint if exists %I', t, t || '_field_times_check');
+      execute format('alter table public.%I add constraint %I check (field_times is null or octet_length(field_times::text) <= 4000)', t, t || '_field_times_check');
       execute format('create trigger %I before insert or update on public.%I for each row execute function public.sync_guard(%L)', t || '_sync_guard', t, field_groups -> t);
     else
       execute format('create trigger %I before insert or update on public.%I for each row execute function public.sync_guard()', t || '_sync_guard', t);
@@ -313,14 +364,20 @@ begin
     execute format('create policy %I on public.%I for delete to authenticated using ((select auth.uid()) = user_id)', t || '_delete_own', t);
 
     -- 3b) Zugriff über die API freigeben. Neuere Supabase-Projekte machen neue Tabellen nicht
-    -- mehr von selbst sichtbar („permission denied“). Was jemand sieht, regeln weiter die
-    -- Regeln oben: Angemeldete nur ihre eigenen Zeilen, Abgemeldete (anon) gar nichts – die
-    -- App prüft beim Einrichten damit nur, ob die Tabellen da sind.
-    execute format('grant select on public.%I to anon', t);
+    -- mehr von selbst sichtbar („permission denied“), ältere geben anon alle Rechte – die werden
+    -- hier zuerst entzogen. Was jemand sieht, regeln weiter die Regeln oben: Angemeldete nur
+    -- ihre eigenen Zeilen. Abgemeldete (anon) dürfen nur categories lesen (ohne Regel: keine
+    -- Zeile) – damit prüft die App beim Einrichten, ob die Tabellen da sind. Ohne Recht kann
+    -- anon auch keine Realtime-Meldungen der übrigen Tabellen abonnieren.
+    execute format('revoke all on public.%I from anon', t);
+    if t = 'categories' then
+      execute format('grant select on public.%I to anon', t);
+    end if;
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
 
     -- 4) Realtime: andere Geräte bekommen Änderungen sofort mit
-    if not exists (
+    --    (ohne die Publication, z. B. eigener Postgres, entfällt nur dieser Schritt)
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime') and not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
     ) then
@@ -330,7 +387,10 @@ begin
 end;
 $$;
 
--- Die Trigger rufen diese Funktion als angemeldeter Nutzer auf
+-- Die Trigger rufen diese Funktion als angemeldeter Nutzer auf. Das Standardrecht von public (und damit
+-- anon über /rest/v1/rpc) wird entzogen; sync_guard() braucht als Trigger-Funktion gar kein Aufrufrecht.
+revoke execute on function public.sync_field_times(jsonb, timestamptz) from public, anon;
+revoke execute on function public.sync_guard() from public, anon;
 grant execute on function public.sync_field_times(jsonb, timestamptz) to authenticated;
 
 -- Supabase (PostgREST) neue Spalten sofort bekannt machen

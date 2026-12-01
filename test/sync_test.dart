@@ -1,18 +1,35 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/data/settings_store.dart';
+import 'package:todo_liste/data/sql/sql_config.dart';
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/data/sync_service.dart';
 import 'package:todo_liste/util/dates.dart';
 
 import 'fake_supabase.dart';
+
+/// Lokale Datenbank, bei der das Speichern vom Server in [failOnce] einmal scheitert.
+class FlakyDb extends LocalDb {
+  FlakyDb() : super(NativeDatabase.memory());
+  String? failOnce;
+
+  @override
+  Future<void> putAll(TableSpec t, Iterable<Map<String, Object?>> rows, {required bool dirty}) {
+    if (t.name != failOnce) return super.putAll(t, rows, dirty: dirty);
+    failOnce = null;
+    return Future.error(StateError('Datenbank gesperrt'));
+  }
+}
 
 /// Ein „Gerät“: eigene lokale Datenbank, eigene Einstellungen, eigener Sync.
 class Device {
@@ -21,13 +38,28 @@ class Device {
   final SettingsStore settings;
   final SyncService sync;
 
-  static Future<Device> create(FakeSupabase server, {LocalDb? db, String mode = 'cloud'}) async {
+  static Future<Device> create(
+    FakeSupabase server, {
+    LocalDb? db,
+    String mode = 'cloud',
+    Duration requestTimeout = const Duration(seconds: 30),
+    String? owner = testOwner,
+    Connectivity? connectivity,
+  }) async {
     SharedPreferences.resetStatic();
-    SharedPreferences.setMockInitialValues({'sync.v1': '{"mode":"$mode","url":"${server.url}","key":"k"}'});
+    SharedPreferences.setMockInitialValues({
+      'sync.v1': jsonEncode({'mode': mode, 'url': server.url, 'key': 'k', 'owner': owner}),
+    });
     final settings = SettingsStore(await SharedPreferences.getInstance());
     final store = Store(db ?? LocalDb(NativeDatabase.memory()));
     await store.load();
-    final sync = SyncService(store: store, settings: settings, cloud: FakeCloud(server.url));
+    final sync = SyncService(
+      store: store,
+      settings: settings,
+      cloud: FakeCloud(server.url),
+      requestTimeout: requestTimeout,
+      connectivity: connectivity,
+    );
     store.onLocalChange = () {};
     return Device(store, settings, sync);
   }
@@ -36,6 +68,9 @@ class Device {
     await store.refreshPending();
     return store.pending;
   }
+
+  /// Besitzer der lokalen Daten: das Konto von [FakeCloud] am nachgebauten Server.
+  static const testOwner = 'localhost|user-1';
 }
 
 void main() {
@@ -43,8 +78,21 @@ void main() {
   late FakeSupabase server;
   final devices = <Device>[];
 
-  Future<Device> device({LocalDb? db, String mode = 'cloud'}) async {
-    final d = await Device.create(server, db: db, mode: mode);
+  Future<Device> device({
+    LocalDb? db,
+    String mode = 'cloud',
+    Duration requestTimeout = const Duration(seconds: 30),
+    String? owner = Device.testOwner,
+    Connectivity? connectivity,
+  }) async {
+    final d = await Device.create(
+      server,
+      db: db,
+      mode: mode,
+      requestTimeout: requestTimeout,
+      owner: owner,
+      connectivity: connectivity,
+    );
     devices.add(d);
     return d;
   }
@@ -171,6 +219,8 @@ void main() {
     await a.sync.sync();
     expect(server.rows('tasks').map((r) => r['title']), unorderedEquals(['eins', 'drei']));
     expect(a.sync.rejected, 1);
+    expect(a.sync.rejectedCode, '23514');
+    expect(a.sync.lastError, isNull, reason: 'einzelne abgelehnte Zeilen sind kein gescheiterter Abgleich');
     expect(await a.pending(), 1);
 
     // Sobald der Server die Zeile annimmt, geht auch sie durch.
@@ -179,6 +229,236 @@ void main() {
     expect(server.rows('tasks'), hasLength(3));
     expect(a.sync.rejected, 0);
     expect(await a.pending(), 0);
+  });
+
+  test('Fehler, der alle Zeilen trifft (keine Rechte): kein Einzelversand, der Fehler wird gemerkt', () async {
+    final a = await device();
+    final c = cat(a);
+    for (final title in ['eins', 'zwei', 'drei']) {
+      a.store.addTask(title: title, categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    }
+    server
+      ..rejectCode = '42501'
+      ..reject = (table, row) => true;
+    await a.sync.sync();
+    expect(server.calls['POST categories'], 1, reason: 'nicht Zeile für Zeile neu senden');
+    expect(server.calls['POST tasks'], isNull, reason: 'der Abgleich bricht ab');
+    expect(a.sync.lastError, isA<Object>());
+    expect(a.sync.rejected, 0);
+
+    server.reject = null;
+    await a.sync.sync();
+    expect(a.sync.lastError, isNull);
+    expect(server.rows('tasks'), hasLength(3));
+  });
+
+  group('Schreibfehler in späteren Paketen', () {
+    List<Task> many(Device d, int n) => [
+      for (var i = 0; i < n; i++)
+        d.store.addTask(title: 'T$i', categoryId: cat(d), dueDate: today(), dueTime: null, subs: const []),
+    ];
+
+    test('Abbruch nach dem ersten von drei Paketen: der Rest bleibt vorgemerkt, nichts doppelt', () async {
+      final a = await device();
+      many(a, 450);
+      server.failWritesAfter['tasks'] = 1;
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(server.rows('tasks'), hasLength(200));
+      expect(await a.pending(), 250);
+      expect(a.sync.rejected, 0, reason: 'kein Zeilenfehler');
+
+      server.failWritesAfter.clear();
+      await a.sync.sync();
+      expect(a.sync.lastError, isNull);
+      expect(server.rows('tasks').map((r) => r['id']).toSet(), hasLength(450));
+      expect(await a.pending(), 0);
+    });
+
+    test('Abgelehnte Zeile im zweiten Paket: nur sie bleibt liegen', () async {
+      final a = await device();
+      many(a, 450);
+      server.reject = (table, row) => row['title'] == 'T300';
+      await a.sync.sync();
+      expect(server.rows('tasks'), hasLength(449));
+      expect((a.sync.rejected, a.sync.lastError), (1, null));
+      expect(await a.pending(), 1);
+    });
+
+    test('Einstellungen mit einem anderen Fehler als CHECK: kein zweiter Versuch ohne Sprache, Fehler gemerkt', () async {
+      final a = await device();
+      a.settings.update((s) => s.theme = 'ozean');
+      server
+        ..rejectCode = '42501'
+        ..reject = (table, row) => table == 'settings';
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(server.calls['POST settings'], 1);
+      expect(a.settings.dirty, isTrue);
+
+      server.reject = null;
+      await a.sync.sync();
+      expect(a.settings.dirty, isFalse);
+      expect(server.rows('settings').single['theme'], 'ozean');
+    });
+
+    test('Einstellungen: scheitert auch das Senden ohne Sprache, bleibt alles vorgemerkt', () async {
+      final a = await device();
+      a.settings.update((s) => s.theme = 'ozean');
+      server.reject = (table, row) => table == 'settings';
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(server.calls['POST settings'], 2);
+      expect(a.settings.dirty, isTrue);
+    });
+  });
+
+  group('Zusammenspiel gleichzeitiger Abgleiche', () {
+    test('Abgleich während eines laufenden: genau ein Folge-Abgleich, idle wartet auch auf ihn', () async {
+      final a = await device();
+      final c = cat(a);
+      await a.sync.sync();
+      server
+        ..calls.clear()
+        ..stall = const Duration(milliseconds: 10);
+      final first = a.sync.sync();
+      // Während des Abgleichs ändert sich etwas und es wird zweimal nachgefragt.
+      final t = a.store.addTask(title: 'währenddessen', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      // Diese beiden warten auch auf den Folge-Abgleich, darum erst nach `first` abwarten.
+      final again = [a.sync.sync(), a.sync.sync()];
+      await first;
+      expect(a.sync.syncing, isTrue, reason: 'der Folge-Abgleich läuft schon');
+      await Future.wait(again);
+      await a.sync.idle();
+      server.stall = null;
+      expect(a.sync.syncing, isFalse);
+      expect(server.calls['GET settings'], 2, reason: 'erster Abgleich und genau ein Folge-Abgleich');
+      expect(server.rows('tasks').firstWhere((r) => r['id'] == t.id)['title'], 'währenddessen');
+      expect(await a.pending(), 0);
+    });
+
+    test('Wieder online mit wartenden Änderungen: erst BackOnline, nach dem Abgleich AllSynced', () async {
+      final conn = FakeConnectivity();
+      final a = await device(connectivity: conn);
+      await a.sync.start();
+      a.sync.active = true;
+      final c = cat(a);
+      await a.sync.sync();
+      final events = <SyncEvent>[];
+      final sub = a.sync.events.listen(events.add);
+      conn.set(false);
+      await tick();
+      a.store.addTask(title: 'offline', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      await a.store.refreshPending();
+      conn.set(true);
+      await tick();
+      await a.sync.idle();
+      await tick();
+      expect(events.map((e) => e.runtimeType), [WentOffline, BackOnline, AllSynced]);
+      expect(events.whereType<BackOnline>().single.pending, 1);
+      expect(server.rows('tasks').single['title'], 'offline');
+      await sub.cancel();
+    });
+  });
+
+  test('Server antwortet nicht: Zeitgrenze, der Fehler wird gemerkt, später geht alles hoch', () async {
+    final a = await device(requestTimeout: const Duration(milliseconds: 200));
+    a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+    server.stall = const Duration(seconds: 2);
+    await a.sync.sync().timeout(const Duration(seconds: 1));
+    expect(a.sync.syncing, isFalse);
+    expect(a.sync.lastError, isA<TimeoutException>());
+    server.stall = null;
+    await a.sync.sync();
+    expect(a.sync.lastError, isNull);
+    expect(server.rows('tasks').map((r) => r['title']), ['x']);
+  });
+
+  test('Nach einem Fehler: nächster Versuch mit wachsendem Abstand', () {
+    expect([for (var i = 1; i <= 7; i++) SyncService.retryDelay(i).inSeconds], [15, 30, 60, 120, 240, 300, 300]);
+  });
+
+  test('Lokale Daten eines anderen Kontos werden nicht abgeglichen', () async {
+    for (final owner in ['localhost|anderes-konto', null, SettingsStore.unknownOwner]) {
+      final a = await device(owner: owner);
+      a.store.addTask(title: 'fremd', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      await a.sync.sync();
+      expect(server.rows('tasks'), isEmpty, reason: 'Besitzer $owner');
+      expect(a.sync.canLoadOlder, isFalse);
+    }
+    final b = await device();
+    b.store.addTask(title: 'eigen', categoryId: cat(b), dueDate: today(), dueTime: null, subs: const []);
+    await b.sync.sync();
+    expect(server.rows('tasks').map((r) => r['title']), ['eigen']);
+  });
+
+  test('detach: was die Sitzung über den Server gelernt hat, gilt für die nächste nicht', () async {
+    server.unknownColumns.add('remind_min');
+    final a = await device();
+    final events = <SyncEvent>[];
+    final sub = a.sync.events.listen(events.add);
+    final c = a.store.categoryById(cat(a))!;
+    a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+    await a.sync.sync();
+    server
+      ..rejectCode = '42501'
+      ..reject = (table, row) => true;
+    a.store.updateCategory(c, name: 'neu', color: c.color, offset: c.offset);
+    await a.sync.sync();
+    await tick();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1));
+    expect(a.sync.lastError, isNotNull);
+
+    await a.sync.detach();
+    expect(a.sync.lastError, isNull);
+    expect(a.sync.rejected, 0);
+    server.reject = null;
+    final posts = server.calls['POST categories']!;
+    await a.sync.sync();
+    await tick();
+    await sub.cancel();
+    expect(
+      server.calls['POST categories']! - posts,
+      greaterThanOrEqualTo(2),
+      reason: 'erst wieder mit remind_min versucht',
+    );
+    expect(events.whereType<SchemaOutdated>(), hasLength(2), reason: 'Hinweis gilt wieder für die neue Sitzung');
+  });
+
+  test('Schema-Hinweis, bevor jemand zuhört: kommt beim ersten Zuhörer an', () async {
+    server.unknownColumns.add('remind_min');
+    final a = await device();
+    final c = a.store.categoryById(cat(a))!;
+    a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+    await a.sync.sync();
+    final events = <SyncEvent>[];
+    final sub = a.sync.events.listen(events.add);
+    await tick();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1));
+    await a.sync.sync();
+    await tick();
+    await sub.cancel();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1), reason: 'nur einmal je Sitzung');
+  });
+
+  test('Neu verbinden mit demselben Server behält die Vermerke fehlender Spalten, ein anderer nicht', () async {
+    final a = await device();
+    await a.settings.addUnsent('tasks.remind_min');
+    await a.settings.setCloud(CloudConfig(server.url, 'k'));
+    expect(a.settings.unsent, {'tasks.remind_min'});
+    await a.settings.setCloud(const CloudConfig('https://anders.supabase.co', 'k'));
+    expect(a.settings.unsent, isEmpty);
+
+    // Eigene SQL-Datenbank: dasselbe je Datenbank und Benutzer.
+    const db = SqlConfig(kind: SqlKind.postgres, host: 'h', port: 5432, database: 'd', user: 'max', password: 'p');
+    await a.settings.setSql(db);
+    await a.settings.addUnsent('tasks.remind_min');
+    await a.settings.setSql(db);
+    expect(a.settings.unsent, {'tasks.remind_min'});
+    await a.settings.setSql(
+      const SqlConfig(kind: SqlKind.postgres, host: 'h', port: 5432, database: 'd', user: 'eva', password: 'p'),
+    );
+    expect(a.settings.unsent, isEmpty);
   });
 
   test('Sehr viele Aufgaben: Abruf über mehrere Seiten verliert nichts', () async {
@@ -196,6 +476,42 @@ void main() {
     expect(server.calls['GET tasks'], greaterThan(1), reason: 'mehr als eine Seite');
   });
 
+  test('Mehr als eine Seite mit demselben synced_at (Sammel-Änderung): alles kommt an, der Abruf endet', () async {
+    final now = nowUtc();
+    final c = newId();
+    server.seed('tasks', [
+      for (var i = 0; i < 1200; i++)
+        Task(
+          id: newId(),
+          title: 'Aufgabe $i',
+          categoryId: c,
+          dueDate: today(),
+          dueTime: null,
+          done: false,
+          doneAt: null,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+    ], oneStamp: true);
+    server.seed('habit_logs', [
+      for (var i = 0; i < 700; i++)
+        {
+          'habit_id': 'h${i % 3}',
+          'day': isoDate(addDays(today(), -i)),
+          'done': true,
+          'updated_at': now.toIso8601String(),
+        },
+    ], oneStamp: true);
+    final b = await device();
+    await b.sync.sync().timeout(const Duration(seconds: 30));
+    expect(b.sync.lastError, isNull);
+    expect(b.store.tasks, hasLength(1200));
+    expect(server.calls['GET tasks'], 3);
+    for (var i = 0; i < 3; i++) {
+      expect(b.store.habitDoneDays('h$i'), hasLength(i == 0 ? 234 : 233));
+    }
+  });
+
   test('Einstellungen werden abgeglichen', () async {
     final a = await device();
     a.settings.update((s) {
@@ -209,6 +525,134 @@ void main() {
     await b.sync.sync();
     expect(b.settings.theme, 'ozean');
     expect(b.settings.raster, 30);
+  });
+
+  test('Gleiche Einstellung noch einmal wählen ist keine Änderung (DAT36-1)', () async {
+    final a = await device();
+    a.settings.update((s) => s.theme = 'ozean');
+    await a.sync.sync();
+    expect(a.settings.dirty, isFalse);
+    final at = a.settings.updatedAt;
+    a.settings.update((s) => s.theme = 'ozean');
+    expect(a.settings.dirty, isFalse);
+    expect(a.settings.updatedAt, at);
+  });
+
+  test('Lesefehler im Abgleich: hochgeladen ist hochgeladen, der Zeiger bleibt, der nächste Abgleich holt alles', () async {
+    final a = await device();
+    final b = await device();
+    final c = cat(a);
+    a.store.addTask(title: 'eins', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    await a.sync.sync();
+    await b.sync.sync();
+    final cursor = Map.of(b.settings.pullCursor);
+    final events = <SyncEvent>[];
+    final sub = b.sync.events.listen(events.add);
+
+    a.store.addTask(title: 'zwei', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    a.settings.update((s) => s.theme = 'ozean');
+    await a.sync.sync();
+    b.store.addTask(title: 'von B', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    server.failReadsOf.add('subtasks');
+    await b.sync.sync(announce: true);
+    await tick();
+    expect(b.sync.lastError, isNotNull);
+    expect(events.whereType<AllSynced>(), isEmpty);
+    expect(server.rows('tasks').map((r) => r['title']), contains('von B'), reason: 'Warteschlange ging vorher hoch');
+    expect(await b.pending(), 0);
+    expect(b.settings.pullCursor['subtasks'], cursor['subtasks']);
+
+    // Nur die Einstellungen scheitern: der Rest kommt, die Einstellungen beim nächsten Mal.
+    server.failReadsOf
+      ..clear()
+      ..add('settings');
+    await b.sync.sync();
+    expect(b.sync.lastError, isNotNull);
+    expect(b.store.tasks.map((t) => t.title), contains('zwei'));
+    expect(b.settings.theme, isNot('ozean'));
+
+    server.failReadsOf.clear();
+    await b.sync.sync();
+    expect(b.sync.lastError, isNull);
+    expect(b.settings.theme, 'ozean');
+    await sub.cancel();
+  });
+
+  test('Einstellungen auf zwei Geräten nacheinander geändert: der neuere Stand bleibt überall', () async {
+    final a = await device();
+    final b = await device();
+    a.settings.update((s) => s.theme = 'ozean');
+    await a.sync.sync();
+    await b.sync.sync();
+    expect(b.settings.theme, 'ozean');
+    await tick();
+    b.settings.update((s) => s.theme = 'wald');
+    await b.sync.sync();
+    expect((b.settings.theme, b.settings.dirty), ('wald', false), reason: 'eigener, neuerer Stand bleibt');
+    await a.sync.sync();
+    expect((a.settings.theme, a.settings.dirty), ('wald', false));
+    await b.sync.sync();
+    expect(b.settings.theme, 'wald');
+  });
+
+  group('Einstellungen beim Anmelden (DAT26-1, AUTH-6)', () {
+    const owner = 'localhost|user-1';
+
+    Future<void> accountHasSettings() async {
+      final a = await device();
+      a.settings.update((s) {
+        s.theme = 'ozean';
+        s.raster = 30;
+        s.remind = false;
+      });
+      await a.sync.sync();
+    }
+
+    test('Sprache vor dem Anmelden gewählt: die Einstellungen des Kontos bleiben', () async {
+      await accountHasSettings();
+      final b = await device(owner: null);
+      b.settings.update((s) => s.lang = 'en'); // Sprach-Knopf auf dem Willkommen-Bildschirm
+      await b.settings.adoptOwner(owner);
+      await b.sync.sync();
+
+      final row = server.rows('settings').single;
+      expect(row['theme'], 'ozean');
+      expect(row['raster'], 30);
+      expect(row['remind'], false);
+      expect(b.settings.theme, 'ozean');
+      expect(b.settings.raster, 30);
+      expect(b.settings.remind, isFalse);
+      expect(b.settings.dirty, isFalse);
+    });
+
+    test('Kontowechsel: Einstellungen des alten Kontos gehen nicht ins neue', () async {
+      await accountHasSettings();
+      final b = await device(owner: null);
+      await b.settings.adoptOwner('localhost|alt');
+      b.settings.update((s) => s.raster = 5); // noch nicht hochgeladen (offline abgemeldet)
+      await b.settings.adoptOwner(owner);
+      expect(b.settings.dirty, isFalse);
+      await b.sync.sync();
+
+      expect(server.rows('settings').single['raster'], 30);
+      expect(b.settings.raster, 30);
+      expect(b.settings.theme, 'ozean');
+    });
+
+    test('Konto ohne Einstellungen: die am Gerät gewählten werden hochgeladen', () async {
+      final b = await device(owner: null);
+      b.settings.update((s) {
+        s.lang = 'en';
+        s.theme = 'ozean';
+      });
+      await b.settings.adoptOwner(owner);
+      await b.sync.sync();
+
+      final row = server.rows('settings').single;
+      expect(row['lang'], 'en');
+      expect(row['theme'], 'ozean');
+      expect(b.settings.dirty, isFalse);
+    });
   });
 
   test('Server mit älterem schema.sql lehnt die neue Sprache ab: der Rest geht trotzdem durch', () async {
@@ -249,6 +693,138 @@ void main() {
     expect(a.settings.dirty, isFalse);
   });
 
+  test('Sprache ging nicht mit: Einstellungen eines anderen Geräts setzen sie nicht zurück', () async {
+    server.reject = (table, row) => table == 'settings' && !const {null, 'de', 'en'}.contains(row['lang']);
+    final a = await device();
+    a.settings.update((s) => s.lang = 'it');
+    await a.sync.sync();
+    expect(a.settings.langUnsent, isTrue);
+
+    final b = await device();
+    await b.sync.sync();
+    b.settings.update((s) => s.theme = 'ozean');
+    await b.sync.sync();
+
+    await a.sync.sync();
+    expect(a.settings.theme, 'ozean', reason: 'der Rest kommt vom anderen Gerät');
+    expect(a.settings.lang, 'it');
+    expect(a.settings.dirty, isTrue, reason: 'Sprache bleibt vorgemerkt');
+
+    server.reject = null;
+    await a.sync.sync();
+    expect(server.rows('settings').single['lang'], 'it');
+    expect(server.rows('settings').single['theme'], 'ozean');
+    expect(a.settings.dirty, isFalse);
+  });
+
+  test('Sprache nachgereicht nach einem Neustart: der volle Stand ist neuer, andere Geräte übernehmen ihn', () async {
+    server.reject = (table, row) => table == 'settings' && !const {null, 'de', 'en'}.contains(row['lang']);
+    final a = await device();
+    a.settings.update((s) => s.lang = 'it');
+    await a.sync.sync();
+    final withoutLang = server.rows('settings').single['updated_at'];
+    expect(a.settings.langUnsent, isTrue);
+
+    final b = await device();
+    await b.sync.sync();
+    expect(b.settings.updatedAt, DateTime.parse(withoutLang as String));
+
+    // schema.sql ist neu ausgeführt; die App startet neu (neuer SyncService, gleiche Einstellungen).
+    server.reject = null;
+    final restarted = SyncService(store: a.store, settings: a.settings, cloud: FakeCloud(server.url));
+    addTearDown(restarted.dispose);
+    await restarted.sync();
+    final full = server.rows('settings').single;
+    expect(full['lang'], 'it');
+    expect(DateTime.parse(full['updated_at'] as String).isAfter(DateTime.parse(withoutLang)), isTrue);
+    expect(a.settings.langUnsent, isFalse);
+    expect(a.settings.dirty, isFalse);
+
+    await b.sync.sync();
+    expect(b.settings.lang, 'it');
+  });
+
+  group('Upload-Stand und Meldungen (DAT40-5, DAT79-2, DAT74-2, DAT76-1, DAT74-3)', () {
+    test('Wolken-Symbol folgt der Datenbank: abgelehnte bleiben, hochgeladene gehen auch ohne Abruf', () async {
+      final a = await device();
+      final c = cat(a);
+      final ok = a.store.addTask(title: 'eins', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      final bad = a.store.addTask(title: 'kaputt', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      expect(a.store.pendingTaskIds, {ok.id, bad.id});
+      expect(() => a.store.pendingTaskIds.add('x'), throwsUnsupportedError, reason: 'nach außen nur lesbar');
+
+      server.reject = (table, row) => row['title'] == 'kaputt';
+      await a.sync.sync();
+      await a.store.refreshPending();
+      expect(a.store.pendingTaskIds, {bad.id}, reason: 'die abgelehnte Zeile wartet weiter');
+
+      server.reject = null;
+      server.failReads = true;
+      a.store.addTask(title: 'drei', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull, reason: 'der Abruf scheitert');
+      expect(server.rows('tasks').map((r) => r['title']), containsAll(['kaputt', 'drei']));
+      expect(a.store.pendingTaskIds, isEmpty, reason: 'alles ist oben, obwohl der Abruf scheiterte');
+      expect(a.store.pending, 0);
+      server.failReads = false;
+    });
+
+    test('Ankündigung während eines Abgleichs: Meldung und await gelten bis zum Folge-Lauf', () async {
+      final a = await device();
+      final events = <SyncEvent>[];
+      final sub = a.sync.events.listen(events.add);
+      a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      final first = a.sync.sync();
+      expect(a.sync.syncing, isTrue);
+      await a.sync.sync(announce: true);
+      expect(a.sync.syncing, isFalse, reason: 'await sync() wartet auch auf den Folge-Lauf');
+      await first;
+      await tick();
+      await sub.cancel();
+      expect(events.whereType<AllSynced>(), hasLength(1));
+    });
+
+    test('Wieder online: die Zahl kommt frisch aus der Warteschlange', () async {
+      final conn = FakeConnectivity();
+      final a = await device();
+      final sync = SyncService(store: a.store, settings: a.settings, cloud: FakeCloud(server.url), connectivity: conn);
+      addTearDown(sync.dispose);
+      await sync.start();
+      sync.active = true;
+      a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      await a.store.refreshPending();
+      expect(a.store.pending, greaterThan(0));
+      // Hochladen klappt, der Abruf nicht: Der Lauf bricht ab.
+      server.failReads = true;
+      await sync.sync();
+      server.failReads = false;
+
+      final events = <SyncEvent>[];
+      final sub = sync.events.listen(events.add);
+      conn.set(false);
+      await tick();
+      conn.set(true);
+      await tick();
+      await sync.idle();
+      await sub.cancel();
+      expect(events.whereType<BackOnline>().single.pending, 0);
+    });
+
+    test('Nach dispose: kein neuer Lauf, ein laufender endet ohne Fehler', () async {
+      final a = await device();
+      final sync = SyncService(store: a.store, settings: a.settings, cloud: FakeCloud(server.url));
+      a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+      final running = sync.sync();
+      sync.schedule();
+      sync.dispose();
+      await running;
+      sync.schedule();
+      await sync.sync();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(sync.syncing, isFalse);
+    });
+  });
+
   test('Realtime: das eigene Echo stößt keinen neuen Abgleich an', () async {
     final a = await device();
     a.settings.update((s) => s.theme = 'ozean');
@@ -267,6 +843,44 @@ void main() {
     expect(a.sync.bringsNews('unbekannt', row), isTrue);
   });
 
+  test('Realtime: Haken und Zeilen ohne lesbaren Zeitstempel', () async {
+    final a = await device();
+    a.store.addHabit(name: 'Wasser', color: '#3D9BE9');
+    a.store.toggleHabitDay(a.store.habits.single.id, isoDate(today()));
+    await a.sync.sync();
+    final log = server.rows('habit_logs').single;
+    expect(a.sync.bringsNews('habit_logs', log), isFalse, reason: 'eigener Haken');
+    final later = DateTime.parse(log['updated_at']! as String).add(const Duration(seconds: 1)).toIso8601String();
+    expect(a.sync.bringsNews('habit_logs', {...log, 'updated_at': later}), isTrue, reason: 'anderes Gerät');
+
+    final t = a.store.addTask(title: 'Referat', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+    await a.sync.sync();
+    expect(a.sync.bringsNews('tasks', {'id': t.id, 'updated_at': 'kaputt'}), isTrue, reason: 'im Zweifel abgleichen');
+  });
+
+  test('Server ohne eine Pflicht-Spalte (sehr altes schema.sql): Hinweis einmal, die Aufgabe wartet', () async {
+    server.unknownColumns.add('notes');
+    final a = await device();
+    final events = <SyncEvent>[];
+    final sub = a.sync.events.listen(events.add);
+    final c = cat(a);
+    a.store.addTask(title: 'Referat', categoryId: c, dueDate: today(), dueTime: null, subs: const []);
+    await a.sync.sync();
+    await a.sync.sync();
+    await tick();
+    expect(events.whereType<SchemaOutdated>(), hasLength(1));
+    expect(server.rows('tasks'), isEmpty);
+    expect(server.rows('categories').map((r) => r['id']), contains(c), reason: 'andere Tabellen gehen durch');
+    expect(await a.pending(), 1);
+    expect(server.calls['POST tasks'], lessThanOrEqualTo(4), reason: 'kein endloses Wiederholen');
+
+    server.unknownColumns.clear();
+    await a.sync.sync();
+    expect(server.rows('tasks'), hasLength(1));
+    expect(await a.pending(), 0);
+    await sub.cancel();
+  });
+
   test('Neustart: die Warteschlange überlebt und wird später hochgeladen', () async {
     final db = LocalDb(NativeDatabase.memory());
     final a = await device(db: db);
@@ -280,6 +894,38 @@ void main() {
     await again.sync.sync();
     expect(server.rows('tasks').single['title'], 'offline');
     expect(await again.pending(), 0);
+  });
+
+  test('Wolken-Symbol (pendingTaskIds): nach Änderung, nach Neustart und bis zum Upload', () async {
+    final db = LocalDb(NativeDatabase.memory());
+    final a = await device(db: db);
+    a.sync.online = false;
+    final t = a.store.addTask(
+      title: 'offline',
+      categoryId: cat(a),
+      dueDate: today(),
+      dueTime: null,
+      subs: const [(title: 'Teil', done: false)],
+    );
+    expect(a.store.pendingTaskIds, {t.id});
+    await a.store.flush();
+
+    final again = await device(db: db); // „App neu gestartet“
+    expect(again.store.pendingTaskIds, {t.id}, reason: 'aus der Warteschlange der lokalen Datenbank');
+    await again.sync.sync();
+    expect(again.store.pendingTaskIds, isEmpty);
+
+    // Nur eine Unteraufgabe geändert: die Aufgabe bekommt das Symbol.
+    again.sync.online = false;
+    again.store.toggleSub(again.store.taskById(t.id)!.subs.single);
+    expect(again.store.pendingTaskIds, {t.id});
+  });
+
+  test('Kategorie einer Aufgabe ohne jede Kategorie am Gerät: Platzhalter statt Absturz', () async {
+    final a = await device();
+    expect(a.store.categories, isEmpty);
+    final c = a.store.catOf('gibt-es-nicht');
+    expect((c.id, c.name, c.offset), ('gibt-es-nicht', '', 0));
   });
 
   test('Ohne Anmeldung wird nichts übertragen', () async {
@@ -330,6 +976,76 @@ void main() {
 
       await a.sync.sync();
       expect(server.rows('tasks').firstWhere((r) => r['id'] == old.id)['synced_at'], syncedAt);
+    });
+
+    test('Änderung während des Auslagerns: diesmal nichts, beim nächsten Mal schon', () async {
+      final db = _HookDb();
+      final a = await device(db: db);
+      final old = oldDone(a, 'alt', daysAgo: 6);
+      await a.sync.sync();
+      expect(await localIds(a, tasksTable), contains(old.id), reason: 'noch nicht alt genug');
+      final real = clock;
+      clock = () => real().add(const Duration(days: 2));
+      try {
+        // Genau während der Abfrage der Warteschlange kommt eine Änderung dazu.
+        db.onDirtyTaskIds = () {
+          db.onDirtyTaskIds = null;
+          a.store.addTask(title: 'zwischendurch', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
+        };
+        expect(await a.store.archiveOldDone(), 0);
+        expect(await localIds(a, tasksTable), contains(old.id));
+        await a.sync.sync();
+        expect(await localIds(a, tasksTable), isNot(contains(old.id)));
+      } finally {
+        clock = real;
+      }
+    });
+
+    test('Gelöschte alte Aufgabe: nur der Zähler bleibt, nichts zum Nachladen', () async {
+      final a = await device();
+      final old = oldDone(a, 'alt');
+      a.sync.online = false;
+      a.store.deleteTask(a.store.taskById(old.id)!);
+      a.sync.online = true;
+      final before = stats(a.store);
+      await a.sync.sync();
+      expect(await localIds(a, tasksTable), isEmpty);
+      expect(a.store.taskById(old.id), isNull, reason: 'gelöscht bleibt gelöscht, nicht unter den älteren');
+      expect(a.store.olderWaiting(), 0);
+      expect(stats(a.store), before);
+      expect(server.rows('tasks').single['deleted'], true);
+    });
+
+    test('Ausgelagerte Aufgabe bearbeitet: nur das geänderte Feld setzt sich am Server durch', () async {
+      final a = await device();
+      final t = oldDone(a, 'alt');
+      await a.sync.sync();
+      expect(a.store.taskById(t.id), isNotNull, reason: 'bleibt in der Sitzung zu sehen');
+      expect(await localIds(a, tasksTable), isEmpty);
+
+      final b = await device();
+      await b.sync.sync();
+      expect(await b.sync.loadOlderDone(), isTrue);
+      final onB = b.store.taskById(t.id)!;
+      await tick();
+      b.store.updateTask(onB, title: 'Titel von B', categoryId: t.categoryId, dueDate: t.dueDate, dueTime: null, subs: const []);
+      await b.sync.sync();
+
+      await tick();
+      final onA = a.store.taskById(t.id)!;
+      a.store.updateTask(
+        onA,
+        title: onA.title,
+        categoryId: t.categoryId,
+        dueDate: t.dueDate,
+        dueTime: null,
+        subs: const [],
+        notes: 'Notiz von A',
+      );
+      await a.sync.sync();
+      final row = server.rows('tasks').single;
+      expect((row['title'], row['notes']), ('Titel von B', 'Notiz von A'));
+      expect(a.store.taskById(t.id)!.title, 'Titel von B');
     });
 
     test('Eine Unteraufgabe in der Warteschlange hält die ganze Aufgabe am Gerät', () async {
@@ -442,8 +1158,10 @@ void main() {
       expect(b.store.olderWaiting(), 620 - SyncService.olderPage);
       expect(await localIds(b, tasksTable), hasLength(1));
       // Für den Export: alle übrigen, ohne sie in die Liste zu laden.
-      final rest = (await b.sync.fetchOlderDone())!;
+      final older = (await b.sync.fetchOlderDone())!;
+      final rest = older.tasks;
       expect(rest, hasLength(620 - SyncService.olderPage));
+      expect(older.missing, 0);
       expect(b.store.tasksWithOlder, hasLength(1 + SyncService.olderPage));
       expect([...b.store.tasksWithOlder, ...rest].where((t) => t.subs.isNotEmpty), hasLength(3));
       expect(b.store.olderWaiting(), 620 - SyncService.olderPage);
@@ -539,12 +1257,146 @@ void main() {
       b.sync.online = false;
       expect(b.sync.canLoadOlder, isFalse);
       expect(await b.sync.loadOlderDone(), isFalse);
+      final reads = server.calls['GET tasks'];
+      expect(await b.sync.fetchOlderDone(), isNull, reason: 'offline mit wartenden Aufgaben');
+      expect(server.calls['GET tasks'], reads, reason: 'offline keine Anfrage');
       b.sync.online = true;
       server.failReads = true;
-      expect(await b.sync.loadOlderDone(), isFalse);
-      expect(await b.sync.fetchOlderDone(), isNull);
+      final log = <String>[];
+      final original = debugPrint;
+      debugPrint = (m, {wrapWidth}) => log.add(m ?? '');
+      try {
+        expect(await b.sync.loadOlderDone(), isFalse);
+        expect(await b.sync.fetchOlderDone(), isNull);
+      } finally {
+        debugPrint = original;
+      }
+      // Mit Fehlercode, damit sich das Log auswerten lässt (Befund ERR-12).
+      expect(log, everyElement(startsWith('Nachladen fehlgeschlagen: PostgrestException code=')));
+      expect(log, hasLength(2));
+      expect(log.where((l) => l.contains('ParallelWaitError')), isEmpty);
       expect(b.store.olderWaiting(), 1);
       server.failReads = false;
+      expect(await b.sync.loadOlderDone(), isTrue);
+      expect(b.store.olderWaiting(), 0);
+      // Nichts mehr offen: leeres Ergebnis, auch offline.
+      b.sync.online = false;
+      final none = (await b.sync.fetchOlderDone())!;
+      expect(none.tasks, isEmpty);
+      expect(none.missing, 0);
+    });
+
+    test('Abmeldung während des Wartens: Nachladen meldet Fehler statt „gibt es nicht mehr“ (DATV03-1)', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+
+      final running = b.sync.sync();
+      final fetch = b.sync.fetchOlderDone();
+      final load = b.sync.loadOlderDone();
+      (b.sync.cloud as FakeCloud).signedIn = false;
+      await running;
+      expect(await fetch, isNull);
+      expect(await load, isFalse);
+      expect(b.store.olderWaiting(), 1, reason: 'nichts als „fehlt am Server“ gemerkt');
+    });
+
+    test('Nachladen: zweiter Aufruf während des Ladens tut nichts, der Ladekreis-Merker stimmt', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.calls.clear();
+      var notified = 0;
+      b.sync.addListener(() => notified++);
+      server.stall = const Duration(milliseconds: 20);
+      final first = b.sync.loadOlderDone();
+      expect(b.sync.loadingOlder, isTrue);
+      expect(await b.sync.loadOlderDone(), isFalse, reason: 'läuft schon');
+      expect(await first, isTrue);
+      expect(b.sync.loadingOlder, isFalse);
+      expect(notified, 2);
+      expect((server.calls['GET tasks'], server.calls['GET subtasks']), (1, 1));
+
+      server.calls.clear();
+      expect(await b.sync.loadOlderDone(), isTrue, reason: 'nichts mehr zu laden');
+      expect(server.calls, isEmpty);
+      server.stall = null;
+    });
+
+    test('Nachladen scheitert: der Ladekreis-Merker geht wieder aus', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.failReads = true;
+      expect(await b.sync.loadOlderDone(), isFalse);
+      expect(b.sync.loadingOlder, isFalse);
+      server.failReads = false;
+    });
+
+    test('Abgleich während des Nachladens: das Nachladen fragt noch einmal und zeigt den neuen Stand', () async {
+      final a = await device();
+      final t = oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      await tick();
+      var reads = 0;
+      server.onRead = (uri) async {
+        if (uri.pathSegments.last != 'tasks' || !(uri.queryParameters['id'] ?? '').startsWith('in.')) return;
+        if (++reads > 1) return;
+        // Die erste Antwort ist schon fertig (alter Stand). Jetzt ändert A, und B gleicht ab.
+        a.store.updateTask(
+          a.store.taskById(t.id) ?? t,
+          title: 'alt',
+          categoryId: t.categoryId,
+          dueDate: t.dueDate,
+          dueTime: null,
+          subs: const [],
+          notes: 'neu',
+        );
+        await a.sync.sync();
+        unawaited(b.sync.sync());
+      };
+      expect(await b.sync.loadOlderDone(), isTrue);
+      server.onRead = null;
+      expect(reads, 2, reason: 'eine Wiederholung nach dem Abgleich');
+      expect(b.store.taskById(t.id)!.notes, 'neu');
+    });
+
+    test('Abgleich bei jedem Lesen: das Nachladen kehrt nach drei Versuchen trotzdem zurück', () async {
+      final a = await device();
+      oldDone(a, 'alt');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      var reads = 0;
+      server.onRead = (uri) async {
+        if (uri.pathSegments.last != 'tasks' || !(uri.queryParameters['id'] ?? '').startsWith('in.')) return;
+        reads++;
+        unawaited(b.sync.sync());
+      };
+      expect(await b.sync.loadOlderDone(), isTrue);
+      server.onRead = null;
+      await b.sync.idle();
+      expect(reads, 3);
+    });
+
+    test('Nur die Unteraufgaben scheitern: Nachladen meldet den Fehler, die Aufgabe bleibt zum Nachladen', () async {
+      final a = await device();
+      oldDone(a, 'alt', subs: const [(title: 'Teil', done: true)]);
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.unknownTables.add('subtasks');
+      expect(await b.sync.loadOlderDone(), isFalse);
+      server.unknownTables.clear();
+      expect(b.store.olderWaiting(), 1);
       expect(await b.sync.loadOlderDone(), isTrue);
       expect(b.store.olderWaiting(), 0);
     });
@@ -584,6 +1436,96 @@ void main() {
       await again.load();
       expect(again.olderWaiting(), 0);
       expect(again.tasks.single.subs, hasLength(1));
+    });
+
+    test('Zurückkehrende Aufgabe: scheitert das Speichern ihrer Unteraufgaben, kommen sie beim nächsten Mal', () async {
+      final db = FlakyDb();
+      final a = await device(db: db);
+      final old = oldDone(a, 'alt', subs: [(title: 'Teil', done: true)]);
+      await a.sync.sync();
+      expect(await localIds(a, tasksTable), isEmpty);
+      // Später ändert sich eine andere Unteraufgabe: Der Abruf der Unteraufgaben ist danach
+      // weit über die alte hinaus und bringt sie nicht von selbst noch einmal.
+      server.advance(const Duration(minutes: 1));
+      a.store.addTask(
+        title: 'neu',
+        categoryId: cat(a),
+        dueDate: today(),
+        dueTime: null,
+        subs: [(title: 'x', done: false)],
+      );
+      await a.sync.sync();
+      server.advance(const Duration(minutes: 1));
+      final b = await device();
+      await b.sync.sync();
+      await b.sync.loadOlderDone();
+      await tick();
+      b.store.toggleTask(b.store.taskById(old.id)!);
+      await b.sync.sync();
+
+      db.failOnce = 'subtasks';
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      await a.sync.sync();
+      expect(a.sync.lastError, isNull);
+      expect(a.store.taskById(old.id)!.subs.single.title, 'Teil');
+      expect(await localIds(a, subtasksTable), hasLength(2));
+    });
+
+    test('Nachladen mit „Max Rows“ am Server: alle Unteraufgaben kommen', () async {
+      final a = await device();
+      final old = oldDone(a, 'alt', subs: [for (var i = 0; i < 25; i++) (title: 'Teil $i', done: true)]);
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.maxRows = 10;
+      expect(await b.sync.loadOlderDone(), isTrue);
+      expect(b.store.taskById(old.id)!.subs, hasLength(25));
+    });
+
+    test('Export: ältere Aufgaben, die der Server nicht mehr liefert, werden gezählt', () async {
+      final a = await device();
+      final one = oldDone(a, 'eins');
+      oldDone(a, 'zwei');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      server.rows('tasks').removeWhere((r) => r['id'] == one.id);
+      final older = (await b.sync.fetchOlderDone())!;
+      expect(older.tasks.map((t) => t.title), ['zwei']);
+      expect(older.missing, 1);
+    });
+
+    test('Export während „ältere laden“: keine Aufgabe doppelt (DAT88-3)', () async {
+      final a = await device();
+      oldDone(a, 'eins');
+      oldDone(a, 'zwei');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      final loading = b.sync.loadOlderDone();
+      final older = (await b.sync.fetchOlderDone())!;
+      expect(await loading, isTrue);
+      final ids = [...b.store.tasksWithOlder, ...older.tasks].map((t) => t.id).toList();
+      expect(ids, hasLength(ids.toSet().length));
+      expect(ids, hasLength(2));
+      expect(older.missing, 0);
+    });
+
+    test('Export während eines Abgleichs: Merkzettel aus dem Abgleich fehlen nicht (DAT88-2)', () async {
+      final a = await device();
+      oldDone(a, 'eins');
+      await a.sync.sync();
+      final b = await device();
+      await b.sync.sync();
+      oldDone(a, 'zwei');
+      await a.sync.sync();
+      // Der Abgleich bringt den Merkzettel für „zwei“ erst, während der Export schon wartet.
+      final syncing = b.sync.sync();
+      final older = (await b.sync.fetchOlderDone())!;
+      await syncing;
+      expect(older.tasks.map((t) => t.title).toSet(), {'eins', 'zwei'});
+      expect(older.missing, 0);
     });
 
     test('Bearbeiten und Löschen einer nachgeladenen Aufgabe kommen am Server an', () async {
@@ -879,6 +1821,18 @@ void main() {
       expect(times['due'], isNot(times['title']), reason: 'nur der Titel wurde geändert');
     });
 
+    test('Unlesbare Zeitstempel am Gerät halten den Abgleich nicht an (DAT80-1)', () async {
+      final db = LocalDb(NativeDatabase.memory());
+      final a = await device(db: db);
+      final t = add(a, 'Start');
+      await a.store.flush();
+      await db.customStatement("UPDATE tasks SET field_times = 'x', title = 'kaputt', dirty = 1");
+      await a.sync.sync();
+      expect(serverTask(t.id)['title'], 'kaputt');
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
+    });
+
     test('Server mit älterem schema.sql: es geht ohne field_times weiter, einmal mit Hinweis', () async {
       server.knowsFieldTimes = false;
       final a = await device();
@@ -920,6 +1874,43 @@ void main() {
       expect(a.sync.rejected, 0);
       // Am Gerät bleibt die Verbindung zur Aufgabe.
       expect(a.store.blocks.single.taskId, t.id);
+    });
+
+    test('Fehlende Spalte von der Datenbank gemeldet (42703): Blöcke gehen ohne die Aufgabe hoch', () async {
+      // Befund DAT81-2: bisher galt nur PGRST204 als „Spalte fehlt“.
+      server.unknownColumns.add('task_id');
+      server.columnErrorFromPostgres = true;
+      final a = await device();
+      final t = add(a, 'Referat');
+      a.store.addBlocks(
+        name: 'Referat',
+        color: '#3D9BE9',
+        days: [0],
+        start: 480,
+        end: 540,
+        repeat: false,
+        weekStart: today(),
+        taskId: t.id,
+      );
+      await a.sync.sync();
+      expect(server.tables['week_blocks']!.single.containsKey('task_id'), isFalse);
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
+    });
+
+    test('meldet der Server subtasks.task_id als unbekannt, geht keine Unteraufgabe ohne Aufgabe hoch', () async {
+      server.unknownColumns.add('task_id');
+      final a = await device();
+      a.store.addTask(
+        title: 'Referat',
+        categoryId: cat(a),
+        dueDate: today(),
+        dueTime: null,
+        subs: [(title: 'Teil 1', done: false)],
+      );
+      await a.sync.sync();
+      expect(server.tables['subtasks'] ?? const [], isEmpty);
+      expect(await a.pending(), greaterThan(0));
     });
 
     test('Benachrichtigung kommt an und verträgt sich mit einem neuen Titel vom anderen Gerät', () async {
@@ -964,6 +1955,93 @@ void main() {
       expect(a.store.taskById(t.id)!.remind, 30);
     });
 
+    test('Kategorie: Voreinstellung der Benachrichtigung kommt an, auch wenn schema.sql erst später läuft', () async {
+      server.unknownColumns.add('remind_min');
+      final a = await device();
+      final c = a.store.categoryById(cat(a))!;
+      a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+      await a.sync.sync();
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
+
+      // schema.sql: die Spalte kommt mit Standardwert dazu, der Wert geht nach.
+      server.unknownColumns.clear();
+      for (final r in server.rows('categories')) {
+        r['remind_min'] = 0;
+      }
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(server.rows('categories').singleWhere((r) => r['id'] == c.id)['remind_min'], 45);
+      final b = await device();
+      await b.sync.sync();
+      expect(b.store.categoryById(c.id)!.remind, 45);
+    });
+
+    test('Vermerk „Spalte fehlt am Server“ fällt erst nach gelungenem Upload weg', () async {
+      server.unknownColumns.add('remind_min');
+      final a = await device();
+      final c = a.store.categoryById(cat(a))!;
+      a.store.updateCategory(c, name: c.name, color: c.color, offset: c.offset, remind: 45);
+      await a.sync.sync();
+      expect(a.settings.unsent, {'categories.remind_min'});
+
+      server.unknownColumns.clear();
+      for (final r in server.rows('categories')) {
+        r['remind_min'] = 0;
+      }
+      // Der Abruf bringt die Spalte, das Nachsenden scheitert.
+      server
+        ..rejectCode = '42501'
+        ..reject = (table, row) => true;
+      await a.sync.sync();
+      expect(a.sync.lastError, isNotNull);
+      expect(a.settings.unsent, {'categories.remind_min'}, reason: 'sonst ginge der Wert nie hoch');
+
+      server.reject = null;
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(server.rows('categories').singleWhere((r) => r['id'] == c.id)['remind_min'], 45);
+      expect(a.settings.unsent, isEmpty);
+    });
+
+    test('Wiederholung kommt an, auch wenn schema.sql erst später läuft', () async {
+      server.unknownColumns.add('recurrence');
+      final a = await device();
+      final t = a.store.addTask(
+        title: 'Miete',
+        categoryId: cat(a),
+        dueDate: today(),
+        dueTime: null,
+        recurrence: Recurrence.monthly,
+        subs: const [],
+      );
+      final birthday = add(a, 'Max Mustermanns Geburtstag');
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(await a.pending(), 0);
+      expect(a.sync.rejected, 0);
+      expect(serverTask(t.id).containsKey('recurrence'), isFalse);
+      expect(a.store.taskById(t.id)!.recurrence, Recurrence.monthly, reason: 'bleibt am Gerät');
+
+      // Ein Gerät am alten Server: Der Geburtstag wiederholt sich dort weiter nach dem Titel.
+      final b = await device();
+      await b.sync.sync();
+      expect(b.store.taskById(birthday.id)!.recurrence, isNull);
+
+      // schema.sql: die Spalte kommt leer dazu, der Wert geht nach.
+      server.unknownColumns.clear();
+      for (final r in server.rows('tasks')) {
+        r['recurrence'] = null;
+      }
+      await a.sync.sync();
+      await a.sync.sync();
+      expect(serverTask(t.id)['recurrence'], 'monthly');
+      expect(serverTask(birthday.id)['recurrence'], isNull);
+      await b.sync.sync();
+      expect(b.store.taskById(t.id)!.recurrence, Recurrence.monthly);
+      expect(a.store.taskById(t.id)!.recurrence, Recurrence.monthly);
+    });
+
     for (final restart in [false, true]) {
       test('schema.sql erst später ausgeführt (${restart ? 'App neu gestartet' : 'App offen'}): '
           'die Benachrichtigung geht nach', () async {
@@ -1002,6 +2080,9 @@ void main() {
         for (final r in server.rows('week_blocks')) {
           r['remind_min'] = remindNone;
           r['task_id'] = null;
+        }
+        for (final r in server.rows('categories')) {
+          r['remind_min'] = 0;
         }
         if (restart) {
           final before = a.settings.unsent;
@@ -1159,5 +2240,91 @@ void main() {
       };
       expect(inSql, inApp);
     });
+
+    test('schema.sql entzieht anon das Aufrufrecht der Sync-Funktionen (AUTH-10)', () {
+      final sql = File('supabase/schema.sql').readAsStringSync();
+      expect(sql, contains('revoke execute on function public.sync_field_times(jsonb, timestamptz) from public, anon;'));
+      expect(sql, contains('revoke execute on function public.sync_guard() from public, anon;'));
+    });
+
+    // TSW03-1: Bricht das Skript zwischen „create table“ und dem RLS-Block ab, darf keine Tabelle
+    // ohne RLS stehen bleiben.
+    test('schema.sql schaltet RLS direkt nach jedem create table ein', () {
+      final sql = File('supabase/schema.sql').readAsStringSync().replaceAll('\r\n', '\n');
+      final created = RegExp(r'^create table if not exists public\.(\w+) \(\n[\s\S]*?^\);\n(.*)$', multiLine: true)
+          .allMatches(sql)
+          .toList();
+      expect(created.map((m) => m[1]).toSet(), {for (final t in syncTables) t.name, 'settings'});
+      for (final m in created) {
+        expect(m[2], 'alter table public.${m[1]} enable row level security;', reason: m[1]);
+      }
+      expect(sql.trimRight().split('\n').last, "notify pgrst, 'reload schema';");
+    });
+
+    // TSW06-1, AUTH-8: anon braucht nur categories (Verbindungstest in cloud.dart); ältere Projekte
+    // geben anon von selbst alle Rechte, die müssen weg.
+    test('schema.sql gibt anon nur Lesen auf categories', () {
+      final sql = File('supabase/schema.sql').readAsStringSync().replaceAll('\r\n', '\n');
+      final anon = RegExp(r'^.*\banon\b.*$', multiLine: true)
+          .allMatches(sql)
+          .map((m) => m[0]!.trim())
+          .where((l) => !l.startsWith('--'))
+          .toList();
+      expect(anon, [
+        "execute format('revoke all on public.%I from anon', t);",
+        "execute format('grant select on public.%I to anon', t);",
+        // AUTH-10: entzieht nur Rechte
+        'revoke execute on function public.sync_field_times(jsonb, timestamptz) from public, anon;',
+        'revoke execute on function public.sync_guard() from public, anon;',
+      ]);
+      expect(sql, contains("if t = 'categories' then\n      execute format('grant select on public.%I to anon', t);\n    end if;"));
+      expect(sql.indexOf('revoke all on public.%I from anon'), lessThan(sql.indexOf('grant select on public.%I to anon')));
+    });
+
+    test('Die erlaubten Werte in schema.sql sind dieselben wie in der App', () {
+      final sql = File('supabase/schema.sql').readAsStringSync();
+      // Jede Stelle (Tabelle anlegen und spätere `alter table`) muss dieselbe Liste haben.
+      void choices(String col, List<Object> app) {
+        final found = [
+          for (final m in RegExp(r'\b' + col + r' in \(([^)]*)\)').allMatches(sql))
+            [for (final v in m[1]!.split(',')) v.trim().replaceAll("'", '')],
+        ];
+        expect(found, isNotEmpty, reason: col);
+        expect(found, everyElement([for (final v in app) v is Enum ? v.name : '$v']), reason: col);
+      }
+
+      void range(String col, (int, int) app) {
+        final found = [
+          for (final m in RegExp(r'\b' + col + r' between (-?\d+) and (\d+)').allMatches(sql))
+            (int.parse(m[1]!), int.parse(m[2]!)),
+        ];
+        expect(found, isNotEmpty, reason: col);
+        expect(found, everyElement(app), reason: col);
+      }
+
+      choices('lang', SettingsStore.languages);
+      choices('mode', AppMode.values);
+      choices('raster', SettingsStore.rasterChoices);
+      range('day_start', (SettingsStore.dayStartMin, SettingsStore.dayStartMax));
+      range('day_end', (SettingsStore.dayEndMin, SettingsStore.dayEndMax));
+      choices('list_from', ListFrom.values);
+      choices('status', ColumnStatus.values);
+      choices('recurrence', Recurrence.values);
+      range('remind_min', (remindNone, remindMax));
+    });
   });
+}
+
+/// Lokale Datenbank, die während der Abfrage der Warteschlange etwas tun kann.
+class _HookDb extends LocalDb {
+  _HookDb() : super(NativeDatabase.memory());
+
+  void Function()? onDirtyTaskIds;
+
+  @override
+  Future<Set<String>> dirtyTaskIds() async {
+    final ids = await super.dirtyTaskIds();
+    onDirtyTaskIds?.call();
+    return ids;
+  }
 }

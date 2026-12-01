@@ -8,12 +8,22 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Auto-Update: die geprüfte APK an den Installer des Systems übergeben -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Keine Sicherung ins Google-Konto und keine Übertragung auf ein neues Gerät: Aufgaben,
+         Datenbank-Zugang und Anmelde-Sitzung bleiben am Gerät (siehe docs/datenschutz.md).
+         allowBackup/fullBackupContent bis Android 11, dataExtractionRules ab Android 12. -->
     <application
         android:label="ToDo Planer"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:supportsRtl="true">
+        <!-- Voller Klassenname statt ".MainActivity": Kann flutter die gebaute APK nicht lesen, nimmt es
+             die ID aus dem Namespace-Rückfall in build.gradle.kts (.debug) und startet dann
+             at.todoliste.todo_liste.debug/at.todoliste.todo_liste.MainActivity – nie die echte App. -->
         <activity
-            android:name=".MainActivity"
+            android:name="at.todoliste.todo_liste.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
@@ -29,6 +39,8 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Keine Routen aus fremden Start-Intents übernehmen (siehe MainActivity) -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -71,8 +83,15 @@
         </receiver>
         <!-- Gewohnheit im Widget abhaken -->
         <receiver android:name=".widgets.HabitToggleReceiver" android:exported="false" />
-        <!-- Widgets zur nächsten Abgabe-Uhrzeit bzw. um Mitternacht neu zeichnen -->
-        <receiver android:name=".widgets.WidgetRefreshReceiver" android:exported="false" />
+        <!-- Widgets zur nächsten Abgabe-Uhrzeit bzw. um Mitternacht neu zeichnen – und sobald Uhrzeit
+             oder Zeitzone verstellt werden (der Wecker steht sonst auf der alten Ortszeit). Beides
+             sendet nur das System, darum bleibt der Empfänger für andere Apps gesperrt. -->
+        <receiver android:name=".widgets.WidgetRefreshReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- Einstellungen eines Widgets; nur der Startbildschirm darf sie öffnen -->
         <activity
             android:name=".widgets.WidgetConfigActivity"

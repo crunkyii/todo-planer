@@ -5,6 +5,11 @@
 ## Nur auf diesem Gerät
 
 In diesem Modus bleibt alles in einer SQLite-Datenbank am Gerät. Es wird nichts abgeglichen und nichts übertragen.
+Die Datei liegt bei den App-Daten des Geräts, nicht in einem Ordner, den OneDrive & Co. abgleichen:
+unter Windows `%LOCALAPPDATA%\at.todoliste\todo_liste\todo_liste.sqlite`, unter Linux
+`~/.local/share/at.todoliste.todo_liste/`, unter Android im privaten Ordner der App. Frühere Versionen legten sie
+unter Windows und Linux in *Dokumente* ab; beim ersten Start wird sie von dort kopiert, die alte Datei bleibt liegen
+und kann danach gelöscht werden.
 
 ## Auf allen Geräten
 
@@ -32,11 +37,14 @@ Die mit dem Installer installierte Windows-App und die Android-App von der Relea
 | Internet | Abgleich mit deiner Supabase-Datenbank (nur im Modus „Auf allen Geräten“) und Update-Prüfung |
 | Benachrichtigungen | Erinnerungen für Aufgaben mit Uhrzeit |
 | Start nach dem Einschalten | Geplante Erinnerungen nach einem Neustart wiederherstellen |
+| Wecker und Erinnerungen (`SCHEDULE_EXACT_ALARM`) | Erinnerungen auf die Minute genau zustellen statt irgendwann in den Minuten danach |
+| Netzwerkstatus (`ACCESS_NETWORK_STATE`, kommt über ein Paket) | Erkennen, ob das Gerät online ist (für den Abgleich und den Offline-Hinweis) |
+| Vibration (`VIBRATE`, kommt über ein Paket) | Vibrieren bei Benachrichtigungen |
 | Apps installieren (`REQUEST_INSTALL_PACKAGES`) | Nur fürs Update: die geprüfte neue Version an den Installer von Android übergeben. Gilt erst, wenn du es unter „Unbekannte Apps installieren“ einschaltest, und jede Installation bestätigst du selbst. |
 
 ## Export und Löschen
 
-Der Export (PDF, Text, CSV) wird nur dort gespeichert, wo du ihn hinlegst. Deinstallierst du die App, sind die Daten am Gerät weg; Daten in deiner Supabase-Datenbank löschst du dort.
+Der Export (PDF, Text, CSV) wird nur dort gespeichert, wo du ihn hinlegst. Deinstallierst du die App unter Android, sind die Daten am Gerät weg. Unter Windows fragt die Deinstallation, ob auch Aufgaben, Einstellungen und Anmeldung gelöscht werden sollen (`%LOCALAPPDATA%\at.todoliste\todo_liste`, `%APPDATA%\at.todoliste\todo_liste`, `%LOCALAPPDATA%\ToDo Planer\Flick`); ohne Ja – und bei einer stillen Deinstallation – bleiben sie dort. Daten in deiner Supabase-Datenbank löschst du dort.
 
 
 ---

@@ -1,4 +1,4 @@
-# Baut ein ganzes Release: Windows-Installer, Android-APK und die signierte latest.json fürs Auto-Update.
+﻿# Baut ein ganzes Release: Windows-Installer, Android-APK und die signierte latest.json fürs Auto-Update.
 #
 #   pwsh tool/release/build-release.ps1
 #
@@ -7,22 +7,32 @@
 #   todo-planer-<Version>.apk         Android-App
 #   latest.json                       zeigt auf beide, mit je einer Signatur
 #
-# Braucht Inno Setup 6, android/key.properties (Release-Schlüssel der APK) und den privaten
+# Braucht PowerShell 7 (pwsh, nicht powershell.exe), Flutter, Java 17, die Android-SDK-Build-Tools
+# (apksigner), Inno Setup 6, android/key.properties (Release-Schlüssel der APK) und den privaten
 # Signier-Schlüssel fürs Update (einmalig: dart run tool/release/sign.dart keygen).
 #
 # Der Ordner, in dem gebaut wird, steht in den fertigen Dateien. Deshalb aus einem neutralen Ordner
 # bauen (z. B. C:\src\todo-planer), nicht aus dem eigenen Benutzerordner.
+#Requires -Version 7.0
 param(
   # Trotzdem im Benutzerordner bauen (nur zum Ausprobieren, nicht für ein echtes Release).
-  [switch]$AllowUserPath
+  [switch]$AllowUserPath,
+  # Ohne die Prüfungen vor dem Bauen (nur zum Ausprobieren, nicht für ein echtes Release): keine offenen
+  # Änderungen, ein vorhandener Tag v<Version> zeigt auf den aktuellen Commit, pubspec.lock, analyze, test.
+  [switch]$SkipChecks
 )
 $ErrorActionPreference = 'Stop'
-Set-Location (Resolve-Path "$PSScriptRoot/../..")
+Push-Location (Resolve-Path "$PSScriptRoot/../..")
+trap { Pop-Location; break }
 
 if (-not $AllowUserPath -and $env:USERPROFILE -and
     (Get-Location).Path.StartsWith($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase)) {
   throw 'Dieser Ordner liegt im Benutzerordner – sein Pfad stünde in den Release-Dateien. Aus einem neutralen Ordner bauen (z. B. C:\src\todo-planer).'
 }
+
+# Reste eines früheren oder abgebrochenen Laufs (alte latest.json neben neuen Dateien) weg –
+# latest.json entsteht so nur, wenn dieser Lauf bis zum Signieren kommt.
+if (Test-Path 'build/dist') { Remove-Item 'build/dist' -Recurse -Force }
 
 $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\d+\.\d+\.\d+)' | Select-Object -First 1
 if (-not $line) { throw 'Keine Version in pubspec.yaml gefunden.' }
@@ -34,17 +44,22 @@ function Invoke-Step([string]$what, [scriptblock]$run) {
   if ($LASTEXITCODE -ne 0) { throw "$what fehlgeschlagen." }
 }
 
-Invoke-Step 'Windows' { & "$PSScriptRoot/build-windows.ps1" }
-Invoke-Step 'Android-APK bauen' { flutter build apk --release }
-
-$dist = (Resolve-Path 'build/dist').Path
-$installer = Join-Path $dist "todo-planer-$version-setup.exe"
-$apk = Join-Path $dist "todo-planer-$version.apk"
-Copy-Item 'build/app/outputs/flutter-apk/app-release.apk' $apk -Force
+$commit = (git rev-parse --short HEAD)
+if (-not $SkipChecks) {
+  if (git status --porcelain) { throw 'Der Arbeitsordner hat offene Änderungen – erst committen (das Release muss zu einem Commit passen).' }
+  $tagged = git rev-parse -q --verify "refs/tags/v$version^{commit}"
+  if ($tagged -and $tagged -ne (git rev-parse HEAD)) { throw "Der Tag v$version zeigt nicht auf den aktuellen Commit $commit." }
+  Invoke-Step 'Abhängigkeiten' { flutter pub get --enforce-lockfile }
+  Invoke-Step 'Analyse' { flutter analyze }
+  Invoke-Step 'Tests' { flutter test }
+}
 
 # Die App aktualisiert sich nur, wenn sie mit dem Release-Schlüssel signiert ist – und Android nimmt
 # nur eine APK mit derselben Signatur an. Eine anders signierte APK darf also nie ins Release.
-$expected = (Select-String -Path lib/services/update_manifest.dart -Pattern "releaseCertSha256 = '([0-9a-f]{64})'").Matches[0].Groups[1].Value
+# Vor den Builds geprüft, damit ein fehlendes Werkzeug nicht erst nach Minuten auffällt.
+$cert = Select-String -Path lib/services/update_manifest.dart -CaseSensitive -Pattern "releaseCertSha256 = '([0-9a-f]{64})'" | Select-Object -First 1
+if (-not $cert) { throw 'Kein releaseCertSha256 in lib/services/update_manifest.dart gefunden.' }
+$expected = $cert.Matches[0].Groups[1].Value
 $sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") |
   Where-Object { $_ -and (Test-Path "$_\build-tools") } | Select-Object -First 1
 $apksigner = if ($sdk) {
@@ -52,16 +67,30 @@ $apksigner = if ($sdk) {
     Select-Object -Last 1
 }
 if (-not $apksigner) { throw 'apksigner nicht gefunden (Android SDK Build-Tools).' }
+
+Invoke-Step 'Windows' { & "$PSScriptRoot/build-windows.ps1" -AllowUserPath:$AllowUserPath }
+Invoke-Step 'Android-APK bauen' { flutter build apk --release }
+
+$dist = (Resolve-Path 'build/dist').Path
+$installer = Join-Path $dist "todo-planer-$version-setup.exe"
+$apk = Join-Path $dist "todo-planer-$version.apk"
+Copy-Item 'build/app/outputs/flutter-apk/app-release.apk' $apk -Force
+
 $certs = & $apksigner.FullName verify --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'Die APK hat keine gültige Signatur.' }
-$digests = @($certs | Select-String 'certificate SHA-256 digest: ([0-9a-f]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value })
-if ($digests.Count -ne 1 -or $digests[0] -ne $expected) {
+$digests = @($certs | Select-String -CaseSensitive 'certificate SHA-256 digest: ([0-9a-f]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+if ($digests.Count -ne 1 -or $digests[0] -cne $expected) {
   throw 'Die APK ist nicht mit dem Release-Schlüssel signiert (releaseCertSha256 in lib/services/update_manifest.dart).'
 }
 
 Invoke-Step 'Signieren' { dart run tool/release/sign.dart sign $installer $version $apk }
 
-Write-Host "Fertig – an das Release v$version hängen:"
+if ($AllowUserPath -or $SkipChecks) {
+  Write-Warning 'PROBE-BUILD (-AllowUserPath/-SkipChecks) – diese Dateien nicht veröffentlichen.'
+} else {
+  Write-Host "Fertig (Commit $commit) – an das Release v$version hängen:"
+}
 Write-Host "  $installer"
 Write-Host "  $apk"
 Write-Host "  $(Join-Path $dist 'latest.json')"
+Pop-Location

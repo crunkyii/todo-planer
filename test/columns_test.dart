@@ -3,8 +3,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
+import 'package:todo_liste/data/settings_store.dart';
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/screens/sheets/column_sheet.dart';
 import 'package:todo_liste/screens/sheets/columns_sheet.dart';
@@ -183,6 +185,125 @@ void main() {
     await s.flush();
     await Future<void>.delayed(Duration.zero);
     await s.db.close();
+  });
+
+  group('Kategorien, die woanders gelöscht oder zusammengeführt werden', () {
+    late Store s;
+    setUp(() async {
+      s = Store(LocalDb(NativeDatabase.memory()));
+      await s.load();
+    });
+    tearDown(() async {
+      await s.refreshPending();
+      await s.flush();
+      await Future<void>.delayed(Duration.zero);
+      await s.db.close();
+    });
+    String later() => nowUtc().add(const Duration(minutes: 1)).toIso8601String();
+
+    test('Aufgabe kommt nach dem Löschen ihrer Kategorie an: wird nach dem Abruf umgehängt', () async {
+      for (final n in ['A', 'B']) {
+        s.addCategory(name: n, color: '#3D9BE9', offset: 0);
+      }
+      final [a, b] = s.categories;
+      s.saveBoardColumn(
+        null,
+        name: 'x',
+        color: '#3D9BE9',
+        categories: [b.id],
+        periods: const [],
+        status: ColumnStatus.all,
+        query: '',
+      );
+      s.deleteCategory(b);
+      // Am anderen Gerät offline in B angelegt, kommt erst jetzt an; die Spalte nennt B noch einmal.
+      final t = task('vom-handy', 0, cat: b.id).toJson();
+      await s.applyRemote(tasksTable, [t]);
+      await s.applyRemote(boardColumnsTable, [
+        {...s.boardColumns.single.toJson(), 'categories': '["${b.id}"]', 'updated_at': later()},
+      ]);
+      expect(s.taskById('vom-handy')!.categoryId, b.id);
+      s.reassignOrphans();
+      expect(s.taskById('vom-handy')!.categoryId, a.id);
+      expect(s.boardColumns.single.categories, [a.id]);
+      // Eine noch unbekannte Kategorie (nicht abgeglichen) bleibt, wie sie ist.
+      await s.applyRemote(tasksTable, [task('neu', 0, cat: 'unbekannt').toJson()]);
+      s.reassignOrphans();
+      expect(s.taskById('neu')!.categoryId, 'unbekannt');
+    });
+
+    test('Nur online liegende Aufgabe einer zusammengeführten Kategorie: Zähler und Nachgeladene passen', () async {
+      for (var i = 0; i < 2; i++) {
+        s.addCategory(name: 'Schule', color: '#3D9BE9', offset: 0);
+      }
+      final [keep, dup] = s.categories..sort((x, y) => x.id.compareTo(y.id));
+      final at = nowUtc().subtract(const Duration(days: 20));
+      final old = Task(
+        id: 'alt',
+        title: 'alt',
+        categoryId: dup.id,
+        dueDate: today(),
+        dueTime: null,
+        done: true,
+        doneAt: at,
+        createdAt: at,
+        updatedAt: at,
+      ).toJson();
+      await s.applyRemote(tasksTable, [old]);
+      s.mergeDuplicateCategories();
+      expect(s.olderWaiting(categoryId: keep.id), 1);
+      s.addOlder(['alt'], [old], const []);
+      expect(s.taskById('alt')!.categoryId, keep.id, reason: 'derselbe Chip wie der Zähler');
+      // Angefasst geht die neue Kategorie mit hoch.
+      s.toggleTask(s.taskById('alt')!);
+      await s.flush();
+      final row = (await s.db.dirtyRows(tasksTable)).singleWhere((r) => r['id'] == 'alt');
+      expect(row['category_id'], keep.id);
+    });
+  });
+
+  group('Eingeblendete Kategorie-Listen und Reihenfolge', () {
+    late SettingsStore set;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      set = SettingsStore(await SharedPreferences.getInstance());
+    });
+
+    test('Ziehen mit einer ausgeblendeten Liste dazwischen: wie mit den Pfeilen', () {
+      final names = [for (final x in Section.values) x.name];
+      // „Morgen“ ist heute leer und darum nicht zu sehen; „Woche“ wird vor „Heute“ gezogen.
+      final visible = names.where((n) => n != Section.tomorrow.name).toList();
+      final dragged = [...visible]
+        ..remove(Section.week.name)
+        ..insert(visible.indexOf(Section.today.name), Section.week.name);
+      set.reorderBoard(dragged);
+      final byDrag = set.boardColumnOrder();
+      set.updateDevice((x) => x.boardOrder = []);
+      set.moveBoardColumn(Section.week.name, Section.today.name);
+      expect(byDrag, set.boardColumnOrder());
+      expect(
+        byDrag.indexOf(Section.today.name),
+        lessThan(byDrag.indexOf(Section.tomorrow.name)),
+        reason: 'am nächsten Tag steht „Morgen“ nicht vor „Heute“',
+      );
+    });
+
+    test('Kategorie zusammengeführt oder gelöscht: ihre Liste geht samt Platz auf die Nachfolgerin über', () {
+      set.updateDevice(
+        (x) => x
+          ..boardCats = ['alt', 'b']
+          ..boardOrder = ['k-alt', Section.today.name, 'k-b']
+          ..boardHidden = {'k-alt', Section.done.name},
+      );
+      set.remapBoardCats((id) => id == 'alt' ? 'neu' : id);
+      expect(set.boardCats, ['neu', 'b']);
+      expect(set.boardOrder, ['k-neu', Section.today.name, 'k-b']);
+      expect(set.boardHidden, {Section.done.name});
+      // Steht die Nachfolgerin schon da, fällt die alte weg.
+      set.remapBoardCats((id) => id == 'b' ? 'neu' : id);
+      expect(set.boardCats, ['neu']);
+      expect(set.boardOrder, ['k-neu', Section.today.name]);
+    });
   });
 
   testWidgets('Am Handy: „Nur erledigte“ trotz ausgeblendeter; Spalte auch, wenn die Liste sonst leer ist', (

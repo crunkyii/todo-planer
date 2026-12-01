@@ -42,6 +42,43 @@ DateTime nextYearly(DateTime due, DateTime from) {
 DateTime nextYear(DateTime d) =>
     d.month == 2 && d.day == 29 ? DateTime(d.year + 1, 2, 28) : DateTime(d.year + 1, d.month, d.day);
 
+/// Wie sich [t] wiederholt: wie selbst gewählt – oder, nie gewählt, nach dem Titel
+/// („Geburtstag“ → jährlich, sonst gar nicht).
+Recurrence repeatOf(Task t) => t.recurrence ?? (isYearly(t.title) ? Recurrence.yearly : Recurrence.none);
+
+/// Der nächste Termin einer Aufgabe mit Fälligkeit [due], der nicht vor [from] liegt – wie
+/// [nextYearly] für jede Wiederholung. Ohne Wiederholung bleibt es [due].
+DateTime nextOccurrence(Recurrence r, DateTime due, DateTime from) {
+  final start = sod(due), first = sod(from);
+  switch (r) {
+    case Recurrence.none:
+      return start;
+    case Recurrence.yearly:
+      return nextYearly(start, from);
+    case Recurrence.daily:
+      // Lange liegen geblieben: gleich der heutige Termin.
+      final d = addDays(start, 1);
+      return d.isBefore(first) ? first : d;
+    case Recurrence.weekly || Recurrence.monthly:
+      // Immer vom ersten Termin aus gezählt: gleicher Wochentag bzw. gleicher Tag im Monat.
+      DateTime step(int n) => r == Recurrence.weekly ? addDays(start, 7 * n) : addMonths(start, n);
+      var n = 1;
+      while (step(n).isBefore(first)) {
+        n++;
+      }
+      return step(n);
+  }
+}
+
+/// [n] Monate nach [d], immer vom selben Tag aus gezählt: Gibt es den Tag im Zielmonat nicht
+/// (31. → April), wird es dessen letzter Tag.
+DateTime addMonths(DateTime d, int n) {
+  final m = d.month - 1 + n;
+  final year = d.year + m ~/ 12, month = m % 12 + 1;
+  final last = DateTime(year, month + 1, 0).day;
+  return DateTime(year, month, d.day < last ? d.day : last);
+}
+
 /// Abschnitte der Aufgabenliste in fester Reihenfolge.
 enum Section { overdue, today, tomorrow, week, later, done }
 
@@ -51,7 +88,8 @@ DateTime doDate(Task t, int offset) => addDays(sod(t.dueDate), -offset);
 /// Wann sich die Liste das nächste Mal von selbst ändert: um Mitternacht (neuer Tag) oder
 /// vorher, sobald die Uhrzeit einer offenen Aufgabe vorbei ist (ab dann ist sie überfällig).
 ///
-/// Dieselbe Rechnung macht das Android-Widget für sich: `WidgetData.nextChangeMillis` (Kotlin).
+/// Dieselbe Rechnung (mit dem Kalender, also auch an den Tagen der Zeitumstellung richtig) macht
+/// das Android-Widget für sich: `WidgetData.nextChangeMillis` (Kotlin).
 DateTime nextListChange(Iterable<Task> tasks, DateTime now) {
   var next = addDays(sod(now), 1);
   for (final t in tasks) {
@@ -118,6 +156,7 @@ bool _hasText(Task t, String q) =>
 
 /// Ob eine Aufgabe in diesem Abschnitt in der Liste steht – laut „In Aufgaben zeigen“ ihrer
 /// Kategorie. Überfällige und erledigte zählen wie „Heute“: Die sieht man, außer bei „Nie“.
+/// Das Android-Widget hat dieselbe Regel: `WidgetData.shownInList` (Kotlin) – beide gleich halten.
 bool shownInList(ListFrom from, Section s) {
   if (from == ListFrom.never) return false;
   final last = switch (from) {
@@ -170,10 +209,11 @@ List<Task> filterTasks(Iterable<Task> tasks, {required String filter, required b
 }
 
 /// Vorschlag für die Kategorie einer neuen Aufgabe: die, die zuletzt am häufigsten benutzt
-/// wurde. Gezählt werden die [recent] zuletzt angelegten Aufgaben – so passt sich der
+/// wurde. Gezählt werden die 20 zuletzt angelegten Aufgaben – so passt sich der
 /// Vorschlag an, wenn sich die Gewohnheit ändert. Bei Gleichstand gewinnt die zuletzt
 /// benutzte; ohne Aufgaben die erste Kategorie.
-String? suggestCategory(Iterable<Task> tasks, List<String> categoryIds, {int recent = 20}) {
+String? suggestCategory(Iterable<Task> tasks, List<String> categoryIds) {
+  const recent = 20;
   if (categoryIds.isEmpty) return null;
   final latest = tasks.where((t) => categoryIds.contains(t.categoryId)).toList()
     ..sort((a, b) => b.createdAt.compareTo(a.createdAt));

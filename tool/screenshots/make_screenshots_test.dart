@@ -8,6 +8,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:todo_liste/data/models.dart' show Task;
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/l10n/gen/app_localizations.dart';
 
@@ -20,10 +21,16 @@ Future<void> _tap(WidgetTester t, Finder f) async {
 
 /// Die Beispiel-Daten der Tests, ohne die Zeile, die nur den Zeilenumbruch prüft – dafür mit
 /// einer Notiz, damit man sie auf der Karte sieht.
+/// Die Titel stehen in `seedDemo` (`test/harness.dart`) – wird dort einer geändert, sagt der
+/// Fehler, welcher fehlt.
 void _seed(Store store, AppLocalizations l) {
   seedDemo(store, l);
-  store.deleteTask(store.tasks.firstWhere((t) => t.title.startsWith('Ein sehr langer Titel')));
-  final talk = store.tasks.firstWhere((t) => t.title == 'Referat Geschichte');
+  Task find(bool Function(Task) test, String what) => store.tasks.firstWhere(
+    test,
+    orElse: () => throw StateError('seedDemo in test/harness.dart hat keine Aufgabe „$what“ mehr'),
+  );
+  store.deleteTask(find((t) => t.title.startsWith('Ein sehr langer Titel'), 'Ein sehr langer Titel …'));
+  final talk = find((t) => t.title == 'Referat Geschichte', 'Referat Geschichte');
   store.updateTask(
     talk,
     title: talk.title,

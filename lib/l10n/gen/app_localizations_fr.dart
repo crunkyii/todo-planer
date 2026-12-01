@@ -340,6 +340,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get widgetNoHabits => 'Pas encore d\'habitudes.';
 
   @override
+  String widgetHabitDone(String name) {
+    return '$name, fait aujourd\'hui';
+  }
+
+  @override
+  String widgetHabitOpen(String name) {
+    return '$name, pas encore fait aujourd\'hui';
+  }
+
+  @override
   String get widgetSettings => 'Réglages du widget';
 
   @override
@@ -1235,6 +1245,30 @@ class AppLocalizationsFr extends AppLocalizations {
   String get doneYearly => 'Fait – de retour l\'an prochain';
 
   @override
+  String get repeat => 'Répéter';
+
+  @override
+  String get repeatNever => 'Jamais';
+
+  @override
+  String get weekly => 'Chaque semaine';
+
+  @override
+  String get monthly => 'Chaque mois';
+
+  @override
+  String get dailyHint => 'Se répète chaque jour';
+
+  @override
+  String get weeklyHint => 'Se répète chaque semaine';
+
+  @override
+  String get monthlyHint => 'Se répète chaque mois';
+
+  @override
+  String get doneRepeat => 'Fait – ça reviendra';
+
+  @override
   String holidayLine(String name) {
     return 'Jour férié : $name';
   }
@@ -1442,6 +1476,42 @@ class AppLocalizationsFr extends AppLocalizations {
   String get olderDoneFailed => 'Impossible de charger les anciennes tâches';
 
   @override
+  String get saveFailed => 'Impossible d\'enregistrer la modification – la liste affiche à nouveau l\'état enregistré';
+
+  @override
+  String get syncFailed => 'Échec de la synchronisation';
+
+  @override
+  String get syncProblem => 'Tout n’est pas synchronisé';
+
+  @override
+  String syncRejected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count modifications refusées par le serveur – elles restent sur cet appareil',
+      one: '1 modification refusée par le serveur – elle reste sur cet appareil',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncErrorCode(String code) {
+    return 'Code $code';
+  }
+
+  @override
+  String rowsSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entrées illisibles ignorées',
+      one: '1 entrée illisible ignorée',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String exportOlderMissing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1572,4 +1642,243 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get allHabitsDone => 'Toutes les habitudes du jour sont faites. Bravo !';
+
+  @override
+  String get extensions => 'Extensions';
+
+  @override
+  String get extensionsSub => 'Thèmes et plugins';
+
+  @override
+  String get extSearch => 'Rechercher des extensions';
+
+  @override
+  String get extThemes => 'Thèmes';
+
+  @override
+  String get extPlugins => 'Plugins';
+
+  @override
+  String extByline(String author, String version) {
+    return '$author · version $version';
+  }
+
+  @override
+  String get extStateOn => 'Installé';
+
+  @override
+  String get extStateOff => 'Installé, désactivé';
+
+  @override
+  String get extInstall => 'Installer';
+
+  @override
+  String get extRemove => 'Supprimer';
+
+  @override
+  String get extEnabled => 'Activé';
+
+  @override
+  String get extUseTheme => 'Utiliser le thème';
+
+  @override
+  String get extAuthor => 'Auteur';
+
+  @override
+  String get extVersion => 'Version';
+
+  @override
+  String get extNeedsApp => 'Version de l’app requise';
+
+  @override
+  String get extPreview => 'Aperçu';
+
+  @override
+  String extPreviewOf(String mode) {
+    return 'Aperçu $mode';
+  }
+
+  @override
+  String get extRights => 'Autorisations';
+
+  @override
+  String get extLinks => 'Liens';
+
+  @override
+  String extInstallTitle(String name) {
+    return 'Installer « $name » ?';
+  }
+
+  @override
+  String get extInstallIntro => 'Ce plugin peut :';
+
+  @override
+  String get extInstallNote => 'Vous pouvez le désactiver ou le supprimer à tout moment.';
+
+  @override
+  String get rightTasksRead => 'Lire vos tâches';
+
+  @override
+  String get rightTasksWrite =>
+      'Modifier la base de données : créer et cocher des tâches (synchronisé avec vos autres appareils)';
+
+  @override
+  String get rightFilesOwn => 'Créer et supprimer des fichiers dans son propre dossier';
+
+  @override
+  String get extDetails => 'Détails';
+
+  @override
+  String get dbWhere => 'Où sont stockées tes données ?';
+
+  @override
+  String get dbSupabase => 'Supabase';
+
+  @override
+  String get dbOwnSql => 'Base de données personnelle';
+
+  @override
+  String get sqlLead =>
+      'L\'app se connecte directement à ta propre base de données et crée elle-même les tables. Tu te connectes avec l\'<b>utilisateur de la base de données</b> – il n\'y a pas de compte avec e-mail.';
+
+  @override
+  String get sqlKind => 'Système de base de données';
+
+  @override
+  String get sqlHost => 'Serveur (hôte)';
+
+  @override
+  String get sqlHostHint => 'p. ex. db.example.com';
+
+  @override
+  String get sqlPort => 'Port';
+
+  @override
+  String get sqlDatabase => 'Base de données';
+
+  @override
+  String get sqlDatabaseHint => 'p. ex. todo';
+
+  @override
+  String get sqlUser => 'Utilisateur';
+
+  @override
+  String get sqlPassword => 'Mot de passe';
+
+  @override
+  String get sqlTls => 'Connexion chiffrée (TLS)';
+
+  @override
+  String get sqlTlsSub => 'Le certificat est vérifié';
+
+  @override
+  String get sqlTlsOffWarning =>
+      'Sans TLS, tes données et le mot de passe circulent sur le réseau sans chiffrement. Ne le désactive que sur un réseau personnel de confiance.';
+
+  @override
+  String get sqlPasswordNote =>
+      'Le mot de passe est enregistré <b>sans chiffrement</b> sur cet appareil. Utilise de préférence un utilisateur de base de données réservé à cette app.';
+
+  @override
+  String get sqlTest => 'Tester la connexion';
+
+  @override
+  String get sqlTesting => 'Test en cours …';
+
+  @override
+  String get sqlTestOk => 'La connexion fonctionne – les tables sont créées.';
+
+  @override
+  String get errSqlHost => 'Indique le serveur – seulement le nom ou l\'adresse IP, sans https://.';
+
+  @override
+  String get errSqlPort => 'Le port doit être un nombre entre 1 et 65535.';
+
+  @override
+  String get errSqlDatabaseName => 'Indique le nom de la base de données.';
+
+  @override
+  String get errSqlUser => 'Indique l\'utilisateur.';
+
+  @override
+  String get errSqlPassword => 'Indique le mot de passe.';
+
+  @override
+  String get errSqlLogin => 'L\'utilisateur ou le mot de passe est incorrect.';
+
+  @override
+  String get errSqlNoDatabase => 'Cette base de données n\'existe pas sur le serveur.';
+
+  @override
+  String get errSqlRights =>
+      'L\'utilisateur de la base de données n\'en a pas le droit. Il lui faut les droits pour créer, lire et écrire les tables.';
+
+  @override
+  String get errSqlTls =>
+      'La connexion chiffrée (TLS) a échoué : le certificat n\'est pas valide ou le serveur ne prend pas en charge TLS.';
+
+  @override
+  String get errSqlConnect =>
+      'Impossible de se connecter à la base de données. Le serveur et le port sont-ils corrects et le serveur est-il joignable ?';
+
+  @override
+  String errSqlServer(String code) {
+    return 'La base de données a signalé une erreur (code $code).';
+  }
+
+  @override
+  String get discardTitle => 'Supprimer les modifications non envoyées ?';
+
+  @override
+  String discardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count modifications n’ont pas encore été envoyées. Elles appartiennent à un autre compte ou à une autre base de données et seront supprimées de cet appareil lors du changement.',
+      one: '1 modification n’a pas encore été envoyée. Elle appartient à un autre compte ou à une autre base de données et sera supprimée de cet appareil lors du changement.',
+    );
+    return '$_temp0 Pour les envoyer, reconnecte-toi d’abord avec l’ancien compte ou l’ancienne base de données.';
+  }
+
+  @override
+  String get discardConfirm => 'Supprimer et changer';
+
+  @override
+  String get startErrorTitle => 'L’app n’a pas pu démarrer';
+
+  @override
+  String startErrorBody(String error) {
+    return 'Ferme l’app et rouvre-la. Si l’erreur persiste, une mise à jour peut aider. Erreur : $error';
+  }
+
+  @override
+  String get startErrorTooNew =>
+      'Les données de cet appareil proviennent d’une version plus récente de l’app. Installe la dernière version – d’ici là, tes données restent inchangées.';
+
+  @override
+  String get updateRejected =>
+      'Le fichier téléchargé n’est pas signé authentiquement et a été supprimé. Télécharge toi-même la nouvelle version depuis la page des versions.';
+
+  @override
+  String get errServerUnavailable => 'Le serveur est indisponible ou surchargé pour le moment. Réessaie plus tard.';
+
+  @override
+  String get remindBlocked => 'Les notifications sont désactivées';
+
+  @override
+  String get remindBlockedSub =>
+      'Sans autorisation, aucun rappel n\'arrive. Autorise les notifications pour cette app dans les réglages de l\'appareil.';
+
+  @override
+  String get signOutKeepsData =>
+      'Après la déconnexion, les données restent sur cet appareil. Les widgets et les rappels ne les affichent plus.';
+
+  @override
+  String a11yLabelValue(String label, String value) {
+    return '$label : $value';
+  }
+
+  @override
+  String get a11yListSep => ', ';
 }

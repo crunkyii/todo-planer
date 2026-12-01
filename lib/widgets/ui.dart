@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/gen/app_localizations.dart';
 import '../theme/color_math.dart';
 import '../theme/tokens.dart';
 import 'app_icon.dart';
@@ -139,7 +140,7 @@ class AppSwitch extends StatelessWidget {
         decoration: BoxDecoration(
           color: value ? tok.p : tok.surf2,
           border: Border.all(color: value ? tok.p : tok.line, width: 2),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(Sizes.rPill),
         ),
         child: AnimatedAlign(
           duration: d,
@@ -234,6 +235,23 @@ class AppButton extends StatelessWidget {
   }
 }
 
+/// So viele Codepunkte erlaubt der Server je sichtbares Zeichen (`supabase/schema.sql`,
+/// Längen-Grenzen: das Zehnfache von `maxLength`).
+const codePointsPerChar = 10;
+
+/// Lässt keine Eingabe mit mehr als [max] Codepunkten zu. `maxLength` zählt sichtbare Zeichen,
+/// und eines davon kann beliebig viele Codepunkte haben (Emoji-Folgen, kombinierende Zeichen).
+/// Ohne diese Grenze lehnte der Server einen in der App gültigen Text ab, und die Zeile hinge
+/// für immer in der Warteschlange.
+class CodePointLimit extends TextInputFormatter {
+  CodePointLimit(this.max);
+  final int max;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.text.runes.length > max && newValue.text.runes.length > oldValue.text.runes.length ? oldValue : newValue;
+}
+
 /// Eingabefeld (.input) mit Label darüber (.field/.lbl).
 class AppField extends StatelessWidget {
   const AppField({
@@ -247,7 +265,6 @@ class AppField extends StatelessWidget {
     this.autofillHints,
     this.suffix,
     this.autofocus = false,
-    this.focusNode,
     this.onSubmitted,
     this.onChanged,
     this.textInputAction,
@@ -262,7 +279,6 @@ class AppField extends StatelessWidget {
   final Iterable<String>? autofillHints;
   final Widget? suffix;
   final bool autofocus;
-  final FocusNode? focusNode;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
   final TextInputAction? textInputAction;
@@ -281,7 +297,6 @@ class AppField extends StatelessWidget {
         autofillHints: autofillHints,
         suffix: suffix,
         autofocus: autofocus,
-        focusNode: focusNode,
         onSubmitted: onSubmitted,
         onChanged: onChanged,
         textInputAction: textInputAction,
@@ -305,7 +320,7 @@ class LabeledField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: context.tok.sub),
+          style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: context.tok.sub),
         ),
         const SizedBox(height: 6),
         child,
@@ -393,6 +408,7 @@ class AppInput extends StatelessWidget {
         onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         maxLength: maxLength,
         maxLengthEnforcement: MaxLengthEnforcement.enforced,
+        inputFormatters: [if (maxLength case final max?) CodePointLimit(max * codePointsPerChar)],
         // Normale Textfelder (Titel, Namen): Wortvorschläge der Tastatur, Autokorrektur und
         // großer Satzanfang. Nicht bei Passwort, E-Mail, Adressen oder Schlüsseln.
         autocorrect: plainText,
@@ -431,7 +447,7 @@ class CapsHeading extends StatelessWidget {
       header: true,
       child: Text(
         text.toUpperCase(),
-        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, letterSpacing: 0.6, color: context.tok.sub),
+        style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, letterSpacing: 0.6, color: context.tok.sub),
       ),
     ),
   );
@@ -543,7 +559,7 @@ class ErrorBox extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: tok.errC, borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(color: tok.errC, borderRadius: BorderRadius.circular(Sizes.rCard)),
         child: Row(
           children: [
             AppIcon(Ic.alert, size: 22, color: tok.onErrC),
@@ -551,7 +567,7 @@ class ErrorBox extends StatelessWidget {
             Expanded(
               child: Text(
                 text,
-                style: TextStyle(color: tok.onErrC, fontSize: 14, height: 20 / 14),
+                style: TextStyle(color: tok.onErrC, fontSize: Fs.base, height: 20 / Fs.base),
               ),
             ),
           ],
@@ -592,6 +608,15 @@ class SetRow extends StatelessWidget {
   /// [trailing] ist klein (Schalter, Symbol) und bleibt immer rechts.
   final bool inline;
 
+  /// Screenreader-Text „Titel, Untertitel: Wert“ – Zeichensetzung aus den ARB-Dateien.
+  /// Ohne App-Übersetzungen (einzeln gebaute Widgets) gilt die deutsche Zeichensetzung.
+  String _a11y(BuildContext context) {
+    final l = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    final name = [title, ?subtitle].join(l?.a11yListSep ?? ', ');
+    if (value == null) return name;
+    return l?.a11yLabelValue(name, value!) ?? '$name: $value';
+  }
+
   @override
   Widget build(BuildContext context) {
     final tok = context.tok;
@@ -600,11 +625,11 @@ class SetRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title, style: TextStyle(fontSize: 16, color: tok.text)),
+        Text(title, style: TextStyle(fontSize: Fs.input, color: tok.text)),
         if (subtitle != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(subtitle!, style: TextStyle(fontSize: 13, color: tok.sub)),
+            child: Text(subtitle!, style: TextStyle(fontSize: Fs.sub, color: tok.sub)),
           ),
       ],
     );
@@ -647,7 +672,7 @@ class SetRow extends StatelessWidget {
       onTap: onTap,
       pressScale: 0.97,
       radius: BorderRadius.zero,
-      semanticLabel: [subtitle == null ? title : '$title, $subtitle', ?value].join(': '),
+      semanticLabel: _a11y(context),
       excludeChildSemantics: true,
       child: row,
     );
@@ -847,7 +872,7 @@ class EmptyState extends StatelessWidget {
           Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(color: tok.sub, fontSize: 15),
+            style: TextStyle(color: tok.sub, fontSize: Fs.body),
           ),
         ],
       ),

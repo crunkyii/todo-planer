@@ -3,9 +3,6 @@
 class DragOrder {
   List<String>? _ids;
 
-  /// Läuft gerade ein Ziehen, das schon etwas verschoben hat?
-  bool get active => _ids != null;
-
   /// [items] in der Vorschau-Reihenfolge (ohne Ziehen unverändert).
   List<T> apply<T>(List<T> items, String Function(T) id) {
     final ids = _ids;

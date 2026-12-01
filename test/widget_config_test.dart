@@ -140,6 +140,9 @@ void main() {
       expect(WidgetRange.weeks2.end(d), DateTime(2026, 12, 4));
       expect(WidgetRange.month.end(d), DateTime(2026, 12, 20));
       expect(WidgetRange.month.end(DateTime(2027, 1, 31)), DateTime(2027, 2, 28), reason: 'kein 31. Februar');
+      for (final r in [WidgetRange.days3, WidgetRange.week, WidgetRange.month]) {
+        expect(r.end(DateTime(2026, 11, 20, 15, 30)), r.end(d), reason: '$r: Uhrzeit zählt nicht');
+      }
       expect(WidgetRange.month.end(DateTime(2026, 12, 15)), DateTime(2027, 1, 15));
       expect(WidgetRange.all.end(d), isNull);
     });
@@ -160,6 +163,8 @@ void main() {
       expect(c.transparency, 100);
       expect(c.color, isNull);
       expect(WidgetConfig.fromJson(const {'alpha': -3}).transparency, 0);
+      // jsonDecode liest 1e400 als unendlich – das darf nicht werfen.
+      expect(WidgetConfig.fromJson(jsonDecode('{"alpha": 1e400}') as Map<String, Object?>).transparency, 0);
     });
 
     test('Kategorien kommen aus der Zusammenfassung der App', () {
@@ -214,6 +219,29 @@ void main() {
       final fresh = await WidgetConfigChannel.init();
       expect(fresh.kind, WidgetKind.today);
       expect(fresh.config.shape, WidgetShape.round);
+
+      // Kanal meldet einen Fehler (Befund SVCV02-2): ebenfalls Standard, kein Absturz beim Start
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async => throw PlatformException(code: 'kaputt'),
+      );
+      final failed = await WidgetConfigChannel.init();
+      expect(failed.kind, WidgetKind.today);
+      expect(failed.config.shape, WidgetShape.round);
+
+      // Neues Widget (config fehlt oder ist null), JSON ohne Map, gar keine Antwort: Standard
+      for (final answer in <Map<String, Object?>?>[
+        {'kind': 'count'},
+        {'kind': 'count', 'config': null},
+        {'kind': 'count', 'config': '[]'},
+        {'kind': 'count', 'config': '"text"'},
+        null,
+      ]) {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async => answer);
+        final r = await WidgetConfigChannel.init();
+        expect(r.kind, answer == null ? WidgetKind.today : WidgetKind.count, reason: '$answer');
+        expect(r.config.toJson(), WidgetConfig.fromJson(const {}).toJson(), reason: '$answer');
+      }
     });
   });
 

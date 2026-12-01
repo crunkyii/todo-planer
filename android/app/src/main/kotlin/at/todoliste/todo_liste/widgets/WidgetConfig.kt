@@ -1,5 +1,6 @@
 package at.todoliste.todo_liste.widgets
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -62,6 +63,8 @@ class WidgetConfig private constructor(
         }
 
         /** Speichert nur gültiges JSON; alles andere wird abgelehnt. */
+        // commit() statt apply(): Das Ergebnis (gespeichert ja/nein) geht an die App zurück.
+        @SuppressLint("ApplySharedPref")
         fun save(context: Context, id: Int, json: String): Boolean = try {
             JSONObject(json)
             prefs(context).edit().putString(id.toString(), json).commit()
@@ -85,7 +88,7 @@ class WidgetConfig private constructor(
                 shape = enumOr(o.optString("shape"), WidgetShape.ROUND),
                 mode = enumOr(o.optString("mode"), WidgetMode.SYSTEM),
                 transparency = o.optInt("alpha", 0).coerceIn(0, 100),
-                content = enumValues<ListMode>().firstOrNull { it.name.equals(o.optString("content"), ignoreCase = true) },
+                content = enumOrNull<ListMode>(o.optString("content")),
                 range = enumOr(o.optString("range"), WidgetRange.ALL),
                 bgLight = color(o, "bgLight"),
                 bgDark = color(o, "bgDark"),
@@ -94,8 +97,10 @@ class WidgetConfig private constructor(
             )
         }
 
-        private inline fun <reified T : Enum<T>> enumOr(name: String, fallback: T): T =
-            enumValues<T>().firstOrNull { it.name.equals(name, ignoreCase = true) } ?: fallback
+        private inline fun <reified T : Enum<T>> enumOrNull(name: String): T? =
+            enumValues<T>().firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+        private inline fun <reified T : Enum<T>> enumOr(name: String, fallback: T): T = enumOrNull(name) ?: fallback
 
         private fun color(o: JSONObject, key: String): Int? = try {
             o.optString(key).takeIf { it.isNotEmpty() }?.let(Color::parseColor)

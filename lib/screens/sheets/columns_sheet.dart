@@ -38,7 +38,7 @@ class ColumnsSheet extends StatelessWidget {
                 children: [
                   if (color != null) ...[Dot(color), const SizedBox(width: 10)],
                   Expanded(
-                    child: Text(title, style: TextStyle(fontSize: 16, color: context.tok.text)),
+                    child: Text(title, style: TextStyle(fontSize: Fs.input, color: context.tok.text)),
                   ),
                   if (onEdit != null) IconBtn(Ic.edit, label: l.editNamed(title), size: 20, onTap: onEdit),
                   AppSwitch(value: on, label: title, onChanged: onChanged),

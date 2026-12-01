@@ -1,12 +1,15 @@
 // Anbindung an den Windows-Launcher Flick: Links (`todoplaner://…`), die Liste „heutige
-// Aufgaben“ als Ordner und die Shortcuts zum Kopieren.
+// Aufgaben“ als Ordner, die Shortcuts zum Kopieren und Flick als Plugin aus dem Marktplatz.
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/foundation.dart' show FlutterError, TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart' show Scrollable, Size, Transform;
 import 'package:todo_liste/data/models.dart';
+import 'package:todo_liste/l10n/gen/app_localizations.dart';
 import 'package:todo_liste/screens/calendar_tab.dart';
 import 'package:todo_liste/screens/flick_guide_page.dart';
 import 'package:todo_liste/screens/settings_tab.dart';
@@ -17,6 +20,7 @@ import 'package:todo_liste/screens/ui_state.dart';
 import 'package:todo_liste/screens/week_tab.dart';
 import 'package:todo_liste/services/flick_export.dart';
 import 'package:todo_liste/services/launch_commands.dart';
+import 'package:todo_liste/services/marketplace.dart';
 import 'package:todo_liste/util/dates.dart';
 import 'package:todo_liste/widgets/ui.dart';
 
@@ -26,7 +30,8 @@ import 'harness.dart';
 String _visible(String name) => name.replaceAll(RegExp('[​-‍⁠-⁤]'), '');
 
 void main() {
-  setUpAll(() => initializeDateFormatting());
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  setUpAll(initializeDateFormatting);
 
   group('parseLaunchCommand', () {
     test('Formular „Neue Aufgabe“', () {
@@ -36,6 +41,8 @@ void main() {
       expect(parseLaunchCommand(['todoplaner://add?title=Mathe%20lernen']), const NewTask(title: 'Mathe lernen'));
       expect(parseLaunchCommand(['todoplaner://add?title=%C3%9Cbung+%26+Test']), const NewTask(title: 'Übung & Test'));
       expect(parseLaunchCommand(['todoplaner://add?title=%20%20']), const NewTask());
+      // Zeilenumbrüche und mehrfacher Leerraum werden zu einem Leerzeichen (einzeiliges Feld).
+      expect(parseLaunchCommand(['todoplaner://add?title=a%0Ab%0D%0A%09c%20%20d']), const NewTask(title: 'a b c d'));
       // Kaputte Kodierung: trotzdem das leere Formular.
       expect(parseLaunchCommand(['todoplaner://add?title=%E0%A4%A']), const NewTask());
       final long = parseLaunchCommand(['todoplaner://add?title=${'a' * 500}'])! as NewTask;
@@ -46,6 +53,18 @@ void main() {
       expect(emoji.title, 'a' * (maxLaunchTitle - 1));
     });
 
+    // FLOW-6: Steuer- und Richtungszeichen aus einem fremden Link kommen nicht in den Titel.
+    test('Titel ohne Steuer- und Richtungszeichen', () {
+      expect(parseLaunchCommand(['todoplaner://add?title=Ma%00the']), const NewTask(title: 'Mathe'));
+      expect(parseLaunchCommand(['todoplaner://add?title=a%09%0A%0Db']), const NewTask(title: 'a b'));
+      expect(parseLaunchCommand(['todoplaner://add?title=a%20%07%20b%7F%C2%9F']), const NewTask(title: 'a b'));
+      expect(
+        parseLaunchCommand(['todoplaner://add?title=%E2%80%AEtxt.exe%E2%81%A6x%E2%81%A9']),
+        const NewTask(title: 'txt.exex'),
+      );
+      expect(parseLaunchCommand(['todoplaner://add?title=%00%01%E2%80%AA']), const NewTask());
+    });
+
     test('Tabs auf Deutsch und Englisch', () {
       const cases = {
         'aufgaben': AppTab.tasks,
@@ -54,7 +73,14 @@ void main() {
         'woche': AppTab.week,
         'Statistik': AppTab.stats,
         'Optionen': AppTab.settings,
+        'einstellungen': AppTab.settings,
         'settings': AppTab.settings,
+        'options': AppTab.settings,
+        'tasks': AppTab.tasks,
+        'calendar': AppTab.calendar,
+        'week': AppTab.week,
+        'stats': AppTab.stats,
+        'statistics': AppTab.stats,
       };
       cases.forEach((name, tab) {
         expect(parseLaunchCommand(['todoplaner://tab/$name']), OpenTab(tab), reason: name);
@@ -66,8 +92,16 @@ void main() {
         const OpenTab(AppTab.tasks, row: '​‌Mathe lernen'),
       );
       expect(parseLaunchCommand(['todoplaner://tab/aufgaben?zeile=']), const OpenTab(AppTab.tasks));
+      expect(
+        parseLaunchCommand(['todoplaner://aufgaben?zeile=Mathe']),
+        const OpenTab(AppTab.tasks, row: 'Mathe'),
+        reason: 'Kurzform wie die lange',
+      );
       expect(parseLaunchCommand(['todoplaner://tab/kalender?zeile=x']), const OpenTab(AppTab.calendar));
       expect(parseLaunchCommand(['todoplaner://tab/aufgaben?zeile=%E0%A4%A']), const OpenTab(AppTab.tasks));
+      // Ohne „//“ und mit Leerraum rundherum (so kommt es manchmal aus der Kommandozeile).
+      expect(parseLaunchCommand(['todoplaner:tab/kalender']), const OpenTab(AppTab.calendar));
+      expect(parseLaunchCommand(['  todoplaner://tab/woche \n']), const OpenTab(AppTab.week));
     });
 
     test('Unbekanntes startet die App normal', () {
@@ -77,6 +111,8 @@ void main() {
       expect(parseLaunchCommand(['todoplaner://tab']), isNull);
       expect(parseLaunchCommand(['todoplaner://tab/garten']), isNull);
       expect(parseLaunchCommand(['todoplaner://delete-all']), isNull);
+      // Ein Link, den Uri.tryParse ablehnt, zählt nicht als „erster Link“.
+      expect(parseLaunchCommand(['todoplaner://[kaputt', 'todoplaner://add']), const NewTask());
       // Der erste Link zählt.
       expect(
         parseLaunchCommand(['x', 'todoplaner://tab/kalender', 'todoplaner://add']),
@@ -84,18 +120,106 @@ void main() {
       );
     });
 
-    test('LaunchCommands hebt einen Aufruf auf, bis jemand zuhört', () {
+    test('Kaputt kodierter Pfad wirft nicht, sondern wird übersprungen', () {
+      // `pathSegments` dekodiert erst beim Lesen; %FF ist kein gültiges UTF-8 (Befund AUTH-4).
+      expect(parseLaunchCommand(['todoplaner://tab/%FF']), isNull);
+      expect(parseLaunchCommand(['todoplaner:%FF']), isNull);
+      expect(parseLaunchCommand(['todoplaner://tab/%FF', 'todoplaner://add']), const NewTask());
+    });
+
+    test('LaunchCommands hebt einen Aufruf auf, bis jemand zuhört', () async {
       final launch = LaunchCommands(['todoplaner://tab/statistik']);
       final got = <LaunchCommand>[];
       launch.deliver(const NewTask());
       launch.onCommand = got.add;
+      expect(got, isEmpty, reason: 'nicht im selben Aufruf (initState)');
+      await Future<void>.value();
       expect(got, [const NewTask()]);
       launch.deliver(const OpenTab(AppTab.week));
       expect(got, [const NewTask(), const OpenTab(AppTab.week)]);
       launch.onCommand = null;
       launch.deliver(const OpenTab(AppTab.tasks));
       launch.onCommand = got.add;
+      await Future<void>.value();
       expect(got.last, const OpenTab(AppTab.tasks));
+      // Gleich wieder abgemeldet: der Aufruf bleibt für den nächsten.
+      launch.deliver(const OpenTab(AppTab.week));
+      launch.onCommand = null;
+      launch.deliver(const NewTask());
+      final later = <LaunchCommand>[];
+      launch.onCommand = got.add;
+      launch.onCommand = later.add;
+      await Future<void>.value();
+      expect(later, [const NewTask()]);
+    });
+
+    test('Wirft der Zuhörer bei einem Aufruf des Runners, antwortet der Kanal trotzdem ohne Fehler', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final launch = LaunchCommands()..attach();
+      launch.onCommand = (_) => throw StateError('kaputt');
+      const codec = StandardMethodCodec();
+      final reply = await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+        'todo_liste/launch',
+        codec.encodeMethodCall(const MethodCall('open', ['todoplaner://add'])),
+        (_) {},
+      );
+      // Befund SVC26-1: vorher wurde daraus still eine Fehlerantwort, die der Runner verwirft.
+      expect(() => codec.decodeEnvelope(reply!), returnsNormally);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('todo_liste/launch'),
+        null,
+      );
+    });
+
+    test('Start-Argument wartet auf den ersten Zuhörer und kommt genau einmal', () async {
+      final launch = LaunchCommands(['--x', 'todoplaner://tab/statistik']);
+      final got = <LaunchCommand>[];
+      launch.onCommand = got.add;
+      await Future<void>.value(); // zugestellt wird erst nach initState (Microtask)
+      expect(got, [const OpenTab(AppTab.stats)]);
+      launch.onCommand = null;
+      launch.onCommand = got.add; // z. B. die Shell wird neu gebaut
+      await Future<void>.value();
+      expect(got, [const OpenTab(AppTab.stats)], reason: 'nicht noch einmal');
+      final none = <LaunchCommand>[];
+      LaunchCommands(['--verbose']).onCommand = none.add;
+      await Future<void>.value();
+      expect(none, isEmpty);
+    });
+
+    testWidgets('Kanal vom Windows-Runner: nur „open“ mit einer Liste wird zugestellt', (tester) async {
+      const channel = MethodChannel('todo_liste/launch');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      Future<void> send(String method, Object? args) => messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall(method, args)),
+        (_) {},
+      );
+      final launch = LaunchCommands();
+      final got = <LaunchCommand>[];
+      launch.onCommand = got.add;
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        launch.attach();
+        await send('open', [r'C:\App\todo_liste.exe', 'todoplaner://tab/kalender']);
+        await send('open', 'todoplaner://add');
+        await send('anders', ['todoplaner://add']);
+        await send('open', ['todoplaner://garten']);
+        await send('open', ['todoplaner://add?title=Hallo']);
+        expect(got, [const OpenTab(AppTab.calendar), const NewTask(title: 'Hallo')]);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    });
+
+    test('jeder Tab-Name des Flick-Shortcuts „todo“ öffnet einen eigenen Tab', () {
+      final tabs = [
+        for (final n in FlickNames.tabs) (parseLaunchCommand(['$launchScheme://tab/$n']) as OpenTab?)?.tab,
+      ];
+      expect(tabs, [AppTab.tasks, AppTab.calendar, AppTab.week, AppTab.stats, AppTab.settings]);
     });
   });
 
@@ -106,6 +230,14 @@ void main() {
       final n = flickFolderName(1, 'a:b/c\\d*e?f"g<h>i|j\tk\nl');
       expect(_visible(n), 'a∶b∕c∖d∗e？f”g‹h›iǀj k l');
       expect(RegExp(r'[<>:"/\\|?*\x00-\x1F]').hasMatch(n), isFalse);
+    });
+
+    test('Zeichen mit Bedeutung im Link werden ersetzt – auch ein roh eingesetzter Name kommt ganz an', () {
+      final n = flickFolderName(1, 'Mathe & Physik: 50% + C#');
+      expect(_visible(n), 'Mathe ＆ Physik∶ 50％ ＋ C＃');
+      // Falls Flick `{name}` nicht kodiert:
+      final cmd = parseLaunchCommand(['$launchScheme://tab/aufgaben?zeile=$n']);
+      expect(cmd, isA<OpenTab>().having((c) => c.row, 'row', n));
     });
 
     test('Kein Punkt oder Leerzeichen am Ende, nicht zu lang, kein halbes Emoji', () {
@@ -162,6 +294,41 @@ void main() {
       await app.store.db.close();
     });
 
+    test('Enter auf der Liste von gestern: Aufgabe wird gefunden, obwohl sie jetzt überfällig ist', () async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      app.store.ensureDefaultCategories([(name: 'Aufgabe', color: '#34C38F', offset: 0)]);
+      final cat = app.store.categories.first.id;
+      void add(String title, {int? time}) =>
+          app.store.addTask(title: title, categoryId: cat, dueDate: today(), dueTime: time, subs: const []);
+      add('Vokabeln');
+      add('Max Mustermann anrufen', time: 14 * 60);
+      final yesterday = flickTodayEntries(app.store, l);
+
+      // Die App war zu, Flick zeigt noch die Ordner von gestern.
+      useFixedClock(addDays(fixedNow, 1));
+      expect(flickTodayEntries(app.store, l).map(_visible), contains('⚠ Vokabeln (überfällig)'));
+      expect(flickTaskForRow(app.store, l, yesterday[1])?.title, 'Vokabeln');
+      expect(flickTaskForRow(app.store, l, yesterday[2])?.title, 'Max Mustermann anrufen');
+      await app.store.refreshPending();
+      await app.store.db.close();
+    });
+
+    test('Mit Vorlauf: erst alle überfälligen, dann die heutigen – wie in der App', () async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      app.store.ensureDefaultCategories([(name: 'Test', color: '#34C38F', offset: 2)]);
+      final cat = app.store.categories.first.id;
+      // Fällig morgen, Erledigen-Tag gestern: „Heute“. Fällig heute 08:00 (vorbei): „Überfällig“.
+      app.store.addTask(title: 'Test morgen', categoryId: cat, dueDate: addDays(today(), 1), dueTime: null, subs: const []);
+      app.store.addTask(title: 'Termin', categoryId: cat, dueDate: today(), dueTime: 8 * 60, subs: const []);
+      expect(flickTodayEntries(app.store, l).skip(1).map(_visible), ['⚠ 08∶00 Termin (überfällig)', 'Test morgen']);
+      await app.store.refreshPending();
+      await app.store.db.close();
+    });
+
     test('Nichts fällig; „In Aufgaben zeigen: Nie“ bleibt draußen', () async {
       useFixedClock();
       final app = await makeServices(lang: 'en');
@@ -174,9 +341,48 @@ void main() {
         'Today, Wednesday, November 18 · nothing open',
         'Nothing due',
       ]);
+      final rows = flickTodayEntries(app.store, l);
+      expect(flickTaskForRow(app.store, l, rows[1]), isNull, reason: '„Nichts fällig“ hat keine Aufgabe');
       await app.store.refreshPending();
       await app.store.db.close();
     });
+
+    test('Höchstens ${FlickExport.maxEntries} Zeilen, Kopfzeile zählt alle, gleiche Titel getrennt', () async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      app.store.ensureDefaultCategories([(name: 'Aufgabe', color: '#34C38F', offset: 0)]);
+      final cat = app.store.categories.first.id;
+      for (var i = 0; i < 55; i++) {
+        final at = 12 * 60 + i;
+        app.store.addTask(title: 'Lesen', categoryId: cat, dueDate: today(), dueTime: at, subs: const []);
+      }
+      final rows = flickTodayEntries(app.store, l);
+      expect(rows, hasLength(FlickExport.maxEntries));
+      expect(_visible(rows.first), 'Heute, Mittwoch, 18. November · 55 offen');
+      expect(_visible(rows.last), '12∶48 Lesen', reason: 'die 49. Aufgabe; der Rest fehlt');
+      final picked = {for (final r in rows.skip(1)) flickTaskForRow(app.store, l, r)?.id};
+      expect(picked, hasLength(FlickExport.maxEntries - 1), reason: 'jede Zeile ihre eigene Aufgabe');
+      expect(picked, isNot(contains(null)));
+      await app.store.refreshPending();
+      await app.store.db.close();
+    });
+  });
+
+  group('FlickExport aus', () {
+    test('ohne Ordner: push, iconDir und writeIcons tun nichts', () async {
+      final f = FlickExport.off();
+      expect((f.dir, f.iconDir, f.hasFiles), (null, null, false));
+      await f.push(['00 · A']);
+      await f.writeIcons(_NoAssets());
+      await f.removeAll();
+    });
+
+    test('Standard-Ordner unter %LOCALAPPDATA%', () {
+      final base = Platform.environment['LOCALAPPDATA'];
+      final want = base == null || base.isEmpty ? null : '$base\\ToDo Planer\\Flick\\Heute';
+      expect(FlickExport.defaultDir(), want);
+    }, skip: !Platform.isWindows);
   });
 
   group('FlickExport', () {
@@ -210,11 +416,169 @@ void main() {
       expect(dir.existsSync(), isFalse, reason: 'leerer Ordner verschwindet ganz');
     });
 
-    test('Ausschalten ohne vorheriges Schreiben fasst nichts an', () async {
-      final dir = Directory('${tmp.path}${Platform.pathSeparator}Heute')..createSync();
-      Directory('${dir.path}${Platform.pathSeparator}01 · Alt').createSync();
+    test('Nach einem Fehler schreibt der nächste Stand neu – auch das Ausschalten', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · Kopf', '01 · A']);
+      // Ordner kurz nicht beschreibbar: an seiner Stelle liegt eine Datei.
+      dir.deleteSync(recursive: true);
+      final blocker = File(dir.path)..writeAsStringSync('x');
+      await f.push(['00 · Kopf', '01 · B']);
+      blocker.deleteSync();
+      Directory('${dir.path}${sep}01 · B').createSync(recursive: true);
+      await f.push(null);
+      expect(dir.existsSync(), isFalse, reason: 'Ausschalten nach einem Fehler räumt trotzdem auf');
+
+      // Derselbe Stand nach einem Fehler wird noch einmal geschrieben.
+      File(dir.path).writeAsStringSync('x');
+      await f.push(['00 · Kopf']);
+      File(dir.path).deleteSync();
+      await f.push(['00 · Kopf']);
+      expect(folders(dir), ['00 · Kopf']);
+    });
+
+    test('Ein alter Ordner war gerade offen: der nächste gleiche Stand löscht ihn noch einmal', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute');
+      var locked = true;
+      final f = FlickExport(
+        dir: dir.path,
+        deleteDir: (d) => locked && d.path.endsWith('01 · A') ? throw FileSystemException('offen', d.path) : d.delete(),
+      );
+      await f.push(['00 · Kopf', '01 · A']);
+      await f.push(['00 · Kopf']);
+      expect(folders(dir), ['00 · Kopf', '01 · A'], reason: 'gesperrt');
+      locked = false;
+      await f.push(['00 · Kopf']);
+      expect(folders(dir), ['00 · Kopf']);
+    });
+
+    test('Ausschalten nach dem Start räumt die Liste vom letzten Mal auf, Fremdes bleibt', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute')..createSync();
+      Directory('${dir.path}${sep}01 · Alt').createSync();
+      Directory('${dir.path}${sep}Eigenes').createSync();
+      File('${dir.path}${sep}Eigenes${sep}notiz.txt').writeAsStringSync('x');
+      final f = FlickExport(dir: dir.path);
+      await f.push(null);
+      expect(folders(dir), ['Eigenes'], reason: 'leere Zeilen-Ordner weg, nicht leere bleiben');
+      File('${dir.path}${sep}Eigenes${sep}notiz.txt').deleteSync();
+      Directory('${dir.path}${sep}02 · Neu').createSync();
+      await f.push(null);
+      expect(folders(dir), hasLength(2), reason: 'derselbe Stand schreibt kein zweites Mal');
+    });
+
+    test('Gleicher Stand schreibt nichts; schnelle Aufrufe laufen nacheinander', () async {
+      final dir = Directory('${tmp.path}${Platform.pathSeparator}Heute');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · A']);
+      dir.deleteSync(recursive: true);
+      await f.push(['00 · A']);
+      expect(dir.existsSync(), isFalse, reason: 'unverändert: kein Schreiben');
+
+      final runs = [f.push(['00 · A', '01 · B']), f.push(['00 · C']), f.push(['00 · C', '01 · D'])];
+      await Future.wait(runs);
+      expect(folders(dir), ['00 · C', '01 · D'], reason: 'der letzte Stand gewinnt');
+    });
+
+    test('Fehler beim Schreiben: kein Absturz, der gleiche Stand wird später noch einmal versucht', () async {
+      final dir = File('${tmp.path}${Platform.pathSeparator}Heute')..writeAsStringSync('im Weg');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · A']); // eine Datei statt des Ordners: create schlägt fehl
+      dir.deleteSync();
+      await f.push(['00 · A']);
+      expect(folders(Directory(dir.path)), ['00 · A']);
+    });
+
+    test('Ausschalten ohne Ordner legt nichts an', () async {
+      final dir = Directory('${tmp.path}${Platform.pathSeparator}Heute');
       await FlickExport(dir: dir.path).push(null);
-      expect(folders(dir), hasLength(1));
+      expect(dir.existsSync(), isFalse);
+    });
+
+    test('Plugin entfernt: Liste, Symbole und der leere Ordner „Flick“ verschwinden, Fremdes bleibt', () async {
+      final sep = Platform.pathSeparator;
+      final flickDir = Directory('${tmp.path}${sep}Flick');
+      final dir = Directory('${flickDir.path}${sep}Heute');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · Kopf', '01 · A']);
+      final icons = Directory(f.iconDir!)..createSync(recursive: true);
+      for (final i in FlickIcon.values) {
+        File('${icons.path}$sep${i.file}').writeAsBytesSync([0]);
+      }
+      expect(f.hasFiles, isTrue);
+      await f.removeAll();
+      expect(flickDir.existsSync(), isFalse, reason: 'alles war von der App');
+      expect(f.hasFiles, isFalse);
+
+      // Eigene Dateien in den Ordnern bleiben – und damit auch die Ordner.
+      await f.push(['00 · Kopf']);
+      icons.createSync(recursive: true);
+      File('${icons.path}${sep}eigenes.ico').writeAsBytesSync([0]);
+      await f.removeAll();
+      expect(dir.existsSync(), isFalse);
+      expect(File('${icons.path}${sep}eigenes.ico').existsSync(), isTrue);
+      expect(FlickExport.off().hasFiles, isFalse);
+    });
+
+    test('writeIcons: überschreibt Symbole mit genau dem Asset, ausgeschaltet und ohne Schreibrecht nichts', () async {
+      final sep = Platform.pathSeparator;
+      final f = FlickExport(dir: '${tmp.path}${sep}Flick${sep}Heute');
+      final icons = Directory(f.iconDir!)..createSync(recursive: true);
+      File('${icons.path}$sep${FlickIcon.values.first.file}').writeAsBytesSync(List.filled(5000, 9));
+      final bundle = _Bundle();
+      await f.writeIcons(bundle);
+      for (final i in FlickIcon.values) {
+        expect(File('${icons.path}$sep${i.file}').readAsBytesSync(), _Bundle.bytes(i.asset), reason: i.file);
+      }
+
+      // Ausgeschaltet: kein Asset wird gelesen.
+      final off = _Bundle();
+      await FlickExport.off().writeIcons(off);
+      expect(off.loads, isEmpty);
+
+      // Der Symbol-Ordner ist eine Datei: kein Fehler nach außen.
+      final g = FlickExport(dir: '${tmp.path}${sep}Blockiert${sep}Heute');
+      File(g.iconDir!).createSync(recursive: true);
+      await expectLater(g.writeIcons(_Bundle()), completes);
+    });
+
+    test('Ein Name lässt sich nicht anlegen: die übrigen kommen trotzdem, später erneut versucht (SVC14-2)', () async {
+      final sep = Platform.pathSeparator;
+      final dir = Directory('${tmp.path}${sep}Heute')..createSync();
+      final blocker = File('${dir.path}${sep}01 · A')..writeAsStringSync('fremd');
+      final f = FlickExport(dir: dir.path);
+      await f.push(['00 · Kopf', '01 · A', '02 · B']);
+      expect(folders(dir), ['00 · Kopf', '02 · B']);
+      blocker.deleteSync();
+      await f.push(['00 · Kopf', '01 · A', '02 · B']);
+      expect(folders(dir), ['00 · Kopf', '01 · A', '02 · B'], reason: 'derselbe Stand wird noch einmal versucht');
+    });
+
+    test('Fehlendes Symbol: die anderen werden trotzdem abgelegt, kein Fehler (SVC11-1)', () async {
+      final f = FlickExport(dir: '${tmp.path}${Platform.pathSeparator}Flick${Platform.pathSeparator}Heute');
+      final broken = FlickIcon.values.first;
+      await f.writeIcons(_MissingAsset(broken.asset));
+      for (final i in FlickIcon.values) {
+        expect(File('${f.iconDir}${Platform.pathSeparator}${i.file}').existsSync(), i != broken, reason: i.file);
+      }
+    });
+
+    test('Symbole: nur die Bytes des Assets, auch wenn es eine Sicht in einen größeren Puffer ist', () async {
+      final f = FlickExport(dir: '${tmp.path}${Platform.pathSeparator}Heute');
+      await f.writeIcons(_SliceBundle());
+      for (final i in FlickIcon.values) {
+        expect(File('${f.iconDir}${Platform.pathSeparator}${i.file}').readAsBytesSync(), [1, 2, 3], reason: i.file);
+      }
+    });
+
+    test('Symbol-Ordner: Trenner am Ende stört nicht, ohne Elternordner ein klarer Fehler', () {
+      expect(flickIconDir(r'C:\Flick\Heute\'), 'C:/Flick/Icons');
+      expect(flickIconDir('/tmp/Flick/Heute/'), '/tmp/Flick/Icons');
+      expect(FlickExport(dir: r'C:\Flick\Heute\').dir, r'C:\Flick\Heute');
+      expect(() => flickIconDir('Heute'), throwsArgumentError);
+      expect(() => FlickExport(dir: 'Heute'), throwsArgumentError);
     });
 
     test('Shortcuts für Flick: Pfad mit / und Platzhalter, die Flick verlangt', () {
@@ -314,6 +678,22 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Start über eine Flick-Zeile: Aufgabe wird gefunden, kein Fehler in initState', (tester) async {
+      useFixedClock();
+      final app = await makeServices();
+      final l = l10n('de');
+      seedDemo(app.store, l);
+      final rows = flickTodayEntries(app.store, l);
+      final task = flickTaskForRow(app.store, l, rows.last)!;
+      app.launch.deliver(OpenTab(AppTab.tasks, row: rows.last));
+      await pumpApp(tester, app);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TasksTab), findsOneWidget);
+      expect(find.descendant(of: find.byType(TasksTab), matching: find.text(task.title)), findsWidgets);
+      await finishApp(tester, app);
+    });
+
     testWidgets('Ein Aufruf beim Start wartet, bis die App da ist', (tester) async {
       useFixedClock();
       final app = await makeServices(syncMode: null);
@@ -331,7 +711,12 @@ void main() {
       final tmp = Directory.systemTemp.createTempSync('flick_app_');
       addTearDown(() => tmp.deleteSync(recursive: true));
       final dir = '${tmp.path}${Platform.pathSeparator}Heute';
-      final app = await makeServices(flick: FlickExport(dir: dir));
+      final app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {
+          'ext': {flickPluginId: true},
+        },
+      );
       final l = l10n('de');
       seedDemo(app.store, l);
       await pumpApp(tester, app, size: const Size(412, 2000));
@@ -392,4 +777,170 @@ void main() {
       await finishApp(tester, app);
     });
   });
+  group('Flick als Plugin', () {
+    late Directory tmp;
+    late String dir;
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('flick_plugin_');
+      dir = '${tmp.path}${Platform.pathSeparator}Flick${Platform.pathSeparator}Heute';
+    });
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    Finder flickSection(AppLocalizations l) => find.text(l.flickCopy);
+
+    Future<void> openSettings(WidgetTester tester) async {
+      await tester.tap(find.bySemanticsLabel(l10n('de').settings).first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ohne Plugin: kein Abschnitt in den Optionen und kein Export', (tester) async {
+      useFixedClock();
+      final app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': true, 'ext': {}},
+      );
+      final l = l10n('de');
+      seedDemo(app.store, l);
+      await pumpApp(tester, app, size: const Size(412, 3000));
+      await openSettings(tester);
+      expect(app.flickActive, isFalse);
+      expect(flickSection(l), findsNothing);
+      expect(find.text(l.flickHeading.toUpperCase()), findsNothing);
+      // Auch ein alter Schalter „an“ schreibt ohne Plugin nichts.
+      expect(app.flickEntries(l), isNull);
+      expect(Directory(dir).existsSync(), isFalse);
+      await finishApp(tester, app);
+    });
+
+    testWidgets('mit Plugin: Abschnitt wie bisher; aus bzw. entfernt ist er weg, Dateien werden gelöscht', (
+      tester,
+    ) async {
+      useFixedClock();
+      final app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {
+          'ext': {flickPluginId: true},
+        },
+      );
+      final l = l10n('de');
+      final plugin = app.catalog.byId(flickPluginId)!;
+      seedDemo(app.store, l);
+      await pumpApp(tester, app, size: const Size(412, 3000));
+      await openSettings(tester);
+      expect(app.flickActive, isTrue);
+      expect(flickSection(l), findsOneWidget);
+      expect(app.flickEntries(l), isNull, reason: '„Heutige Aufgaben für Flick“ ist noch aus');
+
+      // Aus: Abschnitt weg, kein Export.
+      app.setExtensionOn(plugin, false);
+      await tester.pumpAndSettle();
+      expect(flickSection(l), findsNothing);
+      app.settings.updateDevice((s) => s.flick = true);
+      expect(app.flickEntries(l), isNull);
+      app.setExtensionOn(plugin, true);
+      await tester.pumpAndSettle();
+      expect(flickSection(l), findsOneWidget);
+      expect(app.flickEntries(l), isNotEmpty);
+
+      // Entfernen löscht, was der Export geschrieben hat, und setzt den Schalter zurück.
+      await tester.runAsync(() async {
+        await app.flick.push(app.flickEntries(l));
+        expect(Directory(dir).listSync(), isNotEmpty, reason: 'heutige Aufgaben als Ordner');
+        await app.removeExtension(plugin);
+      });
+      await tester.pumpAndSettle();
+      expect(Directory(dir).parent.existsSync(), isFalse);
+      expect(app.settings.isInstalled(flickPluginId), isFalse);
+      expect(app.settings.flick, isFalse);
+      expect(flickSection(l), findsNothing);
+      await finishApp(tester, app);
+    });
+
+    testWidgets('Bestandsnutzer bekommen das Plugin beim Update automatisch', (tester) async {
+      // Schalter war an.
+      var app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': true},
+      );
+      expect(app.settings.isOn(flickPluginId), isTrue);
+      expect(app.flickActive, isTrue);
+      app.dispose();
+
+      // Schalter aus, aber schon Dateien geschrieben (z. B. Symbole kopiert).
+      Directory(FlickExport(dir: dir).iconDir!).createSync(recursive: true);
+      app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': false},
+      );
+      expect(app.settings.isOn(flickPluginId), isTrue);
+      app.dispose();
+
+      // Einmal entschieden, bleibt es dabei: Entfernt wird nicht wieder installiert.
+      app = await makeServices(
+        flick: FlickExport(dir: dir),
+        device: {'flick': true, 'ext': {}},
+      );
+      expect(app.settings.isInstalled(flickPluginId), isFalse);
+      app.dispose();
+
+      // Neu: nichts installiert – und das ist gespeichert.
+      tmp.deleteSync(recursive: true);
+      tmp.createSync();
+      app = await makeServices(flick: FlickExport(dir: dir));
+      expect(app.settings.extensions, isEmpty);
+      expect(app.settings.extensionsKnown, isTrue);
+      app.dispose();
+      app = await makeServices(flick: FlickExport(dir: dir), keepPrefs: true);
+      expect(app.settings.extensionsKnown, isTrue, reason: 'nach dem Neustart');
+      app.dispose();
+
+      // Nicht Windows (kein Ordner): kein Plugin, auch mit altem Schalter.
+      app = await makeServices(device: {'flick': true});
+      expect(app.settings.isInstalled(flickPluginId), isFalse);
+      app.dispose();
+    });
+  });
+}
+
+/// Asset-Bündel für [FlickExport.writeIcons]: liefert je Asset andere, kurze Bytes und merkt sich die Aufrufe.
+class _Bundle extends AssetBundle {
+  final loads = <String>[];
+  static List<int> bytes(String key) => [
+    for (var i = 0; i < 4 + key.length; i++) (key.codeUnitAt(i % key.length) + i) & 0xff,
+  ];
+
+  @override
+  Future<ByteData> load(String key) async {
+    loads.add(key);
+    return ByteData.sublistView(Uint8List.fromList(bytes(key)));
+  }
+
+  @override
+  Future<T> loadStructuredData<T>(String key, Future<T> Function(String value) parser) async =>
+      parser(await loadString(key));
+}
+
+/// Asset-Quelle, der [missing] fehlt (wie `rootBundle` bei einer nicht eingetragenen Datei).
+class _MissingAsset extends CachingAssetBundle {
+  _MissingAsset(this.missing);
+  final String missing;
+
+  @override
+  Future<ByteData> load(String key) async =>
+      key == missing ? throw FlutterError('Unable to load asset: "$key".') : ByteData(4);
+}
+
+/// Liefert jedes Asset als Sicht mitten in einen größeren Puffer (Bytes 1, 2, 3 zwischen Nullen).
+class _SliceBundle extends AssetBundle {
+  @override
+  Future<ByteData> load(String key) async => ByteData.sublistView(Uint8List.fromList([0, 0, 1, 2, 3, 0, 0]), 2, 5);
+
+  @override
+  Future<T> loadStructuredData<T>(String key, Future<T> Function(String value) parser) => throw UnimplementedError();
+}
+
+/// Ein Bündel ohne Inhalt: jeder Zugriff wäre ein Fehler.
+class _NoAssets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) => throw StateError('nichts laden: $key');
 }

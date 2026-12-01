@@ -5,18 +5,21 @@ import 'package:material_ui/material_ui.dart';
 import '../app_services.dart';
 import '../data/settings_store.dart';
 import '../l10n/gen/app_localizations.dart';
+import '../services/error_messages.dart';
+import '../services/marketplace.dart';
 import '../services/updater.dart';
 import '../theme/color_math.dart';
 import '../theme/tokens.dart';
-import '../util/dates.dart';
 import '../util/fmt.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/pressable.dart';
 import '../widgets/layout.dart';
 import '../widgets/select.dart';
+import '../widgets/theme_preview.dart';
 import '../widgets/ui.dart';
 import 'flick_guide_page.dart';
 import 'language_page.dart';
+import 'marketplace_page.dart';
 import 'sheets.dart';
 import 'ui_state.dart';
 
@@ -42,11 +45,11 @@ class SettingsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app, app.settings, app.store, app.sync, ?app.updater, app.reminders.exactAllowed]),
+      listenable: Listenable.merge([app, app.settings, app.store, app.sync, ?app.updater, app.reminders.exactAllowed, app.reminders.notificationsAllowed]),
       builder: (context, _) {
         final s = app.settings;
         final l = context.l;
-        final cloud = s.syncMode == SyncMode.cloud;
+        final cloud = s.syncs;
         return Column(
           children: [
             TopBar(title: l.settings),
@@ -55,7 +58,7 @@ class SettingsTab extends StatelessWidget {
                 padding: EdgeInsets.only(bottom: ShellLayout.bottomOf(context)),
                 children: [
                   CapsHeading(l.theme),
-                  _Themes(settings: s),
+                  _Themes(app: app),
                   SelectRow<AppMode>(
                     title: l.appearance,
                     options: [(AppMode.light, l.light), (AppMode.dark, l.dark), (AppMode.system, l.system)],
@@ -88,6 +91,8 @@ class SettingsTab extends StatelessWidget {
                       onChanged: (v) => s.update((x) => x.remind = v),
                     ),
                   ),
+                  if (s.remind && app.reminders.notificationsAllowed.value == false)
+                    SetRow(title: l.remindBlocked, subtitle: l.remindBlockedSub),
                   if (app.reminders.exactAllowed.value case final allowed? when s.remind)
                     SetRow(
                       title: l.exactRemind,
@@ -120,13 +125,13 @@ class SettingsTab extends StatelessWidget {
                   ),
                   SelectRow<int>(
                     title: l.dayStarts,
-                    options: _hours(SettingsStore.dayStartMin, SettingsStore.dayStartMax),
+                    options: _hours(context, SettingsStore.dayStartMin, SettingsStore.dayStartMax),
                     value: s.dayStart,
                     onChanged: (v) => s.update((x) => x.dayStart = v),
                   ),
                   SelectRow<int>(
                     title: l.dayEnds,
-                    options: _hours(SettingsStore.dayEndMin, SettingsStore.dayEndMax),
+                    options: _hours(context, SettingsStore.dayEndMin, SettingsStore.dayEndMax),
                     value: s.dayEnd,
                     onChanged: (v) => s.update((x) => x.dayEnd = v),
                   ),
@@ -138,7 +143,15 @@ class SettingsTab extends StatelessWidget {
                     chevron: true,
                     onTap: () => Sheets(context, ui).export(),
                   ),
-                  if (app.flick.dir != null) ..._flickRows(context, app),
+                  CapsHeading(l.extensions),
+                  SetRow(
+                    title: l.extensions,
+                    subtitle: l.extensionsSub,
+                    chevron: true,
+                    onTap: () => openMarketplace(context),
+                  ),
+                  // Flick ist ein Plugin: ohne installiertes und eingeschaltetes Plugin kein Abschnitt.
+                  if (app.flickActive) ..._flickRows(context, app),
                   if (app.updater case final u? when u.supported) ...[CapsHeading(l.updates), _UpdateRow(updater: u)],
                 ],
               ),
@@ -150,22 +163,41 @@ class SettingsTab extends StatelessWidget {
   }
 
   /// Stunden von [from] bis [to] als „06:00“.
-  static List<(int, String)> _hours(int from, int to) => [for (var h = from; h <= to; h++) (h, hmString(h * 60))];
+  static List<(int, String)> _hours(BuildContext context, int from, int to) {
+    final f = Fmt.of(context);
+    return [for (var h = from; h <= to; h++) (h, f.time(h * 60))];
+  }
 
   List<Widget> _cloudRows(BuildContext context, AppServices app) {
     final l = context.l;
     final tok = context.tok;
-    final online = app.sync.online;
+    final sync = app.sync;
+    final online = sync.online;
     final pending = app.store.pending;
+    final failed = sync.lastError;
     final (icon, text) = !online
         ? (Ic.cloudoff, pending > 0 ? l.offlinePending(pending) : l.offline)
-        : (pending > 0 || app.sync.syncing)
+        : sync.syncing
+        ? (Ic.sync, l.syncing)
+        : failed != null
+        ? (Ic.alert, l.syncFailed)
+        : pending > 0
         ? (Ic.sync, l.syncing)
         : (Ic.cloudok, l.synced);
+    // Warum etwas nicht abgeglichen ist: Fehler, abgelehnte und unlesbare Zeilen.
+    final skipped = app.store.skippedLocal + app.store.skippedRemote;
+    final problems = [
+      if (online && failed != null) friendlyErrorMessage(l, failed),
+      if (sync.rejected > 0)
+        [l.syncRejected(sync.rejected), if (sync.rejectedCode case final c?) l.syncErrorCode(c)].join(' · '),
+      if (skipped > 0) l.rowsSkipped(skipped),
+    ];
+    // Eigene SQL-Datenbank: angemeldet mit dem Datenbank-Benutzer statt mit E-Mail.
+    final sql = app.settings.syncMode == SyncMode.sql ? app.settings.sql : null;
     return [
       SetRow(
         title: l.database,
-        subtitle: app.settings.cloud?.host,
+        subtitle: sql?.label ?? app.settings.cloud?.host,
         trailing: Semantics(
           liveRegion: true,
           child: Row(
@@ -173,20 +205,28 @@ class SettingsTab extends StatelessWidget {
             children: [
               AppIcon(icon, size: 18, color: tok.sub),
               const SizedBox(width: 6),
-              Text(text, style: TextStyle(fontSize: 13, color: tok.sub)),
+              Text(text, style: TextStyle(fontSize: Fs.sub, color: tok.sub)),
             ],
           ),
         ),
       ),
+      if (problems.isNotEmpty)
+        SetRow(
+          title: l.syncProblem,
+          subtitle: problems.join('\n'),
+          inline: true,
+          trailing: AppIcon(Ic.alert, size: 22, color: tok.sub),
+        ),
       SetRow(title: l.connectOtherDb, chevron: true, onTap: app.openSetup),
       SetRow(
-        title: app.user?.email ?? '',
+        title: sql?.user ?? app.user?.email ?? '',
+        subtitle: l.signOutKeepsData,
         trailing: AppButton(label: l.signOut, icon: Ic.logout, kind: BtnKind.tonal, onTap: app.signOut),
       ),
     ];
   }
 
-  /// Windows: Anbindung an den Launcher Flick (`lib/services/flick_export.dart`).
+  /// Windows, Plugin „Flick“: Anbindung an den Launcher Flick (`lib/services/flick_export.dart`).
   List<Widget> _flickRows(BuildContext context, AppServices app) {
     final l = context.l;
     final s = app.settings;
@@ -238,14 +278,14 @@ class _UpdateRow extends StatelessWidget {
       UpdateState.available => l.updateAvailable(updater.found?.version ?? ''),
       UpdateState.downloading => l.updateDownloading((updater.progress * 100).floor()),
       UpdateState.installing => updater.asksUser ? l.updateConfirm : l.updateInstalling,
-      UpdateState.failed => l.updateFailed,
+      UpdateState.failed => updater.rejected ? l.updateRejected : l.updateFailed,
     };
     return Semantics(
       liveRegion: true,
       child: SetRow(
         title: l.updates,
         subtitle: status,
-        onTap: updater.busy || available ? null : () => updater.check(),
+        onTap: updater.busy || available ? null : updater.check,
         trailing: available ? AppButton(label: l.updateInstall, kind: BtnKind.tonal, onTap: updater.install) : null,
       ),
     );
@@ -253,16 +293,18 @@ class _UpdateRow extends StatelessWidget {
 }
 
 /// Theme-Vorschau-Kärtchen in einer waagrecht scrollbaren Reihe (.themes/.theme-card).
+/// Ist ein Theme aus dem Marktplatz eingeschaltet, ist hier keines gewählt; Antippen schaltet es aus.
 class _Themes extends StatelessWidget {
-  const _Themes({required this.settings});
-  final SettingsStore settings;
+  const _Themes({required this.app});
+  final AppServices app;
 
   @override
   Widget build(BuildContext context) {
     final tok = context.tok;
     final l = context.l;
     final dk = tok.dark;
-    final current = themeOf(settings.theme).id;
+    final settings = app.settings;
+    final current = app.marketTheme == null ? themeOf(settings.theme).id : null;
     return Semantics(
       container: true,
       label: l.theme,
@@ -281,11 +323,16 @@ class _Themes extends StatelessWidget {
             final card = dk ? mix(darkBase, t.primary, 0.16) : white;
             final name = themeName(l, t.id);
             return Pressable(
-              onTap: () => settings.update((s) => s.theme = t.id),
+              onTap: () {
+                for (final e in app.catalog.of(ExtKind.theme)) {
+                  if (settings.isOn(e.id)) app.setExtensionOn(e, false);
+                }
+                settings.update((s) => s.theme = t.id);
+              },
               selected: on,
               semanticLabel: name,
               excludeChildSemantics: true,
-              radius: BorderRadius.circular(16),
+              radius: BorderRadius.circular(Sizes.rTheme),
               child: SizedBox(
                 width: 70,
                 child: Column(
@@ -295,7 +342,7 @@ class _Themes extends StatelessWidget {
                       width: 70,
                       height: 70 * 4 / 3,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(Sizes.rTheme),
                         boxShadow: on
                             ? [
                                 BoxShadow(color: t.primary, spreadRadius: 4.5),
@@ -304,8 +351,8 @@ class _Themes extends StatelessWidget {
                             : null,
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: _ThemePreview(primary: t.primary, bg: bg, card: card, edge: tok.lineSoft),
+                        borderRadius: BorderRadius.circular(Sizes.rTheme),
+                        child: ThemePreview(primary: t.primary, bg: bg, card: card, edge: tok.lineSoft),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -313,7 +360,7 @@ class _Themes extends StatelessWidget {
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: on ? tok.text : tok.sub),
+                      style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: on ? tok.text : tok.sub),
                     ),
                   ],
                 ),
@@ -322,79 +369,6 @@ class _Themes extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-}
-
-class _ThemePreview extends StatelessWidget {
-  const _ThemePreview({required this.primary, required this.bg, required this.card, required this.edge});
-  final Color primary, bg, card, edge;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = box.maxWidth, h = box.maxHeight;
-        Widget row(double top) => Positioned(
-          left: w * 0.12,
-          right: w * 0.12,
-          top: h * top,
-          height: h * 0.15,
-          child: Container(
-            decoration: BoxDecoration(
-              color: card,
-              borderRadius: BorderRadius.circular(6),
-              border: Border(left: BorderSide(color: primary, width: 3)),
-              boxShadow: context.tok.previewShadow,
-            ),
-          ),
-        );
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: bg,
-            border: Border.all(color: edge),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-1, -1),
-                radius: 1.1,
-                colors: [alpha(primary, 0.35), alpha(primary, 0)],
-                stops: const [0, 0.7],
-              ),
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  left: w * 0.12,
-                  top: h * 0.12,
-                  width: w * 0.42,
-                  height: h * 0.09,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: primary, borderRadius: BorderRadius.circular(99)),
-                  ),
-                ),
-                row(0.30),
-                row(0.50),
-                Positioned(
-                  right: w * 0.12,
-                  bottom: h * 0.10,
-                  width: w * 0.26,
-                  height: w * 0.26,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: primary,
-                      shape: BoxShape.circle,
-                      boxShadow: context.tok.previewFabShadow,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

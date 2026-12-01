@@ -66,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (err != null) return;
     setState(() => _busy = true);
     try {
+      await app.ensureCloud();
       if (_register) {
         final signedIn = await app.cloud.signUp(email, pw);
         if (signedIn) {
@@ -143,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     kind: BtnKind.text,
                     color: tok.sub,
                     fontWeight: FontWeight.w400,
-                    fontSize: 13,
+                    fontSize: Fs.sub,
                     onTap: app.openSetup,
                   ),
                 ),

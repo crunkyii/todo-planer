@@ -1,0 +1,16 @@
+{
+  "id": "papier",
+  "kind": "theme",
+  "name": { "de": "Papier", "en": "Paper" },
+  "description": {
+    "de": "Warmes Papier mit brauner Tinte, dunkel wie eine Kladde bei Lampenlicht.",
+    "en": "Warm paper with brown ink, and dark like a notebook by lamplight."
+  },
+  "author": "ToDo Planer",
+  "version": "1.0.0",
+  "minApp": "1.8.0",
+  "colors": {
+    "light": { "primary": "#9A5B2E", "bg": "#F7F1E6", "surf": "#FFFCF6", "card": "#FFFCF6", "text": "#2B2118", "sub": "#5E5246" },
+    "dark": { "primary": "#E0A872", "bg": "#1B1713", "surf": "#24201B", "card": "#27221C", "text": "#EDE4D8", "sub": "#BFB3A4" }
+  }
+}

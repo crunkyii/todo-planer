@@ -6,9 +6,10 @@
 - **In Aufgaben zeigen**: Pro Kategorie einstellbar, ab welcher Gruppe ihre Aufgaben in der Liste stehen – *Immer*, ab *Diese Woche*, ab *Morgen*, ab *Heute* oder *Nie*. So stehen z. B. Geburtstage erst in der Woche in der Liste, in der sie sind. Die Suche, der Chip der Kategorie und der Kalender zeigen immer alles; beim ersten Mal steht unten in der Liste ein Hinweis, wie viele Aufgaben gerade ausgeblendet sind. Er bleibt bis zum Schließen (✕) oder Beenden der App und kommt danach an diesem Gerät nicht wieder.
 - **Gruppen**: Überfällig, Heute, Morgen, Diese Woche, Später, Erledigt – oder sortiert nach Kategorie oder Name.
 - **Uhrzeit** und **Benachrichtigung**: Je Aufgabe einstellbar (unter Datum und Uhrzeit) – *Keine*, *Zum Zeitpunkt*, 5 Minuten bis 1 Tag vorher oder eine eigene Zeit in Minuten (höchstens 7 Tage). Dazu braucht die Aufgabe eine Uhrzeit, aber keinen Block im Wochenplan.
+- **Benachrichtigung je Kategorie**: Im Formular der Kategorie stellt man ein, mit welcher Benachrichtigung neue Aufgaben darin beginnen (Standard: *Zum Zeitpunkt*, wie bisher). Wechselt man beim Anlegen die Kategorie, kommt deren Einstellung mit – außer man hat die Benachrichtigung schon selbst gewählt. Bestehende Aufgaben bleiben, wie sie sind.
 - **Unteraufgaben** zum einzeln Abhaken.
 - **Notiz**: Über das Notiz-Symbol neben den Unteraufgaben lässt sich ein längerer Text dazuschreiben. Die Karte zeigt die ersten zwei Zeilen, die Suche findet auch Text aus Notizen.
-- **Jährliche Aufgaben**: Steht „Geburtstag“, „Jahrestag“ o. Ä. im Titel, entsteht beim Abhaken dieselbe Aufgabe fürs nächste Jahr.
+- **Wiederholen**: Unter dem Kalender-Symbol im Formular *Nie*, *Täglich*, *Wöchentlich*, *Monatlich* oder *Jährlich* wählen – beim Abhaken entsteht dieselbe Aufgabe zum nächsten Termin (am 31. im kürzeren Monat der letzte Tag, am 29.2. im Nicht-Schaltjahr der 28.2.). Steht „Geburtstag“, „Jahrestag“ o. Ä. im Titel, ist *Jährlich* vorgeschlagen, solange man die Auswahl nicht selbst ändert.
 - **Suche** und **Rückgängig** nach dem Löschen (gelöscht wird im Formular der Aufgabe).
 - **Am PC** stehen die Gruppen als Listen nebeneinander. Unter ⋮ → *Spalten* stellt man ein, wie viele gleichzeitig zu sehen sind, welche Zeiträume es gibt und welche Kategorien eine eigene Spalte bekommen (gilt nur an diesem Gerät). Die Reihenfolge ändert man, indem man die Überschrift einer Spalte kurz gedrückt hält (Maus oder Finger) und sie an die gewünschte Stelle zieht – ein kurzer Klick oder Wisch verschiebt nichts. In einem schmalen Fenster passen weniger Spalten nebeneinander als eingestellt. Am Handy gibt es unter ⋮ → *Spalten* dieselben Zeiträume und Kategorien als Abschnitte; die Reihenfolge ändert man dort mit langem Druck auf eine Überschrift und Ziehen.
 - **Eigene Spalten**: Unter ⋮ → *Spalten* → *Spalte hinzufügen* legt man eine Spalte mit Name und Farbe an. Freiwillige Filter bestimmen, was darin steht: mehrere Kategorien, mehrere Zeiträume, nur offene oder nur erledigte, ein Wort in Titel, Notiz oder Unteraufgabe. Die Aufgaben stehen zusätzlich in ihren bisherigen Spalten. Eigene Spalten gibt es auf allen Geräten; ein- und ausblenden und die Reihenfolge gelten nur an diesem Gerät.
@@ -32,11 +33,11 @@ Tägliche Gewohnheiten zum Abhaken, mit Serien-Flamme für aufeinanderfolgende T
 
 ## Startbildschirm-Widgets (Android)
 
-Vier Widgets: „Heute“, „Demnächst“, Zähler und Gewohnheiten zum Abhaken. Form, Farbe und Durchsichtigkeit sind einstellbar. In den Einstellungen eines Listen-Widgets (Widget gedrückt halten → „Einstellungen“) lässt sich unter **Inhalt** jederzeit umstellen, ob es *Heute*, *Demnächst* oder *Gewohnheiten* zeigt. Bei *Demnächst* legt der **Zeitraum** fest, wie weit es in die Zukunft schaut (*3 Tage*, *1 Woche*, *2 Wochen*, *1 Monat* oder *Alles*); Überfälliges steht immer drin, und die Zahl oben zählt nur, was im Widget steht.
+Vier Widgets: „Heute“, „Demnächst“, Zähler und Gewohnheiten zum Abhaken. Form, Farbe und Durchsichtigkeit sind einstellbar. In den Einstellungen eines Listen-Widgets (Widget gedrückt halten → „Einstellungen“) lässt sich unter **Inhalt** jederzeit umstellen, ob es *Heute*, *Demnächst* oder *Gewohnheiten* zeigt. Bei *Demnächst* legt der **Zeitraum** fest, wie weit es in die Zukunft schaut (*3 Tage*, *1 Woche*, *2 Wochen*, *1 Monat* oder *Alles*); Überfälliges steht immer drin, und die Zahl oben zählt nur, was im Widget steht. Ohne gewählte Kategorie gilt **In Aufgaben zeigen** wie in der Aufgabenliste (z. B. fehlen Kategorien mit *Nie*); ist eine Kategorie gewählt, zeigt das Widget wie der Chip der Kategorie alles daraus.
 
 ## Steuern über Flick (Windows)
 
-[Flick](https://github.com/Whiskey-Bravo/flick) ist ein Tastatur-Launcher für Windows (Alt+Leertaste, MIT-Lizenz). Die App lässt sich darüber öffnen und steuern:
+[Flick](https://github.com/Whiskey-Bravo/flick) ist ein Tastatur-Launcher für Windows (Alt+Leertaste, MIT-Lizenz). Die App lässt sich darüber öffnen und steuern. Die Anbindung ist ein **Plugin** aus dem Marktplatz (*Optionen → Erweiterungen → Flick*): Ohne installiertes und eingeschaltetes Plugin zeigt die App nichts von Flick und schreibt keine Liste; beim Entfernen löscht sie die Liste und die Symbole wieder. Wer Flick schon vorher benutzt hat, bekommt das Plugin beim Update automatisch. Die Links `todoplaner://…` gehen immer, auch ohne Plugin.
 
 | In Flick eintippen | Was passiert |
 |---|---|
@@ -47,7 +48,7 @@ Vier Widgets: „Heute“, „Demnächst“, Zähler und Gewohnheiten zum Abhake
 **Einrichten (einmal):**
 
 1. Die App mit dem Installer ab dieser Version installieren – er trägt die Links `todoplaner://…` in Windows ein.
-2. In der App: *Optionen → Flick → Heutige Aufgaben für Flick* einschalten.
+2. In der App: *Optionen → Erweiterungen → Flick → Installieren* (zeigt vorher, was das Plugin darf), dann *Optionen → Flick → Heutige Aufgaben für Flick* einschalten.
 3. *Optionen → Flick → Flick-Shortcuts kopieren* antippen. Die App kopiert die Shortcuts, legt ihre drei Symbole in `%LOCALAPPDATA%\ToDo Planer\Flick\Icons` ab und öffnet die Seite **„Flick einrichten“** mit den Schritten, dem Schalter für die Liste und einer Vorschau, was man in Flick eintippen kann (mit den Symbolen). Dort gibt es auch „Nochmal kopieren“.
 4. In Flick `flick config` eintippen (öffnet die `config.toml`), den kopierten Text ans Ende einfügen und speichern. Flick übernimmt das sofort. Waren die Shortcuts schon einmal drin, vorher den alten Block löschen. (Man kann die Shortcuts auch in Flick unter *Settings → Shortcuts* von Hand anlegen.)
 
@@ -62,13 +63,21 @@ Die Vorlage mit Erklärungen liegt auch unter [`tool/flick/todo-planer.toml`](..
 - **Heutige Aufgaben:** Flick kann keine Daten von einem Programm abfragen. Ein Flick-Shortcut mit `pick` zeigt aber die Unterordner eines Ordners als Liste. Darum legt die App bei jeder Änderung (und um Mitternacht) in `%LOCALAPPDATA%\ToDo Planer\Flick\Heute` für jede Zeile einen leeren Ordner an – z. B. `14∶00 Max Mustermann anrufen`. Vorne steht unsichtbar eine Nummer, die die Reihenfolge hält (Flick sortiert nach Namen), Zeichen, die in Ordnernamen verboten sind, werden durch ähnlich aussehende ersetzt. Flick liest nur diese Ordner, nie die Datenbank oder Supabase. Schaltet man die Option aus, löscht die App die Ordner wieder (nur leere – eigene Dateien darin bleiben).
 - **Grenzen:** Die Liste ist so aktuell wie die App: Ist die App geschlossen, steht dort der letzte Stand (die Kopfzeile zeigt das Datum). Flick liest den Ordner beim Öffnen der Liste neu ein und sonst alle 5 Minuten – direkt nach einer Änderung kann einmal noch der alte Stand kommen. Höchstens 49 Aufgaben passen in die Liste.
 
+## Eigene SQL-Datenbank
+
+Statt Supabase geht auch eine eigene Datenbank – PostgreSQL, MySQL/MariaDB oder SQL Server. In der Einrichtung **Eigene Datenbank** wählen, Server, Port, Datenbank, Benutzer und Passwort eingeben; **Verbindung testen** legt die Tabellen an. Angemeldet wird mit dem Datenbank-Benutzer, TLS ist standardmäßig an. Ohne Realtime sieht die App alle 30 Sekunden und nach jeder Änderung nach; das Passwort liegt unverschlüsselt am Gerät. Einrichtung, Rechte und Grenzen in [eigene-datenbank.md](eigene-datenbank.md).
+
 ## Export
 
 Alle Daten als PDF, Text oder CSV (für Excel).
 
+## Erweiterungen (Marktplatz)
+
+Unter *Optionen → Erweiterungen* gibt es Themes und Plugins zum Installieren, mit Suche. Ein Theme zeigt vor dem Übernehmen eine Vorschau in hell und dunkel und ersetzt eingeschaltet das gewählte Theme; ein Plugin zeigt beim Installieren in Klartext, was es darf, und lässt sich jederzeit aus- und einschalten oder entfernen. Der Katalog steckt in der App, Einträge sind reine Beschreibungen ohne fremden Code – Format und Prüfung in [marktplatz.md](marktplatz.md).
+
 ## Aussehen und Sprache
 
-10 Themes, hell/dunkel/System. Sprachen: Deutsch, Englisch, Spanisch, Französisch und Italienisch – unter Optionen → **Sprache** (oder beim ersten Start) als Karten mit Flagge; „Wie das Gerät“ nimmt die Sprache des Handys bzw. PCs. Beim ersten Start gilt die Sprache des Geräts (sonst Englisch), unter Windows die im Installer gewählte. Auswahlen in den Optionen und Formularen sind Zeilen mit dem gewählten Wert, die beim Antippen ein Menü öffnen. Alle Bedienelemente haben Beschriftungen für Screenreader.
+10 Themes (weitere im Marktplatz), hell/dunkel/System. Sprachen: Deutsch, Englisch, Spanisch, Französisch und Italienisch – unter Optionen → **Sprache** (oder beim ersten Start) als Karten mit Flagge; „Wie das Gerät“ nimmt die Sprache des Handys bzw. PCs. Beim ersten Start gilt die Sprache des Geräts (sonst Englisch), unter Windows die im Installer gewählte. Auswahlen in den Optionen und Formularen sind Zeilen mit dem gewählten Wert, die beim Antippen ein Menü öffnen. Alle Bedienelemente haben Beschriftungen für Screenreader.
 
 
 ---

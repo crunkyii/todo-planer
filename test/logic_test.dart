@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -69,6 +71,7 @@ void main() {
     test('Uhrzeit-Text', () {
       expect(hmString(8 * 60 + 5), '08:05');
       expect(parseHm('16:30'), 990);
+      expect(parseHm('24:00:00'), 23 * 60 + 59); // Postgres erlaubt 24:00, bleibt am selben Tag
     });
   });
 
@@ -81,6 +84,10 @@ void main() {
       expect(dayDiff(DateTime(2028, 3, 1), DateTime(2028, 2, 1)), 29);
       expect(isoDate(DateTime(2026, 1, 5)), '2026-01-05');
       expect(parseIsoDate('2028-02-29T10:00:00'), DateTime(2028, 2, 29));
+      expect(parseIsoDate('2028-02-29 10:00:00+00'), DateTime(2028, 2, 29));
+      expect(parseIsoDate('10000-01-01'), DateTime(10000, 1, 1));
+      expect(parseIsoDate('0044-03-15 BC'), DateTime(-43, 3, 15));
+      expect(() => parseIsoDate('2028-2-29'), throwsFormatException);
     });
 
     test('Woche beginnt am Montag, auch über Monat und Jahr hinweg', () {
@@ -108,7 +115,7 @@ void main() {
   });
 
   group('Formate je Sprache', () {
-    setUpAll(() => initializeDateFormatting());
+    setUpAll(initializeDateFormatting);
     final d = DateTime(2026, 11, 20);
 
     test('Deutsch', () {
@@ -304,6 +311,10 @@ void main() {
       expect(validateSetup(normalizeUrl('$url//'), 'sb_publishable_1234567890abc'), isNull);
     });
 
+    test('URL wird klein geschrieben (Realtime-Adresse, gleiche Datenbank)', () {
+      expect(normalizeUrl(' HTTPS://ABCDEFGH.Supabase.CO/ '), url);
+    });
+
     test('falsche URL und Secret Key werden abgelehnt', () {
       expect(validateSetup('http://abc.supabase.co', 'sb_publishable_1234567890abc'), SetupError.url);
       expect(validateSetup('https://example.com', 'sb_publishable_1234567890abc'), SetupError.url);
@@ -395,6 +406,19 @@ void main() {
         de.errWrongLogin,
       );
       expect(friendlyErrorMessage(de, StateError('x')), de.errUnexpected);
+      // gotrue: ohne Status keine Antwort (Netz), mit Status ab 500 ein Fehler des Servers.
+      expect(
+        friendlyErrorMessage(de, AuthRetryableFetchException(message: 'ClientException: Failed host lookup')),
+        de.errNetwork,
+      );
+      expect(
+        friendlyErrorMessage(de, AuthRetryableFetchException(message: 'upstream', statusCode: '503')),
+        de.errServerUnavailable,
+      );
+      // Server-Fehler, deren Text nach Netz klingt, sind keine Netzfehler (SVC01-1).
+      expect(isNetworkError(const PostgrestException(message: 'connection refused', code: '42501')), isFalse);
+      expect(isNetworkError(const AuthException('network is unreachable', code: 'unexpected_failure')), isFalse);
+      expect(isNetworkError(Exception('ClientException: Failed host lookup')), isTrue);
       // Lehnt der Server eine richtig geschriebene Adresse ab, zeigt die App seine Meldung
       // und behauptet nicht „ungültige E-Mail“.
       for (final code in ['validation_failed', 'email_address_invalid', 'email_address_not_authorized']) {
@@ -402,6 +426,83 @@ void main() {
         expect(msg, isNot(de.errEmail), reason: code);
         expect(msg, contains('Grund vom Server'), reason: code);
       }
+    });
+
+    // Gescheiterte Abgleiche (SyncService.lastError) zeigen die Optionen über diese Funktion –
+    // Fehler der Supabase-Datenbank kommen dort als PostgrestException an.
+    test('Datenbank-Fehler aus dem Abgleich', () {
+      String msg(String code, [String message = 'x']) =>
+          friendlyErrorMessage(de, PostgrestException(message: message, code: code));
+      expect(msg('42501'), de.errNoPermission);
+      expect(msg('PGRST205'), de.errTableMissing);
+      expect(msg('42P01'), de.errTableMissing);
+      expect(msg('23514', 'kaputt'), de.errDbGeneric('kaputt'));
+    });
+
+    test('Server-Texte: gekürzt, eine Zeile, Bibliothekstexte nicht roh (ERR-11, SVC02-2)', () {
+      final long = friendlyErrorMessage(de, AuthException('Zeile 1\nZeile 2 ${'x' * 400}', code: 'irgendwas'));
+      expect(long, isNot(contains('\n')));
+      expect(long, contains('Zeile 1 Zeile 2'));
+      expect(long.length, lessThan(260));
+      expect(friendlyErrorMessage(de, const AuthException('', code: 'irgendwas')), de.errUnexpected);
+      expect(
+        friendlyErrorMessage(de, AuthUnknownException(message: 'Failed to decode error response', originalError: 'x')),
+        de.errNoConnection,
+      );
+      expect(friendlyErrorMessage(de, const PostgrestException(message: ' ')), de.errUnexpected);
+      expect(friendlyErrorMessage(de, const PostgrestException(message: 'Tabelle fehlt', code: 'PGRST205')), de.errTableMissing);
+    });
+
+    test('Netzwerk: alle Arten, auch nur als Text', () {
+      for (final e in <Object>[
+        TimeoutException('x'),
+        const HandshakeException('x'),
+        AuthRetryableFetchException(message: 'x'), // ohne Status: keine Antwort
+        http.ClientException('Connection closed'),
+        Exception('Failed host lookup: abc.supabase.co'),
+        Exception('Connection refused'),
+        Exception('Network is unreachable'),
+      ]) {
+        expect(isNetworkError(e), isTrue, reason: '$e');
+        expect(friendlyErrorMessage(de, e), de.errNetwork, reason: '$e');
+      }
+      expect(isNetworkError(StateError('x')), isFalse);
+    });
+
+    test('Anmeldung: jeder bekannte Code und der 400-Rückfall', () {
+      String msg(String? code, {String message = 'm', String? status}) =>
+          friendlyErrorMessage(de, AuthException(message, code: code, statusCode: status));
+      expect(msg('email_not_confirmed'), de.errEmailNotConfirmed);
+      expect(msg('user_already_exists'), de.errAccountExists);
+      expect(msg('email_exists'), de.errAccountExists);
+      expect(msg('weak_password'), de.errWeakPassword);
+      expect(msg('over_email_send_rate_limit'), de.errRateLimit);
+      expect(msg('over_request_rate_limit'), de.errRateLimit);
+      expect(msg('signup_disabled'), de.errSignupDisabled);
+      expect(msg('session_expired'), de.errSessionExpired);
+      expect(msg('refresh_token_not_found'), de.errSessionExpired);
+      expect(msg(null, message: 'Invalid login credentials', status: '400'), de.errWrongLogin);
+      const invalid = 'Invalid login credentials';
+      expect(msg(null, message: invalid, status: '401'), de.errAuthGeneric(invalid));
+      expect(msg(null, message: 'anderer Grund', status: '400'), de.errAuthGeneric('anderer Grund'));
+    });
+
+    test('Datenbank: Rechte, fehlende Tabelle, sonst die Meldung', () {
+      String msg(String code) => friendlyErrorMessage(de, PostgrestException(message: 'Grund', code: code));
+      expect(msg('42501'), de.errNoPermission);
+      expect(msg('42P01'), de.errTableMissing);
+      expect(msg('PGRST205'), de.errTableMissing);
+      expect(msg('23514'), de.errDbGeneric('Grund'));
+    });
+
+    test('Log-Zeile: Art, Code und Status, nie die Meldung', () {
+      const secret = 'max@example.com';
+      final auth = errorLogLine(const AuthException(secret, code: 'invalid_credentials', statusCode: '400'));
+      expect(auth, 'AuthException code=invalid_credentials status=400');
+      final db = errorLogLine(const PostgrestException(message: secret, code: '42501'));
+      expect(db, 'PostgrestException code=42501');
+      expect(errorLogLine(StateError(secret)), 'StateError');
+      expect(errorLogLine(Exception(secret)), isNot(contains(secret)));
     });
   });
 

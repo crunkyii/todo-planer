@@ -30,6 +30,8 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTT
 
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
+# Debug-Build: eigener Ordner fuer Einstellungen und Anmeldung (siehe Runner.rc, ProductName).
+target_compile_definitions(${BINARY_NAME} PRIVATE "$<$<CONFIG:Debug>:TODO_DEBUG_BUILD>")
 
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.

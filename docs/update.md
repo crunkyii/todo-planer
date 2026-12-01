@@ -2,7 +2,7 @@
 
 ## Windows-Installer
 
-`todo-planer-<Version>-setup.exe` installiert die App nur für den angemeldeten Benutzer nach `%LOCALAPPDATA%\Programs\ToDo Planer` – ohne Admin-Rechte und ohne UAC-Abfrage (wer schon eine ältere Version installiert hat, behält deren Ordner). Er legt einen Eintrag im Startmenü an (auf Wunsch auch am Desktop) und lässt sich über „Apps“ in den Windows-Einstellungen wieder entfernen. Die Aufgaben liegen nicht im Programmordner; ein Update oder eine Deinstallation löscht sie nicht.
+`todo-planer-<Version>-setup.exe` installiert die App nur für den angemeldeten Benutzer nach `%LOCALAPPDATA%\Programs\ToDo Planer` – ohne Admin-Rechte und ohne UAC-Abfrage (wer schon eine ältere Version installiert hat, behält deren Ordner). Er legt einen Eintrag im Startmenü an (auf Wunsch auch am Desktop) und lässt sich über „Apps“ in den Windows-Einstellungen wieder entfernen. Die Aufgaben liegen nicht im Programmordner; ein Update löscht sie nicht, eine Deinstallation nur, wenn du die Frage danach mit Ja beantwortest.
 
 ## So läuft ein Update ab
 
@@ -29,9 +29,10 @@ Die Test-Version (`….debug`) und selbst gebaute Apps bekommen keine Updates ei
 
 - Jede Update-Datei ist mit **Ed25519** unterschrieben. Der öffentliche Schlüssel steckt in der App ([`lib/services/update_manifest.dart`](../lib/services/update_manifest.dart)), der private liegt nur am Rechner, an dem Releases gebaut werden – nie im Repository.
 - Unterschrieben wird die **Versionsnummer zusammen mit der Prüfsumme** (SHA-256) der Datei. Eine veränderte Datei fällt genauso durch wie eine alte, echte Datei, die als „neue Version“ ausgegeben wird. Die Signatur der APK trägt außerdem einen eigenen Vermerk – die des Windows-Installers gilt nie für Android und umgekehrt.
-- Die App lädt nur von der Release-Seite dieses Projekts (`https`), nimmt keine niedrigere Version an und bricht bei zu großen Dateien oder zu langem Warten ab.
+- Jeder Download beginnt bei der Release-Seite dieses Projekts (`https`); GitHub leitet von dort auf seinen Datei-Server weiter, die Echtheit der Datei sichert die Signatur. Die App nimmt keine niedrigere Version an und bricht bei zu großen Dateien oder zu langem Warten ab.
 - Passt etwas nicht, wird **nichts gestartet** und kein Installer geöffnet; die geladene Datei wird gelöscht und die App läuft einfach weiter.
 - Unter Android kommt die Prüfung des Systems dazu: Es installiert ein Update nur, wenn die APK mit demselben Schlüssel signiert ist wie die installierte App.
+- Bewusst **ohne Windows-Codesignatur** (kein Zertifikat): Installer und `todo_planer.exe` sind nicht mit `signtool` signiert, Windows zeigt bei der ersten Installation von Hand eine SmartScreen-Warnung. Geschützt ist der Update-Weg über die Ed25519-Signatur oben. Für die erste Installation steht die SHA-256-Prüfsumme des Installers im Release-Text (`Get-FileHash <Datei>`), damit sich die Herkunft prüfen lässt.
 
 Der Code dazu: [`lib/services/updater.dart`](../lib/services/updater.dart) (Prüfen, Laden, Signatur – für beide Systeme gleich), [`lib/services/update_platform.dart`](../lib/services/update_platform.dart) (der letzte Schritt je System) und [`AppUpdate.kt`](../android/app/src/main/kotlin/at/todoliste/todo_liste/update/AppUpdate.kt) (Erlaubnis und Installer unter Android). Tests in [`test/updater_test.dart`](../test/updater_test.dart).
 
@@ -53,7 +54,7 @@ Der Code dazu: [`lib/services/updater.dart`](../lib/services/updater.dart) (Prü
 
 ## Ein Release bauen
 
-Einmalig das Schlüsselpaar anlegen. Der private Schlüssel landet in `~/.todo-planer/update-signing.key` (anderer Ort: Umgebungsvariable `TODO_PLANER_SIGNING_KEY`), der öffentliche wird ausgegeben und gehört als `updatePublicKey` in `lib/services/update_manifest.dart`:
+Einmalig das Schlüsselpaar anlegen. Der private Schlüssel landet in `~/.todo-planer/update-signing.key` (anderer Ort: Umgebungsvariable `TODO_PLANER_SIGNING_KEY` mit einem absoluten Pfad außerhalb des Repos – nie in den Projektordner, dort könnte er mit einem Commit ins Repository kommen), der öffentliche wird ausgegeben und gehört als `updatePublicKey` in `lib/services/update_manifest.dart`:
 
 ```bash
 dart run tool/release/sign.dart keygen
@@ -67,11 +68,11 @@ Für jede neue Version die Nummer in `pubspec.yaml` erhöhen (auch die Zahl hint
 pwsh tool/release/build-release.ps1
 ```
 
-Das Skript baut den Windows-Installer und die APK, prüft, dass die APK mit dem Release-Schlüssel signiert ist, signiert beide Dateien und schreibt `latest.json`. Am Ende prüft es die Signaturen mit demselben Code wie die App. Der Ordner, in dem gebaut wird, steht in den fertigen Dateien – deshalb aus einem neutralen Ordner bauen (z. B. `C:\src\todo-planer`), nicht aus dem eigenen Benutzerordner; das Skript bricht sonst ab.
+Zuerst prüft das Skript, dass der Arbeitsordner keine offenen Änderungen hat, ein schon gesetzter Tag `v<Version>` auf den aktuellen Commit zeigt und `flutter analyze` sowie `flutter test` durchlaufen (`-SkipChecks` lässt das aus – nur zum Ausprobieren; dann warnt es am Ende, dass die Dateien nicht veröffentlicht werden dürfen). Danach baut es den Windows-Installer und die APK, prüft, dass die APK mit dem Release-Schlüssel signiert ist, signiert beide Dateien und schreibt `latest.json`. Am Ende prüft es die Signaturen mit demselben Code wie die App. Der Ordner, in dem gebaut wird, steht in den fertigen Dateien – deshalb aus einem neutralen Ordner bauen (z. B. `C:\src\todo-planer`), nicht aus dem eigenen Benutzerordner; das Skript bricht sonst ab.
 
-Die drei Dateien aus `build/dist/` – `todo-planer-<Version>-setup.exe`, `todo-planer-<Version>.apk` und `latest.json` – an das GitHub-Release mit dem Tag `v<Version>` hängen. Ab dann finden installierte Apps die neue Version.
+Die drei Dateien aus `build/dist/` – `todo-planer-<Version>-setup.exe`, `todo-planer-<Version>.apk` und `latest.json` – an das GitHub-Release mit dem Tag `v<Version>` hängen. In den Release-Text die SHA-256-Prüfsumme des Installers schreiben (`Get-FileHash build/dist/todo-planer-<Version>-setup.exe`). Ab dann finden installierte Apps die neue Version.
 
-Geht der private Schlüssel verloren, können installierte Apps keine Updates mehr prüfen; dann braucht es einen neuen Schlüssel und eine von Hand installierte Version.
+Geht der private Schlüssel verloren, können installierte Apps keine Updates mehr prüfen; dann braucht es einen neuen Schlüssel (`sign.dart keygen --neu`) und eine von Hand installierte Version. Auf einem neuen Build-Rechner deshalb die vorhandene Schlüsseldatei kopieren, nicht neu erzeugen – `keygen` verweigert das, solange `updatePublicKey` gesetzt ist.
 
 ---
 

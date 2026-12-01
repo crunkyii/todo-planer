@@ -64,7 +64,11 @@ class WidgetListService : RemoteViewsService() {
             val cfg = WidgetConfig.load(context, widgetId)
             data = WidgetData.load(context)
             look = WidgetLook(context, cfg, data)
-            tasks = if (mode == ListMode.TODAY) data.dueToday(cfg.cats) else data.upcoming(cfg.cats, cfg.range)
+            tasks = when (mode) {
+                ListMode.TODAY -> data.dueToday(cfg.cats)
+                ListMode.UPCOMING -> data.upcoming(cfg.cats, cfg.range)
+                ListMode.HABITS -> emptyList()
+            }
         }
 
         override fun onDestroy() {}
@@ -86,6 +90,9 @@ class WidgetListService : RemoteViewsService() {
                 v.setInt(R.id.row, "setBackgroundResource", 0)
                 v.setImageViewResource(R.id.mark, if (done) R.drawable.widget_check else R.drawable.widget_circle)
                 look.tint(v, R.id.mark) { if (done) h.color else it.sub }
+                // Der Zustand steht nur im Symbol (für den Bildschirmleser ausgeblendet): darum hier sagen.
+                val state = if (done) data.label("habitDone", R.string.widget_fb_habit_done) else data.label("habitOpen", R.string.widget_fb_habit_open)
+                v.setContentDescription(R.id.row, state.replace("{}", h.name))
             } else {
                 val t = tasks.getOrNull(position) ?: return v
                 val sub = data.subLabel(t, withDay = mode == ListMode.UPCOMING)
@@ -98,11 +105,16 @@ class WidgetListService : RemoteViewsService() {
                 v.setViewVisibility(R.id.mark, View.GONE)
                 // Aufgaben öffnen die App: Splash über die ganze Zeile.
                 v.setInt(R.id.row, "setBackgroundResource", R.drawable.widget_row_ripple)
+                // Zeilen werden wiederverwendet: keine Beschreibung einer Gewohnheit stehen lassen.
+                v.setContentDescription(R.id.row, null)
             }
             // Tippen auf die Zeile füllt die Vorlage des Widgets aus: Aufgaben öffnen die App,
             // Gewohnheiten werden abgehakt (dafür steht hier, welche gemeint ist).
             val fill = Intent()
-            if (mode == ListMode.HABITS) data.habits.getOrNull(position)?.let { fill.putExtra(Widgets.EXTRA_HABIT, it.id) }
+            // Mit dem Tag, den die Zeile zeigt: Nach Mitternacht kann sie noch „gestern“ zeigen.
+            if (mode == ListMode.HABITS) data.habits.getOrNull(position)?.let {
+                fill.putExtra(Widgets.EXTRA_HABIT, it.id).putExtra(Widgets.EXTRA_HABIT_DAY, WidgetData.isoDay(data.today))
+            }
             v.setOnClickFillInIntent(R.id.row, fill)
             return v
         }

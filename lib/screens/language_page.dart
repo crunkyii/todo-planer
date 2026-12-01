@@ -65,7 +65,7 @@ class LangButton extends StatelessWidget {
     return Pressable(
       onTap: () => openLanguagePage(context, settings),
       pressScale: 0.95,
-      semanticLabel: '${l.languageBoth}: ${nativeLangName(l, settings.lang)}',
+      semanticLabel: l.a11yLabelValue(l.languageBoth, nativeLangName(l, settings.lang)),
       excludeChildSemantics: true,
       child: Container(
         height: Sizes.selectCompactH,
@@ -223,7 +223,7 @@ class _LangCard extends StatelessWidget {
               child: Text(
                 native,
                 locale: Locale(code),
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: tok.text),
+                style: TextStyle(fontSize: Fs.input, fontWeight: FontWeight.w500, color: tok.text),
               ),
             ),
             if (local != native) ...[
@@ -322,9 +322,10 @@ class _DashedBorder extends CustomPainter {
 
 /// Runde Flagge (34 px) als Hilfe beim Finden – entscheidend ist der Name der Sprache.
 class LangFlag extends StatelessWidget {
-  const LangFlag(this.code, {super.key, this.size = Sizes.flag});
+  const LangFlag(this.code, {super.key});
   final String code;
-  final double size;
+
+  static const size = Sizes.flag;
 
   @override
   Widget build(BuildContext context) {

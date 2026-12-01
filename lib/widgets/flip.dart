@@ -11,13 +11,13 @@ import '../theme/tokens.dart';
 /// verschoben wird nur das Bild, und das kurz verzögert ([delay]), damit man zuerst das
 /// Abhaken sieht. Die Kinder sind so breit wie die Spalte.
 class FlipColumn extends StatefulWidget {
-  const FlipColumn({super.key, required this.children, this.delay = 0.25});
+  const FlipColumn({super.key, required this.children});
   final List<Widget> children;
 
   /// Anteil der Dauer (0–1), den ein Eintrag noch am alten Platz stehen bleibt.
-  final double delay;
+  static const delay = 0.25;
 
-  static const duration = Duration(milliseconds: 700);
+  static const duration = Motion.flip;
 
   @override
   State<FlipColumn> createState() => _FlipColumnState();
@@ -27,7 +27,7 @@ class _FlipColumnState extends State<FlipColumn> with SingleTickerProviderStateM
   late final _c = AnimationController(vsync: this, duration: FlipColumn.duration, value: 1);
   late final _curve = CurvedAnimation(
     parent: _c,
-    curve: Interval(widget.delay, 1, curve: Motion.springSoft),
+    curve: Interval(FlipColumn.delay, 1, curve: Motion.springSoft),
   );
 
   @override

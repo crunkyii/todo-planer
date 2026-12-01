@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 
 import '../data/settings_store.dart';
@@ -26,14 +27,18 @@ enum WidgetRange {
   all;
 
   /// Letzter Tag, der noch gezeigt wird (null = alles). Gleiche Rechnung wie `WidgetData.rangeEnd`
-  /// in Kotlin: ein Monat ist derselbe Tag im nächsten Monat (oder dessen letzter).
-  DateTime? end(DateTime today) => switch (this) {
-    days3 => addDays(today, 3),
-    week => addDays(today, 7),
-    weeks2 => addDays(today, 14),
-    month => DateTime(today.year, today.month + 1, today.day.clamp(1, DateTime(today.year, today.month + 2, 0).day)),
-    all => null,
-  };
+  /// in Kotlin: ein Monat ist derselbe Tag im nächsten Monat (oder dessen letzter). Immer
+  /// Mitternacht – die Uhrzeit von [today] zählt nicht.
+  DateTime? end(DateTime today) {
+    final d = sod(today);
+    return switch (this) {
+      days3 => addDays(d, 3),
+      week => addDays(d, 7),
+      weeks2 => addDays(d, 14),
+      month => DateTime(d.year, d.month + 1, d.day.clamp(1, DateTime(d.year, d.month + 2, 0).day)),
+      all => null,
+    };
+  }
 }
 
 /// Form des Hintergrunds: rund wie die Samsung-/System-Widgets, leicht rund oder eckig.
@@ -75,7 +80,7 @@ class WidgetConfig {
     this.color,
     this.content,
     this.range = WidgetRange.all,
-  }) : cats = cats ?? {};
+  }) : cats = {...?cats}; // eigene Kopie: spätere Änderungen treffen nicht die übergebene Menge
 
   /// Was ein Listen-Widget zeigt (Heute, Demnächst oder Gewohnheiten); null = wie beim
   /// Hinzufügen gewählt. So kann jedes Listen-Widget später umgestellt werden.
@@ -116,7 +121,11 @@ class WidgetConfig {
       background: j['bg'] != false,
       shape: pick(WidgetShape.values, j['shape'], WidgetShape.round),
       mode: pick(AppMode.values, j['mode'], AppMode.system),
-      transparency: (j['alpha'] is num ? (j['alpha'] as num).round() : 0).clamp(0, 100),
+      transparency: switch (j['alpha']) {
+        // Sehr große Zahlen liest jsonDecode als unendlich – round() würfe dann.
+        final num a when a.isFinite => a.round().clamp(0, 100),
+        _ => 0,
+      },
       color: color is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(color) ? color : null,
       content: WidgetKind.lists.where((k) => k.name == j['content']).firstOrNull,
       range: pick(WidgetRange.values, j['range'], WidgetRange.all),
@@ -162,7 +171,13 @@ class WidgetConfigChannel {
 
   /// Welches Widget eingestellt wird und was bisher gespeichert ist.
   static Future<({WidgetKind kind, WidgetConfig config})> init() async {
-    final m = await _channel.invokeMapMethod<String, Object?>('init') ?? const {};
+    Map<String, Object?> m = const {};
+    try {
+      m = await _channel.invokeMapMethod<String, Object?>('init') ?? const {};
+    } on PlatformException catch (e) {
+      // Sonst ginge der Start über `.wait` in `main` als ParallelWaitError hoch – lieber der Standard.
+      debugPrint('Widget-Einstellungen nicht gelesen: ${e.code}');
+    }
     Map<String, dynamic> saved = const {};
     try {
       if (m['config'] case final String raw) {

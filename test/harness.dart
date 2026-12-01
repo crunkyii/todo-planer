@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:todo_liste/app.dart';
 import 'package:todo_liste/app_services.dart';
 import 'package:todo_liste/data/cloud.dart';
@@ -15,10 +17,13 @@ import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/data/sync_service.dart';
 import 'package:todo_liste/l10n/gen/app_localizations.dart';
 import 'package:todo_liste/services/flick_export.dart';
+import 'package:todo_liste/services/marketplace.dart';
 import 'package:todo_liste/services/reminders.dart';
 import 'package:todo_liste/services/updater.dart';
 import 'package:todo_liste/util/dates.dart';
 import 'package:todo_liste/widgets/select.dart';
+
+import 'fake_supabase.dart' show FakeCloud;
 
 /// Fester Zeitpunkt für alle Screen-Tests: Mittwoch, 18. November 2026, 10:30.
 final fixedNow = DateTime(2026, 11, 18, 10, 30);
@@ -46,6 +51,19 @@ Future<void> loadTestFonts() async {
 
 AppLocalizations l10n(String lang) => lookupAppLocalizations(Locale(lang));
 
+/// Der echte Katalog aus `assets/marketplace` – so, wie ihn die App unter Windows liest.
+Catalog testCatalog({String appVersion = '1.8.0', String platform = 'windows'}) {
+  String? read(String path) {
+    final f = File('${Catalog.dir}/$path');
+    return f.existsSync() ? f.readAsStringSync() : null;
+  }
+
+  // Am Handy (Integrationstest) liegt der Ordner nicht als Datei vor: dann ohne Katalog.
+  final index = read('index.json');
+  if (index == null) return Catalog.empty;
+  return Catalog.parse(index, read, appVersion: appVersion, platform: platform);
+}
+
 /// Dienste mit Datenbank im Speicher. [syncMode] `null` = erster Start (Willkommen).
 Future<AppServices> makeServices({
   String lang = 'de',
@@ -60,6 +78,8 @@ Future<AppServices> makeServices({
   Updater? updater,
   FlickExport? flick,
   Reminders? reminders,
+  Catalog? catalog,
+  Map<String, Object?>? device,
 }) async {
   // keepPrefs: „App neu gestartet“ – die gespeicherten Einstellungen bleiben, wie sie sind.
   if (!keepPrefs) {
@@ -70,6 +90,8 @@ Future<AppServices> makeServices({
             ? '{"mode":"$syncMode","url":"https://abcdefgh.supabase.co","key":"sb_publishable_test_key_123"}'
             : '{"mode":"$syncMode"}',
       'settings.v1': '{"lang":"$lang","mode":"$mode","theme":"$theme"}',
+      // Einstellungen nur an diesem Gerät, z. B. installierte Erweiterungen (`{"ext": {"flick": true}}`).
+      if (device != null) 'device.v1': jsonEncode(device),
     });
   }
   final settings = SettingsStore(await SharedPreferences.getInstance());
@@ -85,6 +107,7 @@ Future<AppServices> makeServices({
     updater: updater,
     // Sonst hinge es vom PC ab, ob die Optionen den Abschnitt „Flick“ zeigen (nur Windows).
     flick: flick ?? FlickExport.off(),
+    catalog: catalog ?? testCatalog(),
   );
 }
 
@@ -177,6 +200,10 @@ Future<void> pumpApp(
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
+  // Integrationstest am Handy: Dort öffnet sich die echte Tastatur (die Integrations-Bindung simuliert
+  // keine). Ihr Abstand kommt in echten Pixeln und gälte bei devicePixelRatio 1 als ebenso viele
+  // logische – mehr als die ganze Fensterhöhe. Tests, die eine Tastatur brauchen, setzen ihn selbst.
+  tester.view.viewInsets = FakeViewPadding.zero;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -192,6 +219,9 @@ Future<void> finishApp(WidgetTester tester, AppServices app, {bool closeDb = tru
   if (closeDb) await app.store.db.close();
   app.sync.dispose();
   app.dispose();
+  // Hat die Anmeldung Supabase gestartet (ensureCloud), läuft sonst dessen Auffrisch-Timer weiter.
+  // Der nachgebaute Cloud-Zugang (FakeCloud) startet Supabase nie – dort gibt es nichts anzuhalten.
+  if (app.cloud.ready && app.cloud is! FakeCloud) Supabase.instance.client.auth.stopAutoRefresh();
 }
 
 /// Die Auswahl-Zeile mit diesem Titel bzw. Namen.

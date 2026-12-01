@@ -72,6 +72,18 @@ void main() {
     await finishApp(tester, app);
   });
 
+  testWidgets('Auswahl-Zeile: Screenreader-Text nimmt die Zeichensetzung der Sprache (Französisch mit Leerzeichen)', (tester) async {
+    final app = await makeServices(lang: 'fr');
+    await pumpApp(tester, app);
+    final l = l10n('fr');
+    await goTab(tester, l.navSettings);
+    final handle = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('${l.appearance} : ${l.light}'), findsOneWidget);
+    expect(find.bySemanticsLabel('${l.appearance}: ${l.light}'), findsNothing);
+    handle.dispose();
+    await finishApp(tester, app);
+  });
+
   testWidgets('Auswahl-Zeile mit der Tastatur: Enter öffnet das Menü, Enter auf einem Wert wählt ihn', (tester) async {
     final app = await makeServices();
     await pumpApp(tester, app);

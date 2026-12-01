@@ -725,6 +725,18 @@ abstract class AppLocalizations {
   /// **'Noch keine Gewohnheiten.'**
   String get widgetNoHabits;
 
+  /// Bildschirmleser: Gewohnheit im Widget, heute erledigt
+  ///
+  /// In de, this message translates to:
+  /// **'{name}, heute erledigt'**
+  String widgetHabitDone(String name);
+
+  /// Bildschirmleser: Gewohnheit im Widget, heute noch offen
+  ///
+  /// In de, this message translates to:
+  /// **'{name}, heute offen'**
+  String widgetHabitOpen(String name);
+
   /// No description provided for @widgetSettings.
   ///
   /// In de, this message translates to:
@@ -2243,6 +2255,54 @@ abstract class AppLocalizations {
   /// **'Erledigt – nächstes Jahr wieder'**
   String get doneYearly;
 
+  /// No description provided for @repeat.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholen'**
+  String get repeat;
+
+  /// No description provided for @repeatNever.
+  ///
+  /// In de, this message translates to:
+  /// **'Nie'**
+  String get repeatNever;
+
+  /// No description provided for @weekly.
+  ///
+  /// In de, this message translates to:
+  /// **'Wöchentlich'**
+  String get weekly;
+
+  /// No description provided for @monthly.
+  ///
+  /// In de, this message translates to:
+  /// **'Monatlich'**
+  String get monthly;
+
+  /// No description provided for @dailyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholt sich jeden Tag'**
+  String get dailyHint;
+
+  /// No description provided for @weeklyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholt sich jede Woche'**
+  String get weeklyHint;
+
+  /// No description provided for @monthlyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiederholt sich jeden Monat'**
+  String get monthlyHint;
+
+  /// No description provided for @doneRepeat.
+  ///
+  /// In de, this message translates to:
+  /// **'Erledigt – kommt wieder'**
+  String get doneRepeat;
+
   /// No description provided for @holidayLine.
   ///
   /// In de, this message translates to:
@@ -2597,6 +2657,42 @@ abstract class AppLocalizations {
   /// **'Ältere Aufgaben konnten nicht geladen werden'**
   String get olderDoneFailed;
 
+  /// No description provided for @saveFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand'**
+  String get saveFailed;
+
+  /// No description provided for @syncFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich fehlgeschlagen'**
+  String get syncFailed;
+
+  /// No description provided for @syncProblem.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht alles ist abgeglichen'**
+  String get syncProblem;
+
+  /// No description provided for @syncRejected.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Änderung vom Server abgelehnt – sie bleibt am Gerät} other{{count} Änderungen vom Server abgelehnt – sie bleiben am Gerät}}'**
+  String syncRejected(int count);
+
+  /// No description provided for @syncErrorCode.
+  ///
+  /// In de, this message translates to:
+  /// **'Code {code}'**
+  String syncErrorCode(String code);
+
+  /// No description provided for @rowsSkipped.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 unlesbarer Eintrag übersprungen} other{{count} unlesbare Einträge übersprungen}}'**
+  String rowsSkipped(int count);
+
   /// No description provided for @exportOlderMissing.
   ///
   /// In de, this message translates to:
@@ -2806,6 +2902,420 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Alle Gewohnheiten für heute erledigt. Stark!'**
   String get allHabitsDone;
+
+  /// Optionen: Seite des Marktplatzes für Themes und Plugins
+  ///
+  /// In de, this message translates to:
+  /// **'Erweiterungen'**
+  String get extensions;
+
+  /// No description provided for @extensionsSub.
+  ///
+  /// In de, this message translates to:
+  /// **'Themes und Plugins'**
+  String get extensionsSub;
+
+  /// Suchfeld auf der Seite „Erweiterungen“
+  ///
+  /// In de, this message translates to:
+  /// **'Erweiterungen suchen'**
+  String get extSearch;
+
+  /// No description provided for @extThemes.
+  ///
+  /// In de, this message translates to:
+  /// **'Themes'**
+  String get extThemes;
+
+  /// No description provided for @extPlugins.
+  ///
+  /// In de, this message translates to:
+  /// **'Plugins'**
+  String get extPlugins;
+
+  /// Autor und Version eines Eintrags im Marktplatz
+  ///
+  /// In de, this message translates to:
+  /// **'{author} · Version {version}'**
+  String extByline(String author, String version);
+
+  /// No description provided for @extStateOn.
+  ///
+  /// In de, this message translates to:
+  /// **'Installiert'**
+  String get extStateOn;
+
+  /// No description provided for @extStateOff.
+  ///
+  /// In de, this message translates to:
+  /// **'Installiert, aus'**
+  String get extStateOff;
+
+  /// No description provided for @extInstall.
+  ///
+  /// In de, this message translates to:
+  /// **'Installieren'**
+  String get extInstall;
+
+  /// No description provided for @extRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'Entfernen'**
+  String get extRemove;
+
+  /// Schalter eines installierten Plugins
+  ///
+  /// In de, this message translates to:
+  /// **'Eingeschaltet'**
+  String get extEnabled;
+
+  /// Schalter eines installierten Themes
+  ///
+  /// In de, this message translates to:
+  /// **'Theme verwenden'**
+  String get extUseTheme;
+
+  /// No description provided for @extAuthor.
+  ///
+  /// In de, this message translates to:
+  /// **'Autor'**
+  String get extAuthor;
+
+  /// No description provided for @extVersion.
+  ///
+  /// In de, this message translates to:
+  /// **'Version'**
+  String get extVersion;
+
+  /// No description provided for @extNeedsApp.
+  ///
+  /// In de, this message translates to:
+  /// **'Braucht App-Version'**
+  String get extNeedsApp;
+
+  /// No description provided for @extPreview.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorschau'**
+  String get extPreview;
+
+  /// Bildschirmleser: Vorschau eines Themes in hell bzw. dunkel
+  ///
+  /// In de, this message translates to:
+  /// **'Vorschau {mode}'**
+  String extPreviewOf(String mode);
+
+  /// No description provided for @extRights.
+  ///
+  /// In de, this message translates to:
+  /// **'Rechte'**
+  String get extRights;
+
+  /// No description provided for @extLinks.
+  ///
+  /// In de, this message translates to:
+  /// **'Links'**
+  String get extLinks;
+
+  /// Titel des Dialogs mit den Rechten eines Plugins
+  ///
+  /// In de, this message translates to:
+  /// **'„{name}“ installieren?'**
+  String extInstallTitle(String name);
+
+  /// No description provided for @extInstallIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Plugin darf:'**
+  String get extInstallIntro;
+
+  /// No description provided for @extInstallNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Du kannst es jederzeit ausschalten oder entfernen.'**
+  String get extInstallNote;
+
+  /// No description provided for @rightTasksRead.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgaben lesen'**
+  String get rightTasksRead;
+
+  /// No description provided for @rightTasksWrite.
+  ///
+  /// In de, this message translates to:
+  /// **'Datenbank verändern: Aufgaben anlegen und abhaken (wird mit deinen anderen Geräten abgeglichen)'**
+  String get rightTasksWrite;
+
+  /// No description provided for @rightFilesOwn.
+  ///
+  /// In de, this message translates to:
+  /// **'Dateien in einem eigenen Ordner anlegen und löschen'**
+  String get rightFilesOwn;
+
+  /// No description provided for @extDetails.
+  ///
+  /// In de, this message translates to:
+  /// **'Details'**
+  String get extDetails;
+
+  /// No description provided for @dbWhere.
+  ///
+  /// In de, this message translates to:
+  /// **'Wo liegen deine Daten?'**
+  String get dbWhere;
+
+  /// No description provided for @dbSupabase.
+  ///
+  /// In de, this message translates to:
+  /// **'Supabase'**
+  String get dbSupabase;
+
+  /// No description provided for @dbOwnSql.
+  ///
+  /// In de, this message translates to:
+  /// **'Eigene Datenbank'**
+  String get dbOwnSql;
+
+  /// No description provided for @sqlLead.
+  ///
+  /// In de, this message translates to:
+  /// **'Die App verbindet sich direkt mit deiner eigenen Datenbank und legt die Tabellen selbst an. Angemeldet wird mit dem <b>Datenbank-Benutzer</b> – ein Konto mit E-Mail gibt es dabei nicht.'**
+  String get sqlLead;
+
+  /// No description provided for @sqlKind.
+  ///
+  /// In de, this message translates to:
+  /// **'Datenbank-System'**
+  String get sqlKind;
+
+  /// No description provided for @sqlHost.
+  ///
+  /// In de, this message translates to:
+  /// **'Server (Host)'**
+  String get sqlHost;
+
+  /// No description provided for @sqlHostHint.
+  ///
+  /// In de, this message translates to:
+  /// **'z. B. db.example.com'**
+  String get sqlHostHint;
+
+  /// No description provided for @sqlPort.
+  ///
+  /// In de, this message translates to:
+  /// **'Port'**
+  String get sqlPort;
+
+  /// No description provided for @sqlDatabase.
+  ///
+  /// In de, this message translates to:
+  /// **'Datenbank'**
+  String get sqlDatabase;
+
+  /// No description provided for @sqlDatabaseHint.
+  ///
+  /// In de, this message translates to:
+  /// **'z. B. todo'**
+  String get sqlDatabaseHint;
+
+  /// No description provided for @sqlUser.
+  ///
+  /// In de, this message translates to:
+  /// **'Benutzer'**
+  String get sqlUser;
+
+  /// No description provided for @sqlPassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Passwort'**
+  String get sqlPassword;
+
+  /// No description provided for @sqlTls.
+  ///
+  /// In de, this message translates to:
+  /// **'Verschlüsselt verbinden (TLS)'**
+  String get sqlTls;
+
+  /// No description provided for @sqlTlsSub.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit Prüfung des Zertifikats'**
+  String get sqlTlsSub;
+
+  /// No description provided for @sqlTlsOffWarning.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne TLS gehen deine Daten und das Passwort unverschlüsselt durchs Netz. Nur in einem eigenen, vertrauenswürdigen Netz abschalten.'**
+  String get sqlTlsOffWarning;
+
+  /// No description provided for @sqlPasswordNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Passwort wird <b>unverschlüsselt</b> auf diesem Gerät gespeichert. Nimm am besten einen eigenen Datenbank-Benutzer nur für diese App.'**
+  String get sqlPasswordNote;
+
+  /// No description provided for @sqlTest.
+  ///
+  /// In de, this message translates to:
+  /// **'Verbindung testen'**
+  String get sqlTest;
+
+  /// No description provided for @sqlTesting.
+  ///
+  /// In de, this message translates to:
+  /// **'Teste …'**
+  String get sqlTesting;
+
+  /// No description provided for @sqlTestOk.
+  ///
+  /// In de, this message translates to:
+  /// **'Verbindung klappt – die Tabellen sind angelegt.'**
+  String get sqlTestOk;
+
+  /// No description provided for @errSqlHost.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte den Server angeben – nur den Namen oder die IP-Adresse, ohne https://.'**
+  String get errSqlHost;
+
+  /// No description provided for @errSqlPort.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Port muss eine Zahl von 1 bis 65535 sein.'**
+  String get errSqlPort;
+
+  /// No description provided for @errSqlDatabaseName.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte den Namen der Datenbank angeben.'**
+  String get errSqlDatabaseName;
+
+  /// No description provided for @errSqlUser.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte den Benutzer angeben.'**
+  String get errSqlUser;
+
+  /// No description provided for @errSqlPassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte das Passwort angeben.'**
+  String get errSqlPassword;
+
+  /// No description provided for @errSqlLogin.
+  ///
+  /// In de, this message translates to:
+  /// **'Benutzer oder Passwort stimmen nicht.'**
+  String get errSqlLogin;
+
+  /// No description provided for @errSqlNoDatabase.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Datenbank gibt es auf dem Server nicht.'**
+  String get errSqlNoDatabase;
+
+  /// No description provided for @errSqlRights.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Datenbank-Benutzer darf das nicht. Er braucht Rechte zum Anlegen, Lesen und Schreiben der Tabellen.'**
+  String get errSqlRights;
+
+  /// No description provided for @errSqlTls.
+  ///
+  /// In de, this message translates to:
+  /// **'Die verschlüsselte Verbindung (TLS) kam nicht zustande: Das Zertifikat ist ungültig oder der Server kann kein TLS.'**
+  String get errSqlTls;
+
+  /// No description provided for @errSqlConnect.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Verbindung zur Datenbank. Stimmen Server und Port, und ist der Server erreichbar?'**
+  String get errSqlConnect;
+
+  /// No description provided for @errSqlServer.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Datenbank hat einen Fehler gemeldet (Code {code}).'**
+  String errSqlServer(String code);
+
+  /// No description provided for @discardTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht hochgeladene Änderungen löschen?'**
+  String get discardTitle;
+
+  /// No description provided for @discardBody.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Änderung ist noch nicht hochgeladen. Sie gehört zu einem anderen Konto oder einer anderen Datenbank und wird beim Wechsel von diesem Gerät gelöscht.} other{{count} Änderungen sind noch nicht hochgeladen. Sie gehören zu einem anderen Konto oder einer anderen Datenbank und werden beim Wechsel von diesem Gerät gelöscht.}} Zum Hochladen zuerst wieder mit dem bisherigen Konto bzw. der bisherigen Datenbank verbinden.'**
+  String discardBody(int count);
+
+  /// No description provided for @discardConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Löschen und wechseln'**
+  String get discardConfirm;
+
+  /// No description provided for @startErrorTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Die App konnte nicht starten'**
+  String get startErrorTitle;
+
+  /// No description provided for @startErrorBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Schließe die App und öffne sie neu. Bleibt der Fehler, hilft vielleicht ein Update. Fehler: {error}'**
+  String startErrorBody(String error);
+
+  /// Startfehler: Die lokale Datenbank ist von einer neueren App-Version (z. B. nach dem Zurückgehen auf eine ältere Version).
+  ///
+  /// In de, this message translates to:
+  /// **'Die Daten auf diesem Gerät stammen von einer neueren Version der App. Installiere die neueste Version – die Daten bleiben bis dahin unverändert.'**
+  String get startErrorTooNew;
+
+  /// Update: Signatur der geladenen Datei passt nicht – Wiederholen hilft nicht.
+  ///
+  /// In de, this message translates to:
+  /// **'Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.'**
+  String get updateRejected;
+
+  /// Fehlermeldung: Der Anmelde-Server hat mit einem Fehler ab 500 geantwortet (Projekt pausiert oder überlastet) – keine Netzwerkstörung beim Nutzer.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.'**
+  String get errServerUnavailable;
+
+  /// Optionen: Hinweis unter „Erinnerungen“, wenn das System Benachrichtigungen verweigert oder sie nicht starten.
+  ///
+  /// In de, this message translates to:
+  /// **'Benachrichtigungen sind aus'**
+  String get remindBlocked;
+
+  /// No description provided for @remindBlockedSub.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.'**
+  String get remindBlockedSub;
+
+  /// Hinweis beim Abmelden in den Optionen: Die lokalen Daten werden nicht gelöscht, aber nirgends mehr angezeigt.
+  ///
+  /// In de, this message translates to:
+  /// **'Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.'**
+  String get signOutKeepsData;
+
+  /// Screenreader: Bezeichnung und Wert, z. B. „Sprache: Deutsch“. Zeichensetzung je Sprache.
+  ///
+  /// In de, this message translates to:
+  /// **'{label}: {value}'**
+  String a11yLabelValue(String label, String value);
+
+  /// Screenreader: Trenner zwischen Teilen einer Aufzählung (Titel, Kategorie, Zeit …).
+  ///
+  /// In de, this message translates to:
+  /// **', '**
+  String get a11yListSep;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

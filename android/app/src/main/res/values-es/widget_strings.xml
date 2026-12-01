@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Namen in der Widget-Auswahl von Android (richten sich nach der Systemsprache).
+     Die Texte im Widget selbst kommen aus der App (Sprache der App). -->
+<resources>
+    <string name="widget_today_name">Hoy</string>
+    <string name="widget_today_desc">Tareas vencidas y las que vencen hoy</string>
+    <string name="widget_upcoming_name">Próximas</string>
+    <string name="widget_upcoming_desc">Todas las tareas abiertas, por fecha de vencimiento</string>
+    <string name="widget_count_name">Abiertas hoy</string>
+    <string name="widget_count_desc">Cuántas tareas vencen hoy</string>
+    <string name="widget_habits_name">Hábitos</string>
+    <string name="widget_habits_desc">Tus hábitos y si están hechos hoy</string>
+    <string name="widget_new_task">Nueva tarea</string>
+    <!-- Ersatz, wenn die App noch keine Texte geschrieben hat (ältere Daten); {} = Platzhalter. -->
+    <string name="widget_fb_today">Hoy</string>
+    <string name="widget_fb_tomorrow">Mañana</string>
+    <string name="widget_fb_yesterday">Ayer</string>
+    <string name="widget_fb_overdue">Con retraso</string>
+    <string name="widget_fb_upcoming">Próximas</string>
+    <string name="widget_fb_habits">Hábitos</string>
+    <string name="widget_fb_nothing_due">Nada pendiente.</string>
+    <string name="widget_fb_no_habits">Aún no hay hábitos.</string>
+    <string name="widget_fb_until">para: {}</string>
+    <string name="widget_fb_habit_done">{}, hecho hoy</string>
+    <string name="widget_fb_habit_open">{}, pendiente hoy</string>
+</resources>

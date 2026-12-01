@@ -27,7 +27,10 @@ class AuthLayout extends StatelessWidget {
                   builder: (context, box) => SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(24, low ? 16 : topPadding, 24, low ? 16 : 24),
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: box.maxHeight - (low ? 32 : topPadding + 24)),
+                      // Bei offener Tastatur kann weniger Platz als der Rand bleiben: nie unter 0.
+                      constraints: BoxConstraints(
+                        minHeight: (box.maxHeight - (low ? 32 : topPadding + 24)).clamp(0.0, double.infinity),
+                      ),
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 380),

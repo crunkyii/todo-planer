@@ -64,7 +64,7 @@ class CalendarTab extends StatelessWidget {
                               child: Text(
                                 f.monthYear(m),
                                 maxLines: 1,
-                                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: tok.text),
+                                style: TextStyle(fontSize: Fs.sheetTitle, fontWeight: FontWeight.w500, color: tok.text),
                               ),
                             ),
                           ),
@@ -123,7 +123,7 @@ class CalendarTab extends StatelessWidget {
                       header: true,
                       child: Text(
                         f.longDate(sel),
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: tok.text),
+                        style: TextStyle(fontSize: Fs.body, fontWeight: FontWeight.w500, color: tok.text),
                       ),
                     ),
                     if (selHoliday != null)
@@ -131,7 +131,7 @@ class CalendarTab extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           l.holidayLine(holidayName(l, selHoliday)),
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: tok.err),
+                          style: TextStyle(fontSize: Fs.notice, fontWeight: FontWeight.w500, color: tok.err),
                         ),
                       ),
                   ],
@@ -140,7 +140,7 @@ class CalendarTab extends StatelessWidget {
               if (selTasks.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                  child: Text(l.nothingDue, style: TextStyle(fontSize: 14, color: tok.sub)),
+                  child: Text(l.nothingDue, style: TextStyle(fontSize: Fs.base, color: tok.sub)),
                 )
               else
                 for (final t in selTasks) TaskCard(key: ValueKey(t.id), task: t, ui: ui, highlightable: false),

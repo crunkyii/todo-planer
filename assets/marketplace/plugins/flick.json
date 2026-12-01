@@ -1,0 +1,17 @@
+{
+  "id": "flick",
+  "kind": "plugin",
+  "name": { "de": "Flick", "en": "Flick" },
+  "description": {
+    "de": "Zeigt die heutigen Aufgaben im Windows-Launcher Flick und öffnet von dort den ToDo Planer oder eine neue Aufgabe.",
+    "en": "Shows today's tasks in the Windows launcher Flick and opens ToDo Planer or a new task from there."
+  },
+  "author": "ToDo Planer",
+  "version": "1.0.0",
+  "minApp": "1.8.0",
+  "platforms": ["windows"],
+  "rights": ["tasks.read", "tasks.write", "files.own"],
+  "links": [
+    { "label": { "de": "Flick auf GitHub", "en": "Flick on GitHub" }, "url": "https://github.com/Whiskey-Bravo/flick" }
+  ]
+}

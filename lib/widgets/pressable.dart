@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,7 +22,7 @@ class Pressable extends StatefulWidget {
     this.glow = true,
     this.pressScale = 0.92,
     this.overshoot = 0.045,
-    this.radius = const BorderRadius.all(Radius.circular(999)),
+    this.radius = const BorderRadius.all(Radius.circular(Sizes.rPill)),
     this.tooltip,
     this.excludeChildSemantics = false,
   });
@@ -79,11 +81,13 @@ class _PressableState extends State<Pressable> with TickerProviderStateMixin {
     final c = AnimationController(vsync: this, duration: Motion.glow);
     final g = _Glow(at, c);
     setState(() => _glows.add(g));
-    c.forward().whenComplete(() {
-      if (!mounted) return;
-      setState(() => _glows.remove(g));
-      c.dispose();
-    });
+    unawaited(
+      c.forward().whenComplete(() {
+        if (!mounted) return;
+        setState(() => _glows.remove(g));
+        c.dispose();
+      }),
+    );
   }
 
   void _release() {
@@ -92,22 +96,24 @@ class _PressableState extends State<Pressable> with TickerProviderStateMixin {
       return;
     }
     // 0 % → 0.92, 40 % → 1.045, 70 % → 0.99, 100 % → 1 (Keyframes `release` aus dem CSS)
-    _scale
-        .animateTo(1 + widget.overshoot, duration: Motion.releaseDur * 0.4, curve: Motion.release)
-        // Die Schritte laufen nacheinander – ist der Knopf inzwischen weg (z. B. Seite gewechselt),
-        // nicht weiter animieren.
-        .then((_) {
-          if (mounted) {
-            return _scale.animateTo(
-              1 - widget.overshoot * 0.22,
-              duration: Motion.releaseDur * 0.3,
-              curve: Curves.easeInOut,
-            );
-          }
-        })
-        .then((_) {
-          if (mounted) _scale.animateTo(1, duration: Motion.releaseDur * 0.3, curve: Curves.easeOut);
-        });
+    unawaited(
+      _scale
+          .animateTo(1 + widget.overshoot, duration: Motion.releaseDur * 0.4, curve: Motion.release)
+          // Die Schritte laufen nacheinander – ist der Knopf inzwischen weg (z. B. Seite gewechselt),
+          // nicht weiter animieren.
+          .then((_) {
+            if (mounted) {
+              return _scale.animateTo(
+                1 - widget.overshoot * 0.22,
+                duration: Motion.releaseDur * 0.3,
+                curve: Curves.easeInOut,
+              );
+            }
+          })
+          .then((_) {
+            if (mounted) _scale.animateTo(1, duration: Motion.releaseDur * 0.3, curve: Curves.easeOut);
+          }),
+    );
   }
 
   void _activate() {

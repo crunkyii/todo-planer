@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Listen-Widget (Heute / Demnächst / Gewohnheiten): Hintergrund, darüber Kopfzeile + scrollende Liste. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -8,6 +9,7 @@
     <ImageView
         android:id="@android:id/background"
         android:clipToOutline="true"
+        tools:targetApi="31"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
@@ -37,6 +39,7 @@
                 android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp"
                 android:autoSizeTextType="uniform"
+                tools:targetApi="26"
                 android:ellipsize="end"
                 android:gravity="center_vertical"
                 android:maxLines="1"

@@ -34,6 +34,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final ui = UiState();
   StreamSubscription<SyncEvent>? _sub;
+  StreamSubscription<void>? _writeSub;
   late final _widgets = context.app.homeWidgets;
   late final _launch = context.app.launch;
   AppLifecycleListener? _resume;
@@ -46,8 +47,11 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     final app = context.app;
     _sub = app.sync.events.listen(_onSync);
+    _writeSub = app.store.writeFailures.listen((_) {
+      if (mounted) app.snack.show(context.l.saveFailed, icon: Ic.alert);
+    });
     // „+“ im Startbildschirm-Widget: Sheet für eine neue Aufgabe öffnen.
-    _widgets.listen(_newTask, store: app.store);
+    unawaited(_widgets.listen(_newTask, store: app.store));
     // Aufruf von außen (Launcher Flick, `todoplaner://…`).
     _launch.onCommand = _onLaunch;
     // Zurück in der App: im Widget abgehakte Gewohnheiten übernehmen.
@@ -134,9 +138,10 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
-    _sub?.cancel();
-    _widgets.onNewTask = null;
+    unawaited(_sub?.cancel());
+    unawaited(_writeSub?.cancel());
     // Nur abmelden, wenn nicht schon ein neuer App-Bildschirm übernommen hat (Wechsel mit Animation).
+    _widgets.unlisten(_newTask);
     if (_launch.handler == _onLaunch) _launch.onCommand = null;
     _resume?.dispose();
     ui.dispose();
@@ -148,7 +153,7 @@ class _AppShellState extends State<AppShell> {
     final sheets = Sheets(context, ui);
     return switch (ui.tab) {
       AppTab.settings => ui.cats ? (label: l.newCategory, onTap: () => sheets.category(null)) : null,
-      AppTab.week => (label: l.newBlock, onTap: () => sheets.newBlock()),
+      AppTab.week => (label: l.newBlock, onTap: sheets.newBlock),
       AppTab.stats => (label: l.newHabit, onTap: () => sheets.habit(null)),
       AppTab.tasks when ui.filter == filterHabits => (label: l.newHabit, onTap: () => sheets.habit(null)),
       _ => (label: l.newTask, onTap: () => sheets.task(null, preset: ui.tab == AppTab.calendar ? ui.calSel : null)),
@@ -353,7 +358,7 @@ class _SideNav extends StatelessWidget {
                       l.appTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: tok.text),
+                      style: TextStyle(fontSize: Fs.sheetTitle, fontWeight: FontWeight.w600, color: tok.text),
                     ),
                   ),
                   // In den Optionen gibt es nichts anzulegen: Der Platz bleibt, damit die Tabs nicht springen.
@@ -410,7 +415,7 @@ class _SideNav extends StatelessWidget {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                fontSize: 15,
+                                                fontSize: Fs.body,
                                                 fontWeight: FontWeight.w500,
                                                 color: ui.tab == t.$1 ? tok.onPc : tok.sub,
                                               ),

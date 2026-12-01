@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:cryptography/dart.dart';
 
 import '../util/dates.dart';
 
@@ -6,14 +9,20 @@ import '../util/dates.dart';
 /// wie in Supabase (`supabase/schema.sql`) und in der lokalen Datenbank.
 /// `updatedAt` (UTC) ist die letzte Änderung; bei Konflikten gewinnt je Feld der neuere Wert
 /// (siehe `field_merge.dart`).
-/// `deleted` ist ein Grabstein, damit Löschungen auf andere Geräte kommen.
+/// `deleted` ist ein Grabstein, damit Löschungen auf andere Geräte kommen. Grabsteine bleiben
+/// dauerhaft stehen, lokal wie am Server (siehe `supabase/schema.sql`).
 
 final _rnd = Random.secure();
 
 /// Zufällige UUID v4 (für Supabase-Spalten vom Typ uuid).
-String newId() {
-  final b = List<int>.generate(16, (_) => _rnd.nextInt(256));
-  b[6] = (b[6] & 0x0f) | 0x40;
+String newId() => _uuid(List<int>.generate(16, (_) => _rnd.nextInt(256)), version: 4);
+
+/// Feste UUID aus [seed] (gleicher Text → gleiche ID, Version 8 aus SHA-256): Zwei Geräte, die
+/// denselben Eintrag unabhängig anlegen, legen so dieselbe Zeile an statt zwei.
+String derivedId(String seed) => _uuid(const DartSha256().hashSync(utf8.encode(seed)).bytes.sublist(0, 16), version: 8);
+
+String _uuid(List<int> b, {required int version}) {
+  b[6] = (b[6] & 0x0f) | (version << 4);
   b[8] = (b[8] & 0x3f) | 0x80;
   final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
   return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
@@ -123,6 +132,7 @@ class TaskCategory {
     required this.position,
     required this.updatedAt,
     this.listFrom = ListFrom.always,
+    this.remind = 0,
     this.deleted = false,
   });
 
@@ -135,6 +145,10 @@ class TaskCategory {
 
   /// z. B. Geburtstage erst ab „Diese Woche“ zeigen, damit die Liste nicht so voll ist.
   ListFrom listFrom;
+
+  /// Voreinstellung für neue Aufgaben: Benachrichtigung so viele Minuten vorher oder
+  /// [remindNone]. Standard 0 (zur Uhrzeit) – so wie neue Aufgaben bisher.
+  int remind;
   int position;
   DateTime updatedAt;
   bool deleted;
@@ -145,6 +159,7 @@ class TaskCategory {
     'color': color,
     'offset_days': offset,
     'list_from': listFrom.name,
+    'remind_min': remind,
     'position': position,
     'updated_at': _ts(updatedAt),
     'deleted': deleted,
@@ -157,6 +172,7 @@ class TaskCategory {
     offset: (j['offset_days'] as num).toInt(),
     // Fehlt (älterer Server/alte Zeile) oder unbekannt: immer zeigen.
     listFrom: ListFrom.values.asNameMap()[j['list_from']] ?? ListFrom.always,
+    remind: _remind(j['remind_min'], 0),
     position: (j['position'] as num).toInt(),
     updatedAt: _t(j['updated_at']),
     deleted: _b(j['deleted']),
@@ -212,6 +228,11 @@ const remindMax = 7 * 24 * 60;
 
 int _remind(Object? v, int orElse) => v is num ? v.toInt().clamp(remindNone, remindMax) : orElse;
 
+/// Wie oft sich eine Aufgabe wiederholt: Beim Abhaken entsteht dieselbe Aufgabe zum nächsten
+/// Termin (siehe `Store.toggleTask`). Die Namen stehen so in der Datenbank (`tasks.recurrence`)
+/// – nicht umbenennen.
+enum Recurrence { none, daily, weekly, monthly, yearly }
+
 class Task {
   Task({
     required this.id,
@@ -221,6 +242,7 @@ class Task {
     required this.dueDate,
     required this.dueTime,
     this.remind = 0,
+    this.recurrence,
     required this.done,
     required this.doneAt,
     required this.createdAt,
@@ -243,6 +265,10 @@ class Task {
 
   /// Minuten vor [due], zu denen die Benachrichtigung kommt, oder [remindNone] (nur mit Uhrzeit).
   int remind;
+
+  /// Selbst gewählte Wiederholung. `null` = nie gewählt: Dann entscheidet der Titel
+  /// („Geburtstag“ → jährlich, siehe `repeatOf`) – so wie bei Aufgaben von früher.
+  Recurrence? recurrence;
   bool done;
   DateTime? doneAt;
   final DateTime createdAt;
@@ -275,6 +301,7 @@ class Task {
     'due_date': isoDate(dueDate),
     'due_time': dueTime == null ? null : hmString(dueTime!),
     'remind_min': remind,
+    'recurrence': recurrence?.name,
     'done': done,
     'done_at': doneAt == null ? null : _ts(doneAt!),
     'created_at': _ts(createdAt),
@@ -290,6 +317,8 @@ class Task {
     dueDate: parseIsoDate(j['due_date'] as String),
     dueTime: j['due_time'] == null ? null : parseHm(j['due_time'] as String),
     remind: _remind(j['remind_min'], 0),
+    // Fehlt (älterer Server/alte Zeile) oder unbekannt: nach dem Titel wie bisher.
+    recurrence: Recurrence.values.asNameMap()[j['recurrence']],
     done: _b(j['done']),
     doneAt: _tn(j['done_at']),
     createdAt: _t(j['created_at']),

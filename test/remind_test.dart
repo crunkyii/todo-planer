@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -5,12 +7,14 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart' sh
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:todo_liste/app_services.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/data/store.dart';
 import 'package:todo_liste/l10n/gen/app_localizations.dart';
 import 'package:todo_liste/screens/sheets/block_view_sheet.dart';
 import 'package:todo_liste/screens/sheets/remind_field.dart';
+import 'package:todo_liste/screens/sheets/task_sheet.dart';
 import 'package:todo_liste/services/reminders.dart';
 import 'package:todo_liste/util/dates.dart';
 import 'package:todo_liste/util/fmt.dart';
@@ -58,7 +62,10 @@ class _FakeReminders extends Reminders {
   }
 
   @override
-  Future<void> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) async => lastExact = exact;
+  Future<bool> reschedule(List<Reminder> items, {required bool enabled, bool exact = false}) async {
+    lastExact = exact;
+    return true;
+  }
 }
 
 void main() {
@@ -89,13 +96,34 @@ void main() {
       expect(tasks([_task(day, time: 600, done: true)]), isEmpty);
     });
 
+    test('Knapp vor „jetzt“ (unter 5 Sekunden) wird nicht mehr geplant – das Plugin lehnte es ab', () {
+      final day = DateTime(2026, 11, 18);
+      List<Reminder> at(DateTime n) => upcomingReminders([_task(day, time: 600)], (t) => '', now: n);
+      expect(at(DateTime(2026, 11, 18, 9, 59, 57)), isEmpty);
+      expect(at(DateTime(2026, 11, 18, 9, 59, 50)), hasLength(1));
+      expect(blocks(_block(), at: DateTime(2026, 11, 18, 9, 44, 57)).first.at, DateTime(2026, 11, 25, 9, 45));
+    });
+
     test('Sortiert nach der Benachrichtigung, nicht nach der Fälligkeit', () {
       final day = DateTime(2026, 11, 20);
       final list = tasks([_task(day, time: 600, id: 'spät'), _task(day, time: 660, remind: 24 * 60, id: 'früh')]);
       expect([for (final r in list) r.title], ['früh', 'spät']);
     });
 
+    test('Ganze Tage und Rest: erst Kalendertage zurück, dann echte Minuten', () {
+      final day = DateTime(2026, 11, 25);
+      expect(tasks([_task(day, time: 600, remind: 24 * 60 + 60)]).single.at, DateTime(2026, 11, 24, 9));
+      expect(tasks([_task(day, time: 600, remind: 24 * 60 + 30)]).single.at, DateTime(2026, 11, 24, 9, 30));
+      expect(tasks([_task(day, time: 30, remind: 2 * 24 * 60 + 60)]).single.at, DateTime(2026, 11, 22, 23, 30));
+    });
+
     test('„1 Tag vorher“ bleibt über die Zeitumstellung dieselbe Uhrzeit', () {
+      // Ohne Zeitumstellung in der Zone des Rechners (z. B. UTC) wäre auch ein einfaches
+      // Abziehen von 24 Stunden richtig – dann sagt der Test nichts und wird übersprungen.
+      if (DateTime(2026, 10, 25, 10).timeZoneOffset == DateTime(2026, 10, 24, 10).timeZoneOffset) {
+        markTestSkipped('Zeitzone ohne Zeitumstellung am 25.10.2026');
+        return;
+      }
       final list = upcomingReminders(
         [_task(DateTime(2026, 10, 25), time: 600, remind: 24 * 60)],
         (t) => '',
@@ -197,6 +225,22 @@ void main() {
       expect(Task.fromJson({...t, 'remind_min': -99}).remind, remindNone);
     });
 
+    test('Kategorie: Benachrichtigung als Voreinstellung; Ändern lässt bestehende Aufgaben, wie sie sind', () async {
+      store.addCategory(name: 'Arzt', color: '#AABBCC', offset: 0, remind: 30);
+      final c = store.categories.firstWhere((k) => k.name == 'Arzt');
+      final t = store.addTask(title: 'A', categoryId: c.id, dueDate: today(), dueTime: 600, remind: c.remind, subs: const []);
+      store.updateCategory(c, name: c.name, color: c.color, offset: 0, remind: remindNone);
+      store.updateCategory(c, name: 'Ärztin', color: c.color, offset: 0); // ohne Angabe: bleibt
+      await store.refreshPending();
+      final again = Store(store.db);
+      await again.load();
+      expect(again.categoryById(c.id)!.remind, remindNone);
+      expect(again.taskById(t.id)!.remind, 30, reason: 'die Aufgabe behält ihren Wert');
+      expect(store.categories.firstWhere((k) => k.name == 'HÜ').remind, 0, reason: 'Standard wie bisher');
+      final json = c.toJson()..remove('remind_min');
+      expect(TaskCategory.fromJson(json).remind, 0);
+    });
+
     test('Geburtstag im nächsten Jahr: derselbe Vorlauf', () {
       final t = store.addTask(
         title: 'Geburtstag Max Mustermann',
@@ -245,6 +289,39 @@ void main() {
       expect((s.taskById('t1')!.remind, s.blocks.single.remind), (0, remindNone));
       expect((await old.dirtyRows(tasksTable)).single['remind_min'], 0, reason: 'geht mit Wert hoch');
       expect((await old.dirtyRows(blocksTable)).single['remind_min'], remindNone);
+      await old.close();
+    });
+
+    test('Datenbank von Version 9: Kategorien beginnen wie bisher zur Uhrzeit', () async {
+      final old = LocalDb(
+        NativeDatabase.memory(
+          setup: (db) {
+            for (final t in syncTables) {
+              final cols = t.columns.entries
+                  .where((e) => t != categoriesTable || e.key != 'remind_min')
+                  .map((e) => '"${e.key}" ${e.value}')
+                  .join(', ');
+              db.execute(
+                'CREATE TABLE "${t.name}" ($cols, "dirty" INTEGER NOT NULL DEFAULT 0, '
+                'PRIMARY KEY (${t.keys.map((k) => '"$k"').join(', ')}))',
+              );
+            }
+            db.execute(
+              'CREATE TABLE "done_archive" ("id" TEXT NOT NULL PRIMARY KEY, "day" TEXT NOT NULL, '
+              '"category_id" TEXT NOT NULL, "due_date" TEXT)',
+            );
+            db.execute(
+              'INSERT INTO categories (id, name, color, offset_days, list_from, position, updated_at, deleted, dirty) '
+              "VALUES ('c1', 'Alt', '#AABBCC', 0, 'always', 0, '2026-11-01T00:00:00Z', 0, 1)",
+            );
+            db.execute('PRAGMA user_version = 9');
+          },
+        ),
+      );
+      final s = Store(old);
+      await s.load();
+      expect(s.categoryById('c1')!.remind, 0);
+      expect((await old.dirtyRows(categoriesTable)).single['remind_min'], 0, reason: 'geht mit Wert hoch');
       await old.close();
     });
   });
@@ -387,6 +464,108 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Kategorie: Benachrichtigung wählen und speichern', (tester) async {
+      final l = l10n('de');
+      useFixedClock();
+      final app = await makeServices();
+      app.ensureCategoriesNow(l);
+      await pumpApp(tester, app, size: const Size(412, 1400));
+      await tester.tap(find.bySemanticsLabel(l.settings));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.categories).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel(l.newCategory).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText).first, 'Arzt');
+      await choose(tester, row(l), Fmt(l).remindLabel(60));
+      await tester.tap(find.text(l.save).last);
+      await tester.pumpAndSettle();
+      expect(app.store.categories.singleWhere((c) => c.name == 'Arzt').remind, 60);
+      await finishApp(tester, app);
+    });
+
+    group('Neue Aufgabe übernimmt die Voreinstellung der Kategorie', () {
+      Future<void> pickCategory(WidgetTester tester, AppLocalizations l, String from, String to) async {
+        await tester.tap(find.bySemanticsLabel(l.categoryLabel(from)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(of: find.byType(TaskSheet), matching: find.widgetWithText(AppChip, to)));
+        await tester.pumpAndSettle();
+      }
+
+      Future<AppServices> start(WidgetTester tester, AppLocalizations l) async {
+        useFixedClock();
+        final app = await makeServices();
+        app.store
+          ..addCategory(name: 'Termine', color: '#AABBCC', offset: 0, remind: 30)
+          ..addCategory(name: 'Schule', color: '#3D9BE9', offset: 0, remind: remindNone);
+        await pumpApp(tester, app, size: const Size(412, 1400));
+        return app;
+      }
+
+      Future<void> openNew(WidgetTester tester, AppLocalizations l) async {
+        await tester.tap(find.bySemanticsLabel(l.newTask).last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText).first, 'Max Mustermann anrufen');
+        await tester.tap(find.bySemanticsLabel(l.dateAndTime));
+        await tester.pumpAndSettle();
+      }
+
+      int? shown(WidgetTester tester, AppLocalizations l) =>
+          tester.widget<SelectRow<int>>(selectRow(l.notification)).value as int?;
+
+      Future<int> save(WidgetTester tester, AppLocalizations l, AppServices app) async {
+        await tester.tap(find.bySemanticsLabel(l.add));
+        await tester.pumpAndSettle();
+        return app.store.tasks.singleWhere((t) => t.title == 'Max Mustermann anrufen').remind;
+      }
+
+      testWidgets('Kategorie wechseln, solange nichts selbst gewählt ist', (tester) async {
+        final l = l10n('de');
+        final app = await start(tester, l);
+        await openNew(tester, l);
+        expect(shown(tester, l), 30);
+        await pickCategory(tester, l, 'Termine', 'Schule');
+        expect(shown(tester, l), remindNone);
+        await pickCategory(tester, l, 'Schule', 'Termine');
+        expect(shown(tester, l), 30);
+        expect(await save(tester, l, app), 30);
+        await finishApp(tester, app);
+      });
+
+      testWidgets('Selbst gewählt: bleibt beim Wechsel der Kategorie', (tester) async {
+        final l = l10n('de');
+        final app = await start(tester, l);
+        await openNew(tester, l);
+        await choose(tester, row(l), Fmt(l).remindLabel(15));
+        await pickCategory(tester, l, 'Termine', 'Schule');
+        expect(shown(tester, l), 15);
+        expect(await save(tester, l, app), 15);
+        await finishApp(tester, app);
+      });
+
+      testWidgets('Bearbeiten: eine andere Kategorie ändert die Benachrichtigung nicht', (tester) async {
+        final l = l10n('de');
+        final app = await start(tester, l);
+        final t = app.store.addTask(
+          title: 'Zahnarzt',
+          categoryId: app.store.categories.first.id,
+          dueDate: today(),
+          dueTime: 600,
+          remind: 5,
+          subs: const [],
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Zahnarzt').first);
+        await tester.pumpAndSettle();
+        await pickCategory(tester, l, 'Termine', 'Schule');
+        await tester.tap(find.bySemanticsLabel(l.save));
+        await tester.pumpAndSettle();
+        final saved = app.store.taskById(t.id)!;
+        expect((saved.categoryId, saved.remind), (app.store.categories.last.id, 5));
+        await finishApp(tester, app);
+      });
+    });
+
     testWidgets('Sind Erinnerungen in den Optionen aus, steht es dabei', (tester) async {
       final l = l10n('de');
       useFixedClock();
@@ -426,6 +605,79 @@ void main() {
           [genau, ungenau],
         ],
       );
+    });
+
+    test('Scheitert ein Eintrag, werden die übrigen trotzdem geplant', () async {
+      final n = DateTime(2026, 11, 18, 9);
+      Reminder r(int id, {int min = 60}) => Reminder(
+        id: id,
+        at: n.add(Duration(minutes: min)),
+        title: '$id',
+        body: '',
+      );
+      final planned = <int>[];
+      final ok = await scheduleEach([r(1), r(2), r(3, min: 0), r(4)], (x) async {
+        if (x.id == 2) throw PlatformException(code: 'invalid_date');
+        planned.add(x.id);
+      }, now: () => n);
+      expect(ok, isFalse);
+      expect(planned, [1, 4], reason: '3 ist inzwischen zu knapp und fällt still weg');
+      expect(await scheduleEach([r(1)], (_) async {}, now: () => n), isTrue);
+      expect(await scheduleEach([r(1)], (_) async => fail('veraltet'), stale: () => true, now: () => n), isTrue);
+    });
+
+    test('Linux: nach der echten Uhr – nach dem Ruhezustand sofort, nicht um die Schlafdauer später', () {
+      var n = DateTime(2026, 11, 18, 9);
+      final shown = <int>[];
+      final alarms = WallClockAlarms((r) => shown.add(r.id), now: () => n);
+      addTearDown(alarms.clear);
+      Reminder r(int id, int min) => Reminder(id: id, at: n.add(Duration(minutes: min)), title: '', body: '');
+      alarms
+        ..add(r(2, 120))
+        ..add(r(1, 10))
+        ..add(r(3, 180));
+      expect(alarms.nextWait, const Duration(seconds: 30), reason: 'nie lange auf einen Timer verlassen');
+      // Zwei Stunden zugeklappt: Dart-Timer standen still, die Uhr nicht.
+      n = n.add(const Duration(hours: 2));
+      alarms.check();
+      expect(shown, [1, 2]);
+      expect(alarms.pending.map((x) => x.id), [3]);
+      n = n.add(const Duration(minutes: 59, seconds: 50));
+      expect(alarms.nextWait, const Duration(seconds: 10), reason: 'kurz davor auf die Sekunde');
+      alarms.clear();
+      expect(alarms.nextWait, isNull);
+    });
+
+    test('Anderer Plattformfehler beim genauen Planen gilt nicht als „nicht erlaubt“ (SVC34-1)', () async {
+      final modes = <AndroidScheduleMode>[];
+      await expectLater(
+        scheduleExactOrInexact((m) async {
+          modes.add(m);
+          throw PlatformException(code: 'invalid_icon');
+        }, exact: true),
+        throwsA(isA<PlatformException>()),
+      );
+      expect(modes, [AndroidScheduleMode.exactAllowWhileIdle], reason: 'kein stiller Rückfall auf ungenau');
+    });
+
+    testWidgets('Benachrichtigungen verweigert: Hinweis unter „Erinnerungen“ (SVC29-1)', (tester) async {
+      final l = l10n('de');
+      final reminders = _FakeReminders();
+      final app = await makeServices(reminders: reminders);
+      await pumpApp(tester, app);
+      await tester.tap(find.bySemanticsLabel(l.settings).last);
+      await tester.pumpAndSettle();
+      expect(find.text(l.remindBlocked, skipOffstage: false), findsNothing);
+
+      reminders.notificationsAllowed.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text(l.remindBlocked, skipOffstage: false), findsOneWidget);
+      expect(find.text(l.remindBlockedSub, skipOffstage: false), findsOneWidget);
+
+      app.settings.update((s) => s.remind = false);
+      await tester.pumpAndSettle();
+      expect(find.text(l.remindBlocked, skipOffstage: false), findsNothing, reason: 'Erinnerungen ausgeschaltet');
+      await finishApp(tester, app);
     });
 
     testWidgets('Schalter: nur mit Android, fragt nur beim Einschalten, abwählbar', (tester) async {
@@ -482,5 +734,18 @@ void main() {
     expect(Fmt(l10n('es')).remindLabel(15), '15 min antes');
     expect(Fmt(l10n('fr')).remindLabel(15), '15 min avant');
     expect(Fmt(l10n('it')).remindLabel(15), '15 min prima');
+  });
+
+  test('Android: kleines Icon ist eine eigene, einfarbige Vektor-Datei und übersteht das Schrumpfen', () {
+    // Das adaptive App-Icon hat einen vollflächigen Hintergrund – als Benachrichtigungs-Icon
+    // zeigte Android davon nur einen weißen Fleck.
+    const res = 'android/app/src/main/res';
+    final icon = File('$res/drawable/${Reminders.androidIcon}.xml');
+    expect(icon.existsSync(), isTrue);
+    final xml = icon.readAsStringSync();
+    expect(xml, contains('<vector'));
+    expect(RegExp(r'fillColor="#FFFFFFFF"').allMatches(xml), isNotEmpty);
+    expect(xml, isNot(contains('<adaptive-icon')));
+    expect(File('$res/raw/keep.xml').readAsStringSync(), contains('@drawable/${Reminders.androidIcon}'));
   });
 }

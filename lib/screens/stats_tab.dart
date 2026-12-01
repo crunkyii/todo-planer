@@ -134,7 +134,7 @@ class _Tiles extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: tok.sub),
+              style: TextStyle(fontSize: Fs.small, color: tok.sub),
             ),
           ],
         ),
@@ -182,7 +182,7 @@ class _CardTitle extends StatelessWidget {
       header: true,
       child: Text(
         text,
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: context.tok.text),
+        style: TextStyle(fontSize: Fs.body, fontWeight: FontWeight.w500, color: context.tok.text),
       ),
     ),
   );
@@ -335,13 +335,13 @@ class _Heatmap extends StatelessWidget {
             children: [
               Semantics(
                 liveRegion: true,
-                child: RichB(info, style: TextStyle(fontSize: 12, color: tok.sub)),
+                child: RichB(info, style: TextStyle(fontSize: Fs.small, color: tok.sub)),
               ),
               ExcludeSemantics(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(l.less, style: TextStyle(fontSize: 11, color: tok.sub)),
+                    Text(l.less, style: TextStyle(fontSize: Fs.legend, color: tok.sub)),
                     for (final c in levels) ...[
                       const SizedBox(width: 3),
                       Container(
@@ -351,7 +351,7 @@ class _Heatmap extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(width: 3),
-                    Text(l.more, style: TextStyle(fontSize: 11, color: tok.sub)),
+                    Text(l.more, style: TextStyle(fontSize: Fs.legend, color: tok.sub)),
                   ],
                 ),
               ),
@@ -444,8 +444,8 @@ class _Chart extends StatelessWidget {
                                         ),
                                         child: ClipRRect(
                                           borderRadius: const BorderRadius.vertical(
-                                            top: Radius.circular(6),
-                                            bottom: Radius.circular(2),
+                                            top: Radius.circular(Sizes.rBarTop),
+                                            bottom: Radius.circular(Sizes.rBarFoot),
                                           ),
                                           child: _StackedBar(
                                             height: totals[i] / max * h,
@@ -502,7 +502,7 @@ class _Chart extends StatelessWidget {
                   children: [
                     Dot(tok.item(c.color).c, size: 9),
                     const SizedBox(width: 5),
-                    Text(c.name, style: TextStyle(fontSize: 12, color: tok.sub)),
+                    Text(c.name, style: TextStyle(fontSize: Fs.small, color: tok.sub)),
                   ],
                 ),
             ],
@@ -564,7 +564,7 @@ class _ByCategory extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Semantics(
-                label: '${x.c.name}: ${x.n}',
+                label: l.a11yLabelValue(x.c.name, '${x.n}'),
                 excludeSemantics: true,
                 child: Row(
                   children: [
@@ -579,7 +579,7 @@ class _ByCategory extends StatelessWidget {
                               x.c.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 14, color: tok.text),
+                              style: TextStyle(fontSize: Fs.base, color: tok.text),
                             ),
                           ),
                         ],
@@ -591,7 +591,7 @@ class _ByCategory extends StatelessWidget {
                       child: Container(
                         height: 8,
                         clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(color: tok.lineSoft, borderRadius: BorderRadius.circular(4)),
+                        decoration: BoxDecoration(color: tok.lineSoft, borderRadius: BorderRadius.circular(Sizes.rPill)),
                         child: TweenAnimationBuilder<double>(
                           tween: Tween(begin: reduced ? 1 : 0, end: 1),
                           duration: reduced ? Duration.zero : Motion.fill,
@@ -602,7 +602,7 @@ class _ByCategory extends StatelessWidget {
                             child: Container(
                               decoration: BoxDecoration(
                                 color: tok.item(x.c.color).c,
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(Sizes.rPill),
                               ),
                             ),
                           ),
@@ -615,7 +615,7 @@ class _ByCategory extends StatelessWidget {
                       child: Text(
                         '${x.n}',
                         textAlign: TextAlign.right,
-                        style: TextStyle(fontSize: 14, color: tok.sub, fontFeatures: Fs.tabular),
+                        style: TextStyle(fontSize: Fs.base, color: tok.sub, fontFeatures: Fs.tabular),
                       ),
                     ),
                   ],
@@ -647,7 +647,7 @@ class _Habits extends StatelessWidget {
         if (hs.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-            child: Text(l.noHabits, style: TextStyle(fontSize: 14, color: tok.sub)),
+            child: Text(l.noHabits, style: TextStyle(fontSize: Fs.base, color: tok.sub)),
           )
         else
           for (final h in hs)
@@ -668,7 +668,7 @@ class _Habits extends StatelessWidget {
                               onTap: () => Sheets(context, ui).habit(h),
                               pressScale: 0.97,
                               glow: false,
-                              semanticLabel: '${l.editHabit}: ${h.name}',
+                              semanticLabel: l.a11yLabelValue(l.editHabit, h.name),
                               excludeChildSemantics: true,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -684,7 +684,7 @@ class _Habits extends StatelessWidget {
                           const SizedBox(width: 3),
                           Text(
                             l.streakDays(st),
-                            style: TextStyle(fontSize: 12.5, color: tok.sub, fontFeatures: Fs.tabular),
+                            style: TextStyle(fontSize: Fs.meta, color: tok.sub, fontFeatures: Fs.tabular),
                           ),
                         ],
                       ),
@@ -724,7 +724,7 @@ class _Habits extends StatelessWidget {
                                             Text(
                                               f.wd(wdIndex(day)),
                                               style: TextStyle(
-                                                fontSize: 11.5,
+                                                fontSize: Fs.caption,
                                                 fontWeight: FontWeight.w500,
                                                 color: on ? hc.cs : hc.ci,
                                               ),
@@ -737,7 +737,7 @@ class _Habits extends StatelessWidget {
                                                   : Text(
                                                       '${day.day}',
                                                       style: TextStyle(
-                                                        fontSize: 14,
+                                                        fontSize: Fs.base,
                                                         height: 18 / 14,
                                                         fontWeight: FontWeight.w500,
                                                         color: hc.ci,

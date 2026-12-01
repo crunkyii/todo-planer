@@ -54,9 +54,9 @@ class _FlickGuidePageState extends State<FlickGuidePage> {
       (l.flickStep4, l.flickStep4Sub),
     ];
     final examples = [
-      (FlickIcon.add, 'addAufgabe', l.flickAboutAdd),
-      (FlickIcon.today, 'Aufgaben', l.flickAboutToday),
-      (FlickIcon.open, 'todo …', l.flickAboutTab),
+      (FlickIcon.add, FlickNames.add, l.flickAboutAdd),
+      (FlickIcon.today, FlickNames.today, l.flickAboutToday),
+      (FlickIcon.open, '${FlickNames.open} …', l.flickAboutTab),
     ];
     return AppPage(
       title: l.flickGuideTitle,

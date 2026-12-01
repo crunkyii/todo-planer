@@ -2,6 +2,9 @@
 // am Computer aussieht (erfundene Beispiel-Daten, ohne Gerät und ohne Datenbank):
 //
 //   flutter test tool/screenshots/desktop_check_test.dart --update-goldens
+//
+// Nur mit `--update-goldens` sinnvoll: `build/` ist nicht im Repo, ohne den Schalter fehlt jedes
+// Vergleichsbild und alle Tests schlagen fehl.
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -26,8 +29,15 @@ final _shots = <_Shot>[
   (file: 'optionen', open: (t, l) => _tap(t, find.bySemanticsLabel(l.settings))),
 ];
 
-/// Maximiertes Fenster auf Full HD, kleiner Laptop, halber Bildschirm.
-const _sizes = {'1920': Size(1920, 1009), '1366': Size(1366, 705), '960': Size(960, 1009)};
+/// Maximiertes Fenster auf Full HD, kleiner Laptop, halber Bildschirm, knapp unter dem Umschaltpunkt
+/// auf das schmale Layout (`Sizes.wideWidth`) und der Laptop noch einmal dunkel.
+const _sizes = <String, ({Size size, String mode})>{
+  '1920': (size: Size(1920, 1009), mode: 'light'),
+  '1366': (size: Size(1366, 705), mode: 'light'),
+  '960': (size: Size(960, 1009), mode: 'light'),
+  '880': (size: Size(880, 1009), mode: 'light'),
+  '1366-dunkel': (size: Size(1366, 705), mode: 'dark'),
+};
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -41,12 +51,19 @@ void main() {
       testWidgets('PC ${size.key} ${s.file}', (tester) async {
         useFixedClock();
         final l = l10n('de');
-        final app = await makeServices();
+        final app = await makeServices(mode: size.value.mode);
         seedDemo(app.store, l);
-        await pumpApp(tester, app, size: size.value);
-        await s.open(tester, l);
-        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../../build/shots/${size.key}-${s.file}.png'));
-        await finishApp(tester, app);
+        await pumpApp(tester, app, size: size.value.size);
+        // Auch wenn der Vergleich scheitert aufräumen – sonst überdecken offene Timer die Ursache.
+        try {
+          await s.open(tester, l);
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('../../build/shots/${size.key}-${s.file}.png'),
+          );
+        } finally {
+          await finishApp(tester, app);
+        }
       });
     }
   }

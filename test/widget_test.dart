@@ -54,7 +54,7 @@ Future<void> _finish(WidgetTester tester, AppServices app) async {
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-  setUpAll(() => initializeDateFormatting());
+  setUpAll(initializeDateFormatting);
 
   testWidgets('Willkommen → „Nur auf diesem Gerät“ öffnet die App mit Standard-Kategorien', (tester) async {
     final app = await _services();

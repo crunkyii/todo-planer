@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -13,6 +15,14 @@ typedef Undo = void Function();
 
 /// Name und Farbe einer Standard-Kategorie beim ersten Start.
 typedef DefaultCategory = ({String name, String color, int offset});
+
+// Gleiche Positionen entstehen, wenn zwei Geräte vor dem Abgleich je etwas anlegen. Die ID
+// entscheidet dann, damit die Reihenfolge auf allen Geräten und nach jedem Start gleich ist.
+int _categoryOrder(TaskCategory a, TaskCategory b) =>
+    a.position != b.position ? a.position.compareTo(b.position) : a.id.compareTo(b.id);
+
+int _subOrder(Subtask a, Subtask b) =>
+    a.position != b.position ? a.position.compareTo(b.position) : a.id.compareTo(b.id);
 
 /// Alle Daten der App im Speicher – jede Änderung landet sofort in der lokalen
 /// Datenbank und (mit `dirty`) in der Sync-Warteschlange.
@@ -65,15 +75,40 @@ class Store extends ChangeNotifier {
     };
   }
 
-  /// Jährliche Aufgabe → die Aufgabe fürs nächste Jahr, die beim Abhaken in dieser Sitzung
+  /// Wiederholte Aufgabe → die Aufgabe zum nächsten Termin, die beim Abhaken in dieser Sitzung
   /// entstanden ist. Nur diese nimmt „wieder öffnen“ zurück, nie eine selbst angelegte.
-  final Map<String, String> _yearlyCopies = {};
+  /// Dazu der Stand der Kopie beim Anlegen ([_copyState]) – nur solange er gleich ist, gilt
+  /// sie als unverändert.
+  final Map<String, ({String id, String state})> _repeatCopies = {};
+
+  /// Alles, was der Nutzer an einer Aufgabe ändern kann, samt Unteraufgaben (Titel, Haken, Reihenfolge).
+  String _copyState(Task n) => jsonEncode([
+    n.title,
+    n.notes,
+    n.categoryId,
+    isoDate(n.dueDate),
+    n.dueTime,
+    n.remind,
+    n.recurrence?.name,
+    n.done,
+    n.deleted,
+    for (final s in _subs.values.where((s) => s.taskId == n.id && !s.deleted).toList()..sort(_subOrder))
+      [s.title, s.done],
+  ]);
 
   /// Aufgaben mit Änderungen, die noch nicht hochgeladen sind (Wolken-Symbol offline).
-  final Set<String> pendingTaskIds = {};
+  /// Kommt wie [pending] aus der Datenbank ([refreshPending]); nach außen nur lesbar.
+  Set<String> get pendingTaskIds => UnmodifiableSetView(_pendingTaskIds);
+  Set<String> _pendingTaskIds = {};
+
+  /// Wann eine Aufgabe zuletzt lokal geändert wurde (Zähler [_touchSeq]): Was während einer
+  /// Abfrage in [refreshPending] dazukommt, steht noch nicht in deren Ergebnis.
+  final Map<String, int> _touchedAt = {};
+  int _touchSeq = 0;
 
   /// Wie viele Zeilen (aller Tabellen) noch auf den Upload warten.
-  int pending = 0;
+  int get pending => _pending;
+  int _pending = 0;
 
   /// Wird nach jeder lokalen Änderung aufgerufen – `AppServices` stößt damit den Sync an.
   /// (Erinnerungen und Widgets hängen als normale Zuhörer am Store.)
@@ -81,8 +116,7 @@ class Store extends ChangeNotifier {
 
   // ---------- Lesen ----------
 
-  List<TaskCategory> get categories =>
-      _cats.values.where((c) => !c.deleted).toList()..sort((a, b) => a.position.compareTo(b.position));
+  List<TaskCategory> get categories => _cats.values.where((c) => !c.deleted).toList()..sort(_categoryOrder);
 
   List<Task> get tasks => _tasks.values.where((t) => !t.deleted).toList();
 
@@ -94,7 +128,7 @@ class Store extends ChangeNotifier {
 
   bool _waiting(ArchivedDone a, String? categoryId, String? dueDay) =>
       a.due != null &&
-      (categoryId == null || catOf(a.cat).id == categoryId) &&
+      (categoryId == null || categoryIdFor(a.cat) == categoryId) &&
       (dueDay == null || a.due == dueDay) &&
       !_tasks.containsKey(a.id) &&
       !_older.containsKey(a.id) &&
@@ -138,12 +172,24 @@ class Store extends ChangeNotifier {
     return list.firstWhere((k) => _nameKey(k.name) == name, orElse: () => list.first);
   }
 
+  /// Die Kategorie, unter der eine Aufgabe mit der Kategorie [id] steht – die eine Stelle dafür
+  /// (Zähler, Filter, Umhängen): Ist [id] hier als gelöscht bekannt, ihre Nachfolgerin wie in
+  /// [catOf]; sonst [id] selbst. Eine noch unbekannte (noch nicht abgeglichene) bleibt, statt in
+  /// die erste Kategorie zu rutschen.
+  String categoryIdFor(String id) => _cats[id]?.deleted == true && categories.isNotEmpty ? catOf(id).id : id;
+
+  /// Ist [id] eine hier bekannte, aber gelöschte Kategorie?
+  bool categoryDeleted(String id) => _cats[id]?.deleted == true;
+
   /// Zwei Kategorien gelten als dieselbe, wenn ihre Namen bis auf Groß-/Kleinschreibung und
   /// Leerzeichen am Rand gleich sind.
   static String _nameKey(String name) => name.trim().toLowerCase();
 
   /// Farbe des Platzhalters in [catOf] (das Himmelblau der ersten Standard-Kategorie).
   static const _placeholderColor = '#3D9BE9';
+
+  /// Liegt die ältere erledigte Aufgabe [id] schon nachgeladen im Speicher?
+  bool isOlderLoaded(String id) => _older.containsKey(id);
 
   // Der aktuelle Stand eines Eintrags – `null`, wenn er (auch durch den Abgleich) gelöscht wurde.
   // Ein Sheet, das länger offen ist, holt sich damit vor dem Speichern das frische Objekt:
@@ -175,25 +221,45 @@ class Store extends ChangeNotifier {
 
   // ---------- Laden ----------
 
-  /// Liest alles aus der lokalen Datenbank in den Speicher (beim Start der App).
+  /// Liest alles aus der lokalen Datenbank in den Speicher (beim Start der App). Erst wird alles
+  /// gelesen, dann der Speicher ersetzt – scheitert das Lesen, bleibt der bisherige Stand.
   Future<void> load() async {
+    final rows = {for (final t in syncTables) t: await db.all(t)};
+    final archived = await db.archived();
+    final waiting = await db.pendingCount();
     _clearMemory();
-    for (final t in syncTables) {
-      for (final r in await db.all(t)) {
-        _ingest(t, r);
+    var skipped = 0;
+    for (final MapEntry(key: t, value: list) in rows.entries) {
+      for (final r in list) {
+        // Eine Zeile, die das Modell nicht lesen kann, darf den Start nicht verhindern: Sie wird
+        // übersprungen und gezählt, aber nicht gelöscht.
+        try {
+          _ingest(t, r);
+        } on Object catch (e) {
+          skipped++;
+          debugPrint('Lokale Zeile in ${t.name} unlesbar: ${e.runtimeType}');
+          continue;
+        }
         if (r['dirty'] != 1) continue;
         // Wolken-Symbol: Aufgaben, deren eigene Zeile oder eine Unteraufgabe noch wartet.
-        if (t == tasksTable) pendingTaskIds.add(r['id'] as String);
-        if (t == subtasksTable) pendingTaskIds.add(r['task_id'] as String);
+        if (t == tasksTable) _pendingTaskIds.add(r['id'] as String);
+        if (t == subtasksTable) _pendingTaskIds.add(r['task_id'] as String);
       }
     }
-    for (final a in await db.archived()) {
+    for (final a in archived) {
       _archived[a.id] = a;
     }
     _attachSubs();
-    pending = await db.pendingCount();
+    _pending = waiting;
+    skippedLocal = skipped;
     notifyListeners();
   }
+
+  /// Lokale Zeilen, die beim letzten [load] unlesbar waren (übersprungen, nicht gelöscht).
+  int skippedLocal = 0;
+
+  /// Server-Zeilen, die [applyRemote] in dieser Sitzung nicht lesen konnte (übersprungen).
+  int skippedRemote = 0;
 
   /// Legt eine Zeile – aus der lokalen Datenbank oder vom Server – als Modell im Speicher ab.
   void _ingest(TableSpec t, Map<String, Object?> row) {
@@ -246,7 +312,9 @@ class Store extends ChangeNotifier {
     _archived.clear();
     _older.clear();
     _olderMissing.clear();
-    pendingTaskIds.clear();
+    _pendingTaskIds.clear();
+    _touchedAt.clear();
+    _subsTouched.clear();
   }
 
   void _attachSubs() {
@@ -258,7 +326,7 @@ class Store extends ChangeNotifier {
       if (!s.deleted) _tasks[s.taskId]?.subs.add(s);
     }
     for (final t in _tasks.values) {
-      t.subs.sort((a, b) => a.position.compareTo(b.position));
+      t.subs.sort(_subOrder);
     }
   }
 
@@ -274,21 +342,32 @@ class Store extends ChangeNotifier {
       if (!s.deleted) byTask[s.taskId]?.add(s);
     }
     byTask.forEach((id, subs) {
-      _tasks[id]?.subs = subs..sort((a, b) => a.position.compareTo(b.position));
+      _tasks[id]?.subs = subs..sort(_subOrder);
     });
     _subsTouched.clear();
   }
 
+  /// Löscht alle Daten am Gerät (anderes Konto). Erst warten, bis begonnene Schreibvorgänge
+  /// fertig sind, und den Speicher leeren, dann die Datenbank: Eine Änderung, die während des
+  /// Löschens kommt, steht danach in beiden – nicht nur in der Datenbank, von wo sie beim
+  /// nächsten Start als `dirty` ins neue Konto hochginge.
   Future<void> wipe() async {
-    await db.wipe();
+    _wipes++;
+    await flush();
     _clearMemory();
-    pending = 0;
+    _pending = 0;
     notifyListeners();
+    await db.wipe();
+    await refreshPending();
   }
 
-  /// Legt die Standard-Kategorien an, falls es noch keine gibt.
+  /// Zählt jedes [wipe] – ein vorher begonnenes [refreshPending] setzt danach keinen alten Stand.
+  int _wipes = 0;
+
+  /// Legt die Standard-Kategorien an, falls keine (nicht gelöschte) da ist – also auch, wenn alle
+  /// nur noch als gelöscht markiert sind (z. B. ein anderes Gerät hat offline die letzte gelöscht).
   void ensureDefaultCategories(List<DefaultCategory> defaults) {
-    if (_cats.values.any((c) => !c.deleted)) return;
+    if (defaults.isEmpty || _cats.values.any((c) => !c.deleted)) return;
     var pos = 0;
     for (final d in defaults) {
       _put(
@@ -304,6 +383,7 @@ class Store extends ChangeNotifier {
 
   /// Wartet, bis alle lokalen Schreibvorgänge fertig sind (für Sync und Tests).
   Future<void> flush() async {
+    _commit();
     while (_writes.isNotEmpty) {
       await Future.wait(List.of(_writes));
     }
@@ -312,8 +392,10 @@ class Store extends ChangeNotifier {
   /// Speichert ein Modell: im Speicher, in der lokalen Datenbank und – über `dirty` – in der
   /// Warteschlange für den Upload. Setzt `updatedAt` und stempelt die Felder, die sich
   /// geändert haben: Beim Abgleich gewinnt je Feld der neuere Wert (siehe `field_merge.dart`).
-  void _put(Object model) {
-    final now = nowUtc();
+  void _put(Object model, {DateTime? at}) {
+    final now = at ?? nowUtc();
+    // Tabellen ohne Feld-Gruppen (Gewohnheits-Haken): der bisherige Stand der Zeile.
+    final before = model is HabitLog ? model.updatedAt : null;
     final (TableSpec t, Map<String, Object?> Function() toJson, void Function(DateTime) setAt) = switch (model) {
       TaskCategory c => (categoriesTable, c.toJson, (at) => c.updatedAt = at),
       Task x => (tasksTable, x.toJson, (at) => x.updatedAt = at),
@@ -325,36 +407,69 @@ class Store extends ChangeNotifier {
       _ => throw ArgumentError(model),
     };
     switch (model) {
-      case TaskCategory c:
+      case final TaskCategory c:
         _cats[c.id] = c;
-      case Task x:
+      case final Task x:
         _adopt(x.id);
         _tasks[x.id] = x;
         _subsTouched.add(x.id);
-        pendingTaskIds.add(x.id);
-      case Subtask s:
+      case final Subtask s:
         _adopt(s.taskId);
         _subs[s.id] = s;
         _subsTouched.add(s.taskId);
-        pendingTaskIds.add(s.taskId);
-      case Habit h:
+      case final Habit h:
         _habits[h.id] = h;
-      case HabitLog l:
+      case final HabitLog l:
         _logs[l.key] = l;
-      case WeekBlock b:
+      case final WeekBlock b:
         _blocks[b.id] = b;
-      case BoardColumn c:
+      case final BoardColumn c:
         _columns[c.id] = c;
     }
-    setAt(now);
+    setAt(before == null ? now : nextStamp(now, before));
     final json = toJson();
     if (t.groups.isNotEmpty) {
       final key = _savedKey(t, json['id']);
-      final at = stampLocalChange(t, json, _saved[key], now);
+      final previous = _saved[key];
+      final at = stampLocalChange(t, json, previous, now);
       if (at != now) setAt(at);
       _saved[key] = json;
+      // Nichts geändert (z. B. „Speichern“ ohne Änderung): nicht noch einmal in die Warteschlange.
+      final last = DateTime.tryParse('${previous?['updated_at']}');
+      if (last != null && at.isAtSameMomentAs(last)) return;
     }
-    _track(db.put(t, json, dirty: true));
+    switch (model) {
+      case final Task x:
+        _markPending(x.id);
+      case final Subtask s:
+        _markPending(s.taskId);
+    }
+    _queue(() => db.put(t, json, dirty: true));
+  }
+
+  /// Schreibschritte, die noch nicht an die Datenbank gegangen sind.
+  final List<Future<void> Function()> _batch = [];
+
+  /// Merkt einen Schreibschritt vor. Alles, was ein Aufruf synchron vormerkt (Aufgabe samt
+  /// Unteraufgaben, Kategorie löschen samt Umhängen …), schreibt [_commit] in einer
+  /// Transaktion: Endet die App mittendrin, bleibt kein halber Stand.
+  void _queue(Future<void> Function() step) {
+    if (_batch.isEmpty) scheduleMicrotask(_commit);
+    _batch.add(step);
+  }
+
+  /// Schreibt die vorgemerkten Schritte in Reihenfolge in einer Transaktion.
+  void _commit() {
+    if (_batch.isEmpty) return;
+    final steps = List.of(_batch);
+    _batch.clear();
+    _track(
+      db.transaction(() async {
+        for (final step in steps) {
+          await step();
+        }
+      }),
+    );
   }
 
   /// Schickt die Werte der Spalte [column] noch einmal hoch, als wären sie gerade geändert worden
@@ -362,27 +477,76 @@ class Store extends ChangeNotifier {
   bool resend(TableSpec t, String column) {
     final (Iterable<Object> models, Object? standard) = switch ((t.name, column)) {
       ('tasks', 'remind_min') => (_tasks.values.where((x) => x.remind != 0), 0),
+      ('tasks', 'recurrence') => (_tasks.values.where((x) => x.recurrence != null), null),
+      ('categories', 'remind_min') => (_cats.values.where((c) => c.remind != 0), 0),
       ('week_blocks', 'remind_min') => (_blocks.values.where((b) => b.remind != remindNone), remindNone),
       ('week_blocks', 'task_id') => (_blocks.values.where((b) => b.taskId != null), null),
       _ => (const <Object>[], null),
     };
     final list = models.toList();
     for (final m in list) {
-      final id = m is Task ? m.id : (m as WeekBlock).id;
+      final id = switch (m) {
+        Task x => x.id,
+        TaskCategory c => c.id,
+        _ => (m as WeekBlock).id,
+      };
       final key = _savedKey(t, id);
-      // Mit dem Standardwert als vorigem Stand bekommt genau diese Spalte einen neuen Zeitstempel.
-      if (_saved[key] case final before?) _saved[key] = {...before, column: standard};
-      _put(m);
+      // Mit dem Standardwert als vorigem Stand bekommt genau diese Spalte einen neuen Zeitstempel –
+      // knapp nach dem bisherigen Stand der Zeile, nicht „jetzt“: Hat ein anderes Gerät die
+      // Spalte inzwischen geändert, gewinnt dessen (neuerer) Wert.
+      final before = _saved[key];
+      if (before != null) _saved[key] = {...before, column: standard};
+      _put(m, at: before == null ? null : _longAgo);
     }
     if (list.isNotEmpty) _changed();
     return list.isNotEmpty;
   }
 
-  /// Merkt sich einen lokalen Schreibvorgang, damit [flush] auf ihn wartet.
+  /// Früher als jeder Stand: [_put] stempelt damit knapp nach dem bisherigen Stand der Zeile.
+  static final _longAgo = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+  /// Merkt sich einen lokalen Schreibvorgang, damit [flush] auf ihn wartet. Scheitert er
+  /// (Datenbank gesperrt, Speicher voll), siehe [_writeFailed].
   void _track(Future<void> write) {
     late final Future<void> f;
-    f = write.whenComplete(() => _writes.remove(f));
+    f = write.then((_) {}, onError: _writeFailed).whenComplete(() => _writes.remove(f));
     _writes.add(f);
+  }
+
+  final _writeFailures = StreamController<void>.broadcast();
+
+  /// Meldet, dass eine Änderung nicht in der lokalen Datenbank angekommen ist. Der Speicher
+  /// wird danach neu aus der Datenbank geladen und zeigt wieder, was wirklich gespeichert ist.
+  Stream<void> get writeFailures => _writeFailures.stream;
+
+  Future<void>? _reloading;
+
+  /// Läuft gerade ein Neuladen nach einem Schreibfehler, ist es danach fertig (für Tests).
+  @visibleForTesting
+  Future<void> get reloaded => _reloading ?? Future.value();
+
+  void _writeFailed(Object e) {
+    debugPrint('Lokales Speichern fehlgeschlagen: ${e.runtimeType}');
+    if (!_writeFailures.isClosed) _writeFailures.add(null);
+    _reloading ??= _reload().whenComplete(() => _reloading = null);
+  }
+
+  /// Baut den Speicher nach einem Schreibfehler neu aus der Datenbank auf – sonst zeigte die
+  /// Oberfläche Änderungen, die nach dem nächsten Start weg wären, und der Abgleich hielte
+  /// Zeilen für bekannt, die nie gespeichert wurden.
+  Future<void> _reload() async {
+    try {
+      await flush();
+      await load();
+    } on Object catch (e) {
+      debugPrint('Neu laden fehlgeschlagen: ${e.runtimeType}');
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_writeFailures.close());
+    super.dispose();
   }
 
   /// Eine nachgeladene ältere Aufgabe wird angefasst: Sie zieht samt Unteraufgaben zurück in
@@ -396,7 +560,7 @@ class Store extends ChangeNotifier {
     void restore(TableSpec table, String id, Map<String, Object?> Function() fallback) {
       final key = _savedKey(table, id);
       final row = _saved[key] = _olderSaved.remove(key) ?? fallback();
-      _track(db.put(table, row, dirty: false));
+      _queue(() => db.put(table, row, dirty: false));
     }
 
     restore(tasksTable, t.id, t.toJson);
@@ -409,7 +573,7 @@ class Store extends ChangeNotifier {
 
   /// Die Aufgabe liegt wieder am Gerät: Ihr Merkzettel fällt weg, sonst zählte sie doppelt.
   void _unarchive(String id) {
-    if (_archived.remove(id) != null) _track(db.removeArchived(id));
+    if (_archived.remove(id) != null) _queue(() => db.removeArchived(id));
   }
 
   /// Alle Ansichten neu zeichnen, ohne etwas zu ändern (z. B. neuer Tag um Mitternacht).
@@ -432,29 +596,45 @@ class Store extends ChangeNotifier {
   void _notifyUploadState() => super.notifyListeners();
 
   void _changed() {
+    _commit();
     _attachTouchedSubs();
     notifyListeners();
     onLocalChange?.call();
     unawaited(refreshPending());
   }
 
-  Future<void> refreshPending() async {
-    await flush();
-    final n = await db.pendingCount();
-    if (n != pending) {
-      pending = n;
-      _notifyUploadState();
-    }
+  void _markPending(String taskId) {
+    _pendingTaskIds.add(taskId);
+    _touchedAt[taskId] = ++_touchSeq;
   }
 
-  /// Nach erfolgreichem Upload: Wolken-Symbol entfernen.
-  void markSynced() {
-    if (pendingTaskIds.isNotEmpty) {
-      pendingTaskIds.clear();
-      _notifyUploadState();
+  /// Zählt die Warteschlange neu und setzt das Wolken-Symbol nach dem Stand der Datenbank –
+  /// was noch `dirty` ist, behält es, was oben ist, verliert es.
+  Future<void> refreshPending() async {
+    final wipes = _wipes;
+    final start = _touchSeq;
+    final int n;
+    final Set<String> ids;
+    try {
+      await flush();
+      n = await db.pendingCount();
+      ids = await db.dirtyTaskIds();
+    } on Object catch (e) {
+      debugPrint('Warteschlange nicht zählbar: ${e.runtimeType}');
+      return;
     }
-    unawaited(refreshPending());
+    if (wipes != _wipes) return;
+    // Während der Abfrage geändert: noch nicht im Ergebnis, wartet aber.
+    ids.addAll([for (final MapEntry(:key, :value) in _touchedAt.entries) if (value > start) key]);
+    _touchedAt.removeWhere((_, v) => v <= start);
+    if (n == _pending && setEquals(ids, _pendingTaskIds)) return;
+    _pending = n;
+    _pendingTaskIds = ids;
+    _notifyUploadState();
   }
+
+  /// Nach dem Upload: Warteschlange und Wolken-Symbol neu aus der Datenbank.
+  void markSynced() => unawaited(refreshPending());
 
   // ---------- Sync-Warteschlange (nur für den SyncService) ----------
 
@@ -484,6 +664,7 @@ class Store extends ChangeNotifier {
     required DateTime dueDate,
     required int? dueTime,
     int remind = 0,
+    Recurrence? recurrence,
     required List<({String title, bool done})> subs,
   }) {
     final now = nowUtc();
@@ -495,6 +676,7 @@ class Store extends ChangeNotifier {
       dueDate: sod(dueDate),
       dueTime: dueTime,
       remind: remind,
+      recurrence: recurrence,
       done: false,
       doneAt: null,
       createdAt: now,
@@ -506,42 +688,51 @@ class Store extends ChangeNotifier {
     return t;
   }
 
-  /// Speichert das Bearbeiten-Formular. [subs] sind die Unteraufgaben in der Reihenfolge des
-  /// Formulars – mit `id`, wenn es sie schon gab, ohne für neue. [removedSubIds] sind die, die
-  /// im Formular entfernt wurden. [notes] und [remind] `null` = bleibt, wie es ist.
+  /// Speichert das Bearbeiten-Formular. Jedes Feld `null` (bei [dueTime]: nicht angegeben) =
+  /// bleibt, wie es jetzt ist – das Formular übergibt nur, was der Nutzer geändert hat. Sonst
+  /// überschriebe es Felder, die inzwischen ein anderes Gerät geändert hat.
   ///
-  /// Abgeglichen wird nach ID, nicht nach Platz: Eine Unteraufgabe, die während des Bearbeitens
-  /// am anderen Gerät dazukam, bleibt (hinten angehängt), und der Haken jeder Unteraufgabe
-  /// bleibt, wie er jetzt ist.
+  /// [subs] sind die Unteraufgaben in der Reihenfolge des Formulars – mit `id`, wenn es sie schon
+  /// gab, ohne für neue; `title` `null` = Titel bleibt. [removedSubIds] sind die, die im Formular
+  /// entfernt wurden. Abgeglichen wird nach ID, nicht nach Platz: Eine Unteraufgabe, die während
+  /// des Bearbeitens am anderen Gerät dazukam, bleibt (hinten angehängt), und der Haken jeder
+  /// Unteraufgabe bleibt, wie er jetzt ist.
   void updateTask(
-    Task t, {
-    required String title,
-    required String categoryId,
-    required DateTime dueDate,
-    required int? dueTime,
-    required List<({String? id, String title})> subs,
+    Task task, {
+    String? title,
+    String? categoryId,
+    DateTime? dueDate,
+    int? dueTime = keepTime,
+    required List<({String? id, String? title})> subs,
     Set<String> removedSubIds = const {},
     String? notes,
     int? remind,
+    Recurrence? recurrence,
   }) {
+    final t = _current(task);
     t
-      ..title = title
+      ..title = title ?? t.title
       ..notes = notes ?? t.notes
-      ..categoryId = categoryId
-      ..dueDate = sod(dueDate)
-      ..dueTime = dueTime
-      ..remind = remind ?? t.remind;
+      ..categoryId = categoryId ?? t.categoryId
+      ..dueDate = dueDate == null ? t.dueDate : sod(dueDate)
+      ..dueTime = dueTime == keepTime ? t.dueTime : dueTime
+      ..remind = remind ?? t.remind
+      ..recurrence = recurrence ?? t.recurrence;
     _put(t);
     final rest = {for (final s in t.subs) s.id: s};
     var position = 0;
     for (final e in subs) {
       final s = rest.remove(e.id);
+      final title = e.title;
       if (s == null) {
-        _newSub(t.id, e.title, done: false, position: position);
-      } else if (s.title != e.title || s.position != position) {
+        // Mit ID, aber nicht mehr da: inzwischen am anderen Gerät gelöscht – die Löschung
+        // gewinnt, auch wenn der Titel hier geändert wurde (sonst käme sie als Kopie zurück).
+        if (e.id != null || title == null) continue;
+        _newSub(t.id, title, done: false, position: position);
+      } else if ((title != null && s.title != title) || s.position != position) {
         _put(
           s
-            ..title = e.title
+            ..title = title ?? s.title
             ..position = position,
         );
       }
@@ -557,6 +748,14 @@ class Store extends ChangeNotifier {
     }
     _changed();
   }
+
+  /// Für [updateTask]: [dueTime] nicht angegeben oder [keepTime] = die Uhrzeit bleibt (`null`
+  /// hieße „ohne Uhrzeit“).
+  static const keepTime = -1;
+
+  /// Das aktuelle Objekt zu [t]: Der Abgleich ersetzt Objekte im Speicher – ein festgehaltenes
+  /// altes schriebe mit [_put] seine alten Werte als frische Änderung zurück.
+  Task _current(Task t) => _tasks[t.id] ?? _older[t.id] ?? t;
 
   /// Setzt nur die Uhrzeit der Aufgabe (Minuten seit Mitternacht, `null` = ohne Uhrzeit) und
   /// ihre Benachrichtigung ([remind] `null` = bleibt).
@@ -577,59 +776,61 @@ class Store extends ChangeNotifier {
     }
   }
 
-  void _newSub(String taskId, String title, {required bool done, required int position}) =>
-      _put(Subtask(id: newId(), taskId: taskId, title: title, done: done, position: position, updatedAt: nowUtc()));
+  void _newSub(String taskId, String title, {required bool done, required int position, String? id}) => _put(
+    Subtask(id: id ?? newId(), taskId: taskId, title: title, done: done, position: position, updatedAt: nowUtc()),
+  );
 
   void toggleTask(Task t) {
     t.done = !t.done;
     t.doneAt = t.done ? nowUtc() : null;
     _put(t);
-    if (isYearly(t.title)) _yearlyFollowUp(t);
+    if (repeatOf(t) != Recurrence.none) _repeatFollowUp(t);
     _changed();
   }
 
-  /// Geburtstag & Co.: Beim Abhaken entsteht dieselbe Aufgabe für das nächste Jahr – außer es
-  /// gibt sie schon. Wird gleich wieder geöffnet (Versehen), verschwindet die eben angelegte,
-  /// sofern sie noch unverändert ist; eine selbst angelegte oder bearbeitete bleibt immer stehen.
-  void _yearlyFollowUp(Task t) {
-    final next = nextYearly(t.dueDate, today());
+  /// Wiederholte Aufgaben (Geburtstag & Co. jährlich, sonst wie gewählt): Beim Abhaken entsteht
+  /// dieselbe Aufgabe zum nächsten Termin – außer es gibt sie schon. Wird gleich wieder geöffnet
+  /// (Versehen), verschwindet die eben angelegte, sofern sie noch unverändert ist; eine selbst
+  /// angelegte oder bearbeitete bleibt immer stehen.
+  void _repeatFollowUp(Task t) {
+    final next = nextOccurrence(repeatOf(t), t.dueDate, today());
     if (!t.done) {
-      final made = _tasks[_yearlyCopies.remove(t.id)];
-      final untouched =
-          made != null &&
-          !made.deleted &&
-          !made.done &&
-          made.title == t.title &&
-          made.categoryId == t.categoryId &&
-          made.dueTime == t.dueTime &&
-          made.remind == t.remind &&
-          sameDay(made.dueDate, next) &&
-          made.subs.length == t.subs.length &&
-          made.subs.every((s) => !s.done);
-      if (untouched) _deleteTask(made);
+      final copy = _repeatCopies.remove(t.id);
+      final made = _tasks[copy?.id];
+      // Unverändert = genau so, wie sie angelegt wurde (auch Notiz und Unteraufgaben).
+      if (made != null && _copyState(made) == copy!.state) _deleteTask(made);
       return;
     }
-    final exists = _tasks.values.any(
-      (o) => !o.deleted && !o.done && o.id != t.id && o.title == t.title && sameDay(o.dueDate, next),
-    );
+    // Fest aus Original und Termin abgeleitet: Haken zwei Geräte vor dem Abgleich ab, entsteht
+    // dieselbe Folgeaufgabe statt zwei.
+    final seed = 'repeat|${t.id}|${isoDate(next)}';
+    final id = derivedId(seed);
+    final exists =
+        _tasks[id]?.deleted == false ||
+        _tasks.values.any(
+          (o) => !o.deleted && !o.done && o.id != t.id && o.title == t.title && sameDay(o.dueDate, next),
+        );
     if (!exists) {
       final now = nowUtc();
       final n = Task(
-        id: newId(),
+        id: id,
         title: t.title,
         notes: t.notes,
         categoryId: t.categoryId,
         dueDate: next,
         dueTime: t.dueTime,
         remind: t.remind,
+        recurrence: t.recurrence,
         done: false,
         doneAt: null,
         createdAt: now,
         updatedAt: now,
       );
       _put(n);
-      _writeSubs(n.id, [for (final s in t.subs) (title: s.title, done: false)]);
-      _yearlyCopies[t.id] = n.id;
+      for (final (i, s) in t.subs.indexed) {
+        _newSub(n.id, s.title, done: false, position: i, id: derivedId('$seed|$i'));
+      }
+      _repeatCopies[t.id] = (id: n.id, state: _copyState(n));
     }
   }
 
@@ -642,18 +843,24 @@ class Store extends ChangeNotifier {
   /// Löscht die Aufgabe samt Unteraufgaben und gibt zurück, wie es rückgängig geht.
   /// Wiederhergestellt werden nur die Unteraufgaben, die *dieser* Aufruf gelöscht hat –
   /// nicht solche, die schon vorher (z. B. im Bearbeiten-Sheet) entfernt wurden.
-  Undo _deleteTask(Task t) {
+  Undo _deleteTask(Task task) {
+    final t = _current(task);
     _adopt(t.id);
     final subs = _subs.values.where((s) => s.taskId == t.id && !s.deleted).toList();
     for (final s in subs) {
       _put(s..deleted = true);
     }
     _put(t..deleted = true);
+    // Rückgängig: nur die IDs merken und das Objekt von *dann* holen, nur `deleted` ändern.
+    // Das festgehaltene Objekt kann der Abgleich inzwischen ersetzt haben – es zurückzuschreiben
+    // überschriebe neuere Änderungen anderer Geräte. Ist es nicht mehr da (z. B. nach dem
+    // Abmelden) oder schon wieder da, passiert nichts. So auch bei den anderen Rückgängig.
+    final subIds = [for (final s in subs) s.id];
     return () {
-      for (final s in subs) {
-        _put(s..deleted = false);
+      for (final id in subIds) {
+        if (_subs[id] case final s? when s.deleted) _put(s..deleted = false);
       }
-      _put(t..deleted = false);
+      if (_tasks[t.id] case final x? when x.deleted) _put(x..deleted = false);
     };
   }
 
@@ -691,6 +898,7 @@ class Store extends ChangeNotifier {
     required String color,
     required int offset,
     ListFrom listFrom = ListFrom.always,
+    int remind = 0,
   }) {
     final pos = _cats.values.fold<int>(-1, (m, c) => c.position > m ? c.position : m) + 1;
     _put(
@@ -700,6 +908,7 @@ class Store extends ChangeNotifier {
         color: color,
         offset: offset,
         listFrom: listFrom,
+        remind: remind,
         position: pos,
         updatedAt: nowUtc(),
       ),
@@ -707,27 +916,25 @@ class Store extends ChangeNotifier {
     _changed();
   }
 
-  /// [listFrom] null = unverändert.
-  void updateCategory(
-    TaskCategory c, {
-    required String name,
-    required String color,
-    required int offset,
-    ListFrom? listFrom,
-  }) {
+  /// Jedes Feld `null` = unverändert (siehe [updateTask]). [remind] gilt nur für neue Aufgaben –
+  /// die schon da sind, behalten ihre Benachrichtigung.
+  void updateCategory(TaskCategory cat, {String? name, String? color, int? offset, ListFrom? listFrom, int? remind}) {
+    final c = _cats[cat.id] ?? cat;
     _put(
       c
-        ..name = name
-        ..color = color
-        ..offset = offset
-        ..listFrom = listFrom ?? c.listFrom,
+        ..name = name ?? c.name
+        ..color = color ?? c.color
+        ..offset = offset ?? c.offset
+        ..listFrom = listFrom ?? c.listFrom
+        ..remind = remind ?? c.remind,
     );
     _changed();
   }
 
   /// Löscht eine Kategorie; ihre Aufgaben wandern in die erste verbleibende.
-  ({TaskCategory target, int moved, Undo undo})? deleteCategory(TaskCategory c) {
+  ({TaskCategory target, int moved, Undo undo})? deleteCategory(TaskCategory cat) {
     if (categories.length < 2) return null;
+    final c = _cats[cat.id] ?? cat;
     _put(c..deleted = true);
     final target = categories.first;
     final moved = tasks.where((t) => t.categoryId == c.id).toList();
@@ -736,24 +943,30 @@ class Store extends ChangeNotifier {
     }
     // Eigene Spalten: ohne die Kategorie weiter; war es die einzige, gilt ihre Nachfolgerin –
     // ohne Kategorie stünde sonst plötzlich alles darin.
-    final columns = {
-      for (final k in boardColumns)
-        if (k.categories.contains(c.id)) k: k.categories,
-    };
-    columns.forEach((k, before) {
-      final rest = [...before]..remove(c.id);
+    final columns = <String, ({List<String> before, List<String> after})>{};
+    for (final k in boardColumns.where((k) => k.categories.contains(c.id))) {
+      final before = k.categories, rest = [...before]..remove(c.id);
       _put(k..categories = rest.isEmpty ? [target.id] : rest);
-    });
+      columns[k.id] = (before: before, after: k.categories);
+    }
+    // Nachgeladene ältere Aufgaben stehen ab jetzt unter der Nachfolgerin wie alle anderen.
+    _rehomeOlder();
     _changed();
+    final movedIds = [for (final t in moved) t.id];
     return (
       target: target,
       moved: moved.length,
+      // Wie bei [_deleteTask]: der Stand von dann. Zurück wandert nur, was seither niemand
+      // anders verschoben oder geändert hat.
       undo: () {
-        _put(c..deleted = false);
-        for (final t in moved) {
-          _put(t..categoryId = c.id);
+        if (_cats[c.id] case final k? when k.deleted) _put(k..deleted = false);
+        for (final id in movedIds) {
+          if (_tasks[id] case final t? when t.categoryId == target.id) _put(t..categoryId = c.id);
         }
-        columns.forEach((k, before) => _put(k..categories = before));
+        columns.forEach((id, v) {
+          if (_columns[id] case final k? when listEquals(k.categories, v.after)) _put(k..categories = v.before);
+        });
+        _rehomeOlder();
         _changed();
       },
     );
@@ -782,49 +995,97 @@ class Store extends ChangeNotifier {
         changed = true;
       }
     }
-    if (changed) _changed();
+    if (!changed) return;
+    _rehomeOlder();
+    _changed();
+  }
+
+  /// Hängt um, was noch an einer hier gelöschten Kategorie hängt – z. B. Aufgaben, die ein
+  /// anderes Gerät offline darin angelegt hat und die erst nach dem Löschen ankommen, oder
+  /// Spalten, die sie noch nennen. Läuft nach jedem Abruf. Unbekannte Kategorien bleiben.
+  void reassignOrphans() {
+    if (categories.isEmpty) return;
+    var changed = false;
+    for (final t in _tasks.values.where((t) => !t.deleted && categoryDeleted(t.categoryId)).toList()) {
+      _put(t..categoryId = categoryIdFor(t.categoryId));
+      changed = true;
+    }
+    for (final k in boardColumns) {
+      final ids = {for (final id in k.categories) categoryIdFor(id)}.toList();
+      if (listEquals(ids, k.categories)) continue;
+      _put(k..categories = ids);
+      changed = true;
+    }
+    final older = _rehomeOlder();
+    if (changed) {
+      _changed();
+    } else if (older) {
+      notifyListeners();
+    }
+  }
+
+  /// Nachgeladene ältere Aufgaben ([_older]) unter die gültige Kategorie stellen – nur im
+  /// Speicher, ausgehend vom Stand des Servers. Wird so eine Aufgabe angefasst, geht die
+  /// Kategorie als Änderung mit hoch. `true`, wenn sich etwas geändert hat.
+  bool _rehomeOlder() {
+    var changed = false;
+    for (final x in _older.values) {
+      final raw = _olderSaved[_savedKey(tasksTable, x.id)]?['category_id'];
+      final id = categoryIdFor(raw is String ? raw : x.categoryId);
+      if (x.categoryId == id) continue;
+      x.categoryId = id;
+      changed = true;
+    }
+    return changed;
   }
 
   int openCount(String catId) => tasks.where((t) => t.categoryId == catId && !t.done).length;
 
   // Eigene Spalten
 
-  /// Legt eine Spalte an oder ändert [column].
+  /// Legt eine Spalte an oder ändert [column]. Beim Ändern: `null` = bleibt (siehe [updateTask]).
   void saveBoardColumn(
     BoardColumn? column, {
-    required String name,
-    required String color,
-    required List<String> categories,
-    required List<String> periods,
-    required ColumnStatus status,
-    required String query,
+    String? name,
+    String? color,
+    List<String>? categories,
+    List<String>? periods,
+    ColumnStatus? status,
+    String? query,
   }) {
-    final c =
-        column ??
-        BoardColumn(
-          id: newId(),
-          name: name,
-          color: color,
-          position: _columns.values.fold<int>(-1, (m, c) => c.position > m ? c.position : m) + 1,
-          updatedAt: nowUtc(),
-        );
+    final c = column == null
+        ? BoardColumn(
+            id: newId(),
+            name: name ?? '',
+            color: color ?? '',
+            position: _columns.values.fold<int>(-1, (m, c) => c.position > m ? c.position : m) + 1,
+            updatedAt: nowUtc(),
+          )
+        : _columns[column.id] ?? column;
+    // Das Eingabefeld zählt sichtbare Zeichen, der Server Code-Points (`char_length`): Ein
+    // sichtbares Zeichen kann aus vielen bestehen – über der Grenze lehnte er die Zeile ab.
     _put(
       c
-        ..name = name
-        ..color = color
-        ..categories = categories
-        ..periods = periods
-        ..status = status
-        ..query = query,
+        ..name = _maxRunes(name ?? c.name, 300)
+        ..color = color ?? c.color
+        ..categories = categories ?? c.categories
+        ..periods = periods ?? c.periods
+        ..status = status ?? c.status
+        ..query = _maxRunes(query ?? c.query, 600),
     );
     _changed();
   }
 
-  Undo deleteBoardColumn(BoardColumn c) {
+  /// Kürzt [s] auf höchstens [max] Code-Points (so zählt der Server mit `char_length`).
+  static String _maxRunes(String s, int max) =>
+      s.runes.length <= max ? s : String.fromCharCodes(s.runes.take(max));
+
+  Undo deleteBoardColumn(BoardColumn column) {
+    final c = _columns[column.id] ?? column;
     _put(c..deleted = true);
     _changed();
     return () {
-      _put(c..deleted = false);
+      if (_columns[c.id] case final k? when k.deleted) _put(k..deleted = false);
       _changed();
     };
   }
@@ -838,28 +1099,32 @@ class Store extends ChangeNotifier {
     _changed();
   }
 
-  void updateHabit(Habit h, {required String name, required String color}) {
+  /// `null` = bleibt (siehe [updateTask]).
+  void updateHabit(Habit habit, {String? name, String? color}) {
+    final h = _habits[habit.id] ?? habit;
     _put(
       h
-        ..name = name
-        ..color = color,
+        ..name = name ?? h.name
+        ..color = color ?? h.color,
     );
     _changed();
   }
 
-  Undo deleteHabit(Habit h) {
+  Undo deleteHabit(Habit habit) {
+    final h = _habits[habit.id] ?? habit;
     _put(h..deleted = true);
     _changed();
     return () {
-      _put(h..deleted = false);
+      if (_habits[h.id] case final x? when x.deleted) _put(x..deleted = false);
       _changed();
     };
   }
 
-  void _setLog(String habitId, String day, bool done) {
+  void _setLog(String habitId, String day, bool done, {DateTime? at}) {
     final l =
-        _logs[HabitLog.keyOf(habitId, day)] ?? HabitLog(habitId: habitId, day: day, done: false, updatedAt: nowUtc());
-    _put(l..done = done);
+        _logs[HabitLog.keyOf(habitId, day)] ??
+        HabitLog(habitId: habitId, day: day, done: false, updatedAt: at ?? nowUtc());
+    _put(l..done = done, at: at);
   }
 
   /// Hakt einen Tag einer Gewohnheit ab oder öffnet ihn wieder. Gibt den neuen Zustand zurück.
@@ -870,13 +1135,38 @@ class Store extends ChangeNotifier {
     return on;
   }
 
+  /// Setzt einen Tag einer Gewohnheit auf [done] – mit [at] als Zeitpunkt der Änderung (z. B. ein
+  /// Tipp im Widget, der erst später ankommt). Ist der Tag seit [at] schon geändert worden (etwa
+  /// über den Abgleich von einem anderen Gerät), bleibt dieser neuere Stand. `true`, wenn sich
+  /// etwas geändert hat.
+  bool setHabitDay(String habitId, String day, bool done, {DateTime? at}) =>
+      setHabitDays([(habitId: habitId, day: day, done: done, at: at)]) == 1;
+
+  /// Wie [setHabitDay] für mehrere Tage auf einmal – mit nur einer Meldung und einem Abgleich.
+  /// Gibt zurück, wie viele Tage sich geändert haben.
+  int setHabitDays(Iterable<({String habitId, String day, bool done, DateTime? at})> days) {
+    var changed = 0;
+    for (final (:habitId, :day, :done, :at) in days) {
+      final l = _logs[HabitLog.keyOf(habitId, day)];
+      if (l != null && at != null && !l.updatedAt.isBefore(at)) continue;
+      if (habitDone(habitId, day) == done) continue;
+      _setLog(habitId, day, done, at: at);
+      changed++;
+    }
+    if (changed > 0) _changed();
+    return changed;
+  }
+
   /// Alle Gewohnheiten für heute abhaken – oder alle wieder öffnen, wenn schon alle erledigt sind.
   bool toggleAllHabitsToday() {
     final k = isoDate(today());
     final hs = habits;
-    final all = hs.isNotEmpty && hs.every((h) => habitDone(h.id, k));
+    // Ohne Gewohnheiten gibt es nichts abzuhaken – kein Schreiben, kein Sync-Anstoß.
+    if (hs.isEmpty) return false;
+    final all = hs.every((h) => habitDone(h.id, k));
     for (final h in hs) {
-      _setLog(h.id, k, !all);
+      // Schon im Zielzustand: nicht neu stempeln und nicht noch einmal hochladen.
+      if (habitDone(h.id, k) != !all) _setLog(h.id, k, !all);
     }
     _changed();
     return !all;
@@ -918,37 +1208,41 @@ class Store extends ChangeNotifier {
     return days.length;
   }
 
-  /// [remind] `null` = Benachrichtigung bleibt, wie sie ist.
+  /// `null` = bleibt (siehe [updateTask]). [weekStart] ist die gezeigte Woche: Ändert sich
+  /// [day] oder [repeat], merkt sich ein einmaliger Block danach seine Woche.
   void updateBlock(
-    WeekBlock b, {
-    required String name,
-    required String color,
-    required int day,
-    required int start,
-    required int end,
-    required bool repeat,
+    WeekBlock block, {
+    String? name,
+    String? color,
+    int? day,
+    int? start,
+    int? end,
+    bool? repeat,
     required DateTime weekStart,
     int? remind,
   }) {
+    final b = _blocks[block.id] ?? block;
+    final d = day ?? b.day, once = !(repeat ?? b.repeat);
     _put(
       b
-        ..name = name
-        ..color = color
-        ..day = day
-        ..start = start
-        ..end = end
-        ..repeat = repeat
-        ..weekStart = repeat ? null : _blockWeek(weekStart, day)
+        ..name = name ?? b.name
+        ..color = color ?? b.color
+        ..day = d
+        ..start = start ?? b.start
+        ..end = end ?? b.end
+        ..repeat = !once
+        ..weekStart = day == null && repeat == null ? b.weekStart : (once ? _blockWeek(weekStart, d) : null)
         ..remind = remind ?? b.remind,
     );
     _changed();
   }
 
-  Undo deleteBlock(WeekBlock b) {
+  Undo deleteBlock(WeekBlock block) {
+    final b = _blocks[block.id] ?? block;
     _put(b..deleted = true);
     _changed();
     return () {
-      _put(b..deleted = false);
+      if (_blocks[b.id] case final x? when x.deleted) _put(x..deleted = false);
       _changed();
     };
   }
@@ -962,6 +1256,17 @@ class Store extends ChangeNotifier {
 
   /// Blöcke am Tag [date]: die wöchentlichen dieses Wochentags und die einmaligen dieser Woche.
   List<WeekBlock> blocksOn(DateTime date) => blocksFor(wdIndex(date), monday(date));
+
+  /// Aufgaben (IDs), für die am Tag [date] schon ein Block eingeplant ist.
+  Set<String> plannedOn(DateTime date) => {for (final b in blocksOn(date)) ?b.taskId};
+
+  /// Sortiert [tasks] stabil so um, dass die an [date] schon eingeplanten hinten stehen –
+  /// in der Auswahl sind sie dann nicht mehr im Weg.
+  List<Task> plannedLast(List<Task> tasks, DateTime date) {
+    final planned = plannedOn(date);
+    if (planned.isEmpty) return tasks;
+    return [...tasks.where((t) => !planned.contains(t.id)), ...tasks.where((t) => planned.contains(t.id))];
+  }
 
   /// Blöcke eines Wochentags (0 = Montag) in der Woche ab dem Montag [weekStart].
   List<WeekBlock> blocksFor(int day, DateTime weekStart) {
@@ -982,7 +1287,10 @@ class Store extends ChangeNotifier {
   /// eine ausgelagerte Aufgabe kommt beim nächsten Abruf nicht zurück. Hat ein anderes Gerät
   /// sie verändert (z. B. wieder geöffnet), ist sie nicht mehr „alt erledigt“ und kommt
   /// normal an.
-  Future<void> applyRemote(TableSpec t, List<Map<String, Object?>> rows) async {
+  ///
+  /// [returning] (nur bei Unteraufgaben): Aufgaben, die gerade aus dem Archiv zurückkommen –
+  /// ihre Unteraufgaben werden übernommen, obwohl die Aufgabe selbst noch nur online liegt.
+  Future<void> applyRemote(TableSpec t, List<Map<String, Object?>> rows, {Set<String> returning = const {}}) async {
     if (rows.isEmpty) return;
     final now = nowUtc();
     final accepted = <Map<String, Object?>>[];
@@ -990,54 +1298,105 @@ class Store extends ChangeNotifier {
     final notes = <ArchivedDone>[];
     var olderChanged = false;
     for (final r in rows) {
-      if (t.name == 'tasks' && !_tasks.containsKey(r['id'])) {
-        final x = Task.fromJson(r);
-        final loaded = _older[x.id];
-        olderChanged = olderChanged || loaded != null;
-        final stays = x.isOldDone(now) && !x.deleted;
-        if (loaded != null && stays) {
-          // Gerade nachgeladen und angezeigt: den neuen Stand zeigen. Die Unteraufgaben und
-          // ihr gemerkter Stand bleiben – sonst bekäme eine Änderung daran keinen Zeitstempel.
-          _older[x.id] = x..subs = loaded.subs;
-          _remember(t, x.toJson(), r, older: true);
-        } else if (loaded != null) {
-          // Gelöscht oder nicht mehr „alt erledigt“: Sie ist keine Nachgeladene mehr.
-          _older.remove(x.id);
-          _olderSaved.remove(_savedKey(tasksTable, x.id));
-          for (final s in loaded.subs) {
-            _olderSaved.remove(_savedKey(subtasksTable, s.id));
+      // Eine unlesbare Zeile (z. B. direkt in der Datenbank geändert) überspringen und zählen –
+      // sonst bliebe der Abruf dieser und aller folgenden Tabellen für immer hängen.
+      try {
+        if (t.name == 'tasks' && !_tasks.containsKey(r['id'])) {
+          final x = Task.fromJson(r);
+          final loaded = _older[x.id];
+          olderChanged = olderChanged || loaded != null;
+          final stays = x.isOldDone(now) && !x.deleted;
+          if (loaded != null && stays) {
+            // Gerade nachgeladen und angezeigt: den neuen Stand zeigen. Die Unteraufgaben und
+            // ihr gemerkter Stand bleiben – sonst bekäme eine Änderung daran keinen Zeitstempel.
+            _older[x.id] = x..subs = loaded.subs;
+            _remember(t, x.toJson(), r, older: true);
+          } else if (loaded != null) {
+            // Gelöscht oder nicht mehr „alt erledigt“: Sie ist keine Nachgeladene mehr.
+            _older.remove(x.id);
+            _olderSaved.remove(_savedKey(tasksTable, x.id));
+            for (final s in loaded.subs) {
+              _olderSaved.remove(_savedKey(subtasksTable, s.id));
+            }
+          }
+          if (x.isOldDone(now)) {
+            // Der Server hat sie wieder geliefert: „Ältere laden“ darf sie erneut anfragen.
+            _olderMissing.remove(x.id);
+            final a = x.archived;
+            if (_archived[x.id] != a) {
+              _archived[x.id] = a;
+              notes.add(a);
+              olderChanged = true;
+            }
+            continue;
           }
         }
-        if (x.isOldDone(now)) {
-          final a = x.archived;
-          if (_archived[x.id] != a) {
-            _archived[x.id] = a;
-            notes.add(a);
-            olderChanged = true;
-          }
+        // Unteraufgaben einer nachgeladenen älteren Aufgabe: im Speicher bei ihr ablösen, sonst
+        // zeigte sie (und speicherte beim Anfassen) dauerhaft den alten Stand.
+        final older = t.name == 'subtasks' && !returning.contains(r['task_id']) ? _older[r['task_id']] : null;
+        if (older != null) {
+          olderChanged = _olderSub(older, r) || olderChanged;
           continue;
         }
+        // Unteraufgaben einer ausgelagerten Aufgabe bleiben ebenfalls online.
+        if (t.name == 'subtasks' && _onlyOnline(r['task_id']) && !returning.contains(r['task_id'])) continue;
+        final merged = _merge(t, r);
+        if (merged == null) continue;
+        _ingest(t, merged.row);
+        (merged.ahead ? ahead : accepted).add(merged.row);
+        if (t.name == 'tasks') _unarchive(merged.row['id'] as String);
+      } on Object catch (e) {
+        skippedRemote++;
+        debugPrint('Zeile in ${t.name} vom Server unlesbar: ${e.runtimeType}');
       }
-      // Unteraufgaben einer ausgelagerten Aufgabe bleiben ebenfalls online.
-      if (t.name == 'subtasks' && _onlyOnline(r['task_id'])) continue;
-      final merged = _merge(t, r);
-      if (merged == null) continue;
-      (merged.ahead ? ahead : accepted).add(merged.row);
-      _ingest(t, merged.row);
-      if (t.name == 'tasks') _unarchive(merged.row['id'] as String);
+    }
+    final changed = accepted.isNotEmpty || ahead.isNotEmpty || olderChanged;
+    // Die Unteraufgaben gleich wieder anhängen, nicht erst nach dem Warten auf die Datenbank:
+    // `_ingest` legt neue Aufgaben-Objekte ohne Unteraufgaben ab. Speicherte der Nutzer in
+    // diesem Fenster das Formular, fände es keine und legte alle noch einmal an.
+    if (changed) {
+      _attachSubs();
+      // Neuer Stand vom Server (oder eine dort gelöschte Kategorie): wieder unter die gültige.
+      _rehomeOlder();
     }
     // Alle Schreibvorgänge sofort abschicken (ohne `await` dazwischen): Ändert der Nutzer
     // währenddessen eine dieser Zeilen, landet seine Änderung sicher danach in der Datenbank.
-    await [
-      if (notes.isNotEmpty) db.putArchived(notes),
-      if (accepted.isNotEmpty) db.putAll(t, accepted, dirty: false),
-      // Zusammengeführt, aber mit lokalen Änderungen, die der Server noch nicht hat: bleibt
-      // in der Warteschlange.
-      if (ahead.isNotEmpty) db.putAll(t, ahead, dirty: true),
-    ].wait;
-    if (accepted.isEmpty && ahead.isEmpty && !olderChanged) return;
-    _attachSubs();
-    notifyListeners();
+    try {
+      await [
+        if (notes.isNotEmpty) db.putArchived(notes),
+        if (accepted.isNotEmpty) db.putAll(t, accepted, dirty: false),
+        // Zusammengeführt, aber mit lokalen Änderungen, die der Server noch nicht hat: bleibt
+        // in der Warteschlange.
+        if (ahead.isNotEmpty) db.putAll(t, ahead, dirty: true),
+      ].wait;
+    } on Object catch (e) {
+      // Der Speicher ist schon geändert, die Datenbank nicht: neu laden, sonst hielte der
+      // nächste Abruf diese Zeilen für bekannt. Der Fehler bricht den Abgleich ab, der Zeiger
+      // des Abrufs rückt nicht weiter.
+      await _reload();
+      // Die eigentliche Ursache weiterreichen, nicht die Hülle von `.wait` (fürs Log).
+      if (e is ParallelWaitError<Object?, List<AsyncError?>>) {
+        final first = e.errors.nonNulls.first;
+        Error.throwWithStackTrace(first.error, first.stackTrace);
+      }
+      rethrow;
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Übernimmt die Server-Zeile [r] einer Unteraufgabe der nachgeladenen Aufgabe [o] – nur in
+  /// den Speicher, wie die Aufgabe selbst. `true`, wenn sich etwas geändert hat.
+  bool _olderSub(Task o, Map<String, Object?> r) {
+    final merged = _merge(subtasksTable, r, older: true);
+    if (merged == null) return false;
+    final s = Subtask.fromJson(merged.row);
+    _remember(subtasksTable, s.toJson(), merged.row, older: true);
+    o.subs = [
+      for (final x in o.subs)
+        if (x.id != s.id) x,
+      if (!s.deleted) s,
+    ]..sort(_subOrder);
+    return true;
   }
 
   /// Aufgaben aus [rows], die bisher nur online lagen und jetzt verändert zurückkommen. Ihre
@@ -1047,8 +1406,18 @@ class Store extends ChangeNotifier {
     final now = nowUtc();
     return [
       for (final r in rows)
-        if (_onlyOnline(r['id']) && !Task.fromJson(r).isOldDone(now)) r['id'] as String,
+        if (_onlyOnline(r['id']))
+          if (_read(() => Task.fromJson(r)) case final x? when !x.isOldDone(now)) x.id,
     ];
+  }
+
+  /// Liest ein Modell aus einer Server-Zeile – `null`, wenn sie unlesbar ist.
+  static T? _read<T>(T Function() read) {
+    try {
+      return read();
+    } on Object {
+      return null;
+    }
   }
 
   // ---------- Ältere erledigte Aufgaben: nur online ----------
@@ -1089,8 +1458,14 @@ class Store extends ChangeNotifier {
       // Bis zum Ende der Sitzung bleibt sie zu sehen – es soll nichts unter der Hand verschwinden.
       if (!t.deleted) _older[t.id] = t;
     }
-    _track(db.moveToArchive(notes));
     notifyListeners();
+    try {
+      await db.moveToArchive(notes);
+    } on Object {
+      // Die Datenbank hat alles zurückgenommen: der Speicher auch.
+      await _reload();
+      rethrow;
+    }
     await flush();
     return gone.length;
   }
@@ -1100,6 +1475,12 @@ class Store extends ChangeNotifier {
   /// alte erledigte Aufgabe liefert, wird in dieser Sitzung nicht noch einmal angefragt.
   void addOlder(List<String> requested, List<Map<String, Object?>> tasks, List<Map<String, Object?>> subs) {
     final taskRows = {for (final r in tasks) r['id']: r}, subRows = {for (final r in subs) r['id']: r};
+    // Passt eine Zeile nicht mehr zum Merkzettel, hat ein Abgleich während des Holens Neueres
+    // gebracht (z. B. am anderen Gerät gelöscht): nicht ablegen, aber später wieder anfragen.
+    final stale = {
+      for (final r in tasks)
+        if (_read(() => Task.fromJson(r)) case final x? when _stale(x)) x.id,
+    };
     for (final x in readOlder(tasks, subs)) {
       _older[x.id] = x;
       _remember(tasksTable, x.toJson(), taskRows[x.id]!, older: true);
@@ -1107,7 +1488,10 @@ class Store extends ChangeNotifier {
         _remember(subtasksTable, s.toJson(), subRows[s.id]!, older: true);
       }
     }
-    _olderMissing.addAll(requested.where((id) => !_older.containsKey(id) && !_tasks.containsKey(id)));
+    _olderMissing.addAll(
+      requested.where((id) => !_older.containsKey(id) && !_tasks.containsKey(id) && !stale.contains(id)),
+    );
+    _rehomeOlder();
     notifyListeners();
   }
 
@@ -1117,14 +1501,22 @@ class Store extends ChangeNotifier {
     final now = nowUtc();
     final subsOf = <String, List<Subtask>>{};
     for (final r in subs) {
-      final s = Subtask.fromJson(r);
-      if (!s.deleted) (subsOf[s.taskId] ??= []).add(s);
+      final s = _read(() => Subtask.fromJson(r));
+      if (s != null && !s.deleted) (subsOf[s.taskId] ??= []).add(s);
     }
     return [
       for (final r in tasks)
-        if (Task.fromJson(r) case final x when !x.deleted && x.isOldDone(now) && _onlyOnline(x.id))
-          x..subs = ((subsOf[x.id] ?? [])..sort((a, b) => a.position.compareTo(b.position))),
+        if (_read(() => Task.fromJson(r)) case final x?
+            when !x.deleted && x.isOldDone(now) && _onlyOnline(x.id) && !_older.containsKey(x.id) && !_stale(x))
+          x..subs = ((subsOf[x.id] ?? [])..sort(_subOrder)),
     ];
+  }
+
+  /// Die nur online liegende Aufgabe [x] (vom Server geholt) passt nicht mehr zu ihrem
+  /// Merkzettel: Der Abgleich hat inzwischen einen anderen Stand gebracht, [x] ist veraltet.
+  bool _stale(Task x) {
+    final a = _archived[x.id];
+    return a != null && x.done && x.doneAt != null && a != x.archived;
   }
 
   /// Ob die Server-Zeile [r] etwas Neues bringt: `false`, wenn hier schon derselbe oder ein
@@ -1133,11 +1525,12 @@ class Store extends ChangeNotifier {
 
   /// Die Zeile, die nach dem Abruf von [r] hier gelten soll – `null`, wenn [r] nichts Neues
   /// bringt. `ahead` = sie enthält lokale Änderungen, die der Server noch nicht hat.
-  ({Map<String, Object?> row, bool ahead})? _merge(TableSpec t, Map<String, Object?> remote) {
+  /// [older] = die Zeile gehört zu einer nachgeladenen Aufgabe (Stand in [_olderSaved]).
+  ({Map<String, Object?> row, bool ahead})? _merge(TableSpec t, Map<String, Object?> remote, {bool older = false}) {
     // Fehlt dem Server eine neuere Spalte (älteres `schema.sql`), bleibt ihr Wert am Gerät –
     // sonst löschte jeder Abruf, was nur hier gespeichert ist. `field_times` nicht: Ohne sie
     // gilt die Zeile vom Server als Ganzes.
-    final saved = _saved[_savedKey(t, remote['id'])];
+    final saved = (older ? _olderSaved : _saved)[_savedKey(t, remote['id'])];
     final r = {
       for (final k in t.columns.keys)
         if (!remote.containsKey(k) && k != fieldTimesColumn && saved != null) k: saved[k],
@@ -1160,7 +1553,8 @@ class Store extends ChangeNotifier {
       'habits' => Habit.fromJson(r).toJson(),
       'week_blocks' => WeekBlock.fromJson(r).toJson(),
       'board_columns' => BoardColumn.fromJson(r).toJson(),
-      _ => r,
+      // Neue Tabelle mit Feld-Gruppen hier ergänzen, sonst liefe die rohe Server-Zeile weiter.
+      _ => throw StateError('_merge: ${t.name} fehlt'),
     };
     return mergeRemote(t, local, {...same, fieldTimesColumn: r[fieldTimesColumn]});
   }

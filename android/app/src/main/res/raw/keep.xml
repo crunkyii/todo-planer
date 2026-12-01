@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Das Benachrichtigungs-Icon wird nur per Name aus Dart angefragt; ohne diesen Eintrag
+     entfernt das Schrumpfen der Ressourcen im Release-Build die Datei. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notification" />

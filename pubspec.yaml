@@ -8,14 +8,18 @@ version: 1.8.0+16
 
 environment:
   sdk: ^3.14.0
+  flutter: ">=3.50.0"
 
+# Versionen: überall `^` ab dem getesteten Stand – den genauen Stand hält die eingecheckte
+# pubspec.lock fest, `flutter pub upgrade` bringt Fehler- und Sicherheitskorrekturen.
+# Fest eingetragen ist nur, was einen Grund im Kommentar hat.
 dependencies:
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
   # Oberfläche (ersetzt das veraltete `flutter/material.dart`)
-  material_ui: ^1.1.0
+  material_ui: ^1.11.1
   # Daten: lokale SQLite-Datenbank, Einstellungen, Supabase-Sync
   drift: ^2.35.4
   drift_flutter: ^0.3.1
@@ -28,13 +32,21 @@ dependencies:
   # Texte und Datumsformate
   intl: ^0.20.3
   # Export (PDF erzeugen, „Speichern unter“)
-  pdf: 3.13.1
-  file_picker: 13.4.0
-  # Link zum Supabase-Dashboard in der Einrichtung
+  pdf: ^3.13.1
+  file_picker: ^13.4.0
+  # Links öffnen (Supabase-Dashboard in der Einrichtung, Marktplatz)
   url_launcher: ^6.3.3
-  http: 1.6.0
+  # Auto-Update: Download, Signaturprüfung (Ed25519, SHA-256), eigene Versionsnummer;
+  # cryptography auch für die abgeleiteten IDs in lib/data/models.dart
+  http: ^1.6.0
+  # Fest: prüft die Signatur jedes Updates – eine neue Version erst nach Lesen der Änderungen nehmen.
   cryptography: 2.9.0
-  package_info_plus: 10.2.2
+  package_info_plus: ^10.2.2
+  # Abgleich mit einer eigenen SQL-Datenbank (siehe docs/eigene-datenbank.md). Fest: junge Treiber,
+  # die die Tests nicht abdecken (dort nur Attrappen) – neue Versionen erst gegen eine echte Datenbank prüfen.
+  postgres: 3.7.0
+  mysql_client_plus: 0.2.0
+  mssql: 0.2.0
 
 dev_dependencies:
   flutter_test:
@@ -53,3 +65,7 @@ flutter:
     - supabase/schema.sql
     # Symbole der Flick-Shortcuts (Windows), siehe lib/services/flick_export.dart.
     - assets/flick/
+    # Katalog des Marktplatzes (Optionen → Erweiterungen), siehe docs/marktplatz.md.
+    - assets/marketplace/
+    - assets/marketplace/themes/
+    - assets/marketplace/plugins/

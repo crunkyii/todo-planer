@@ -9,6 +9,11 @@ import '../../widgets/ui.dart';
 // Bausteine, die mehrere Sheets teilen: Überschrift, Fehlermeldung, Knopfzeile,
 // Datum/Zeit-Knopf und das Aufklapp-Kärtchen darunter.
 
+/// Beim Speichern eines Formulars: [now], wenn es vom Stand beim Öffnen ([opened]) abweicht,
+/// sonst `null` („bleibt“). So schreibt das Formular nur, was der Nutzer geändert hat – und
+/// überschreibt keine Felder, die inzwischen ein anderes Gerät geändert hat.
+T? changed<T extends Object>(T now, T? opened) => now == opened ? null : now;
+
 /// Bestätigung nach dem Speichern: offline in der Cloud „Am Gerät gespeichert“.
 void showSavedToast(BuildContext context, {required bool isNew}) {
   final app = context.app;
@@ -99,7 +104,7 @@ class SheetError extends StatelessWidget {
     liveRegion: true,
     child: Padding(
       padding: margin,
-      child: Text(text, style: TextStyle(fontSize: 13, color: context.tok.err)),
+      child: Text(text, style: TextStyle(fontSize: Fs.sub, color: context.tok.err)),
     ),
   );
 }
@@ -161,7 +166,7 @@ class DateTimeButton extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       radius: BorderRadius.circular(Sizes.rDtBtn),
-      semanticLabel: '$label: $value',
+      semanticLabel: context.l.a11yLabelValue(label, value),
       toggled: open,
       excludeChildSemantics: true,
       child: AnimatedContainer(
@@ -182,13 +187,13 @@ class DateTimeButton extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(label, style: TextStyle(fontSize: 11.5, color: tok.sub)),
+                  Text(label, style: TextStyle(fontSize: Fs.caption, color: tok.sub)),
                   Text(
                     value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: Fs.body,
                       fontWeight: FontWeight.w500,
                       color: tok.text,
                       fontFeatures: Fs.tabular,

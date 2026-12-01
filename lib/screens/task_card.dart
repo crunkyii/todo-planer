@@ -23,7 +23,11 @@ void toggleTaskWithToast(BuildContext context, Task t) {
   final l = context.l;
   app.store.toggleTask(t);
   if (t.done) buzz();
-  final done = isYearly(t.title) ? l.doneYearly : l.done;
+  final done = switch (repeatOf(t)) {
+    Recurrence.none => l.done,
+    Recurrence.yearly => l.doneYearly,
+    _ => l.doneRepeat,
+  };
   app.snack.show(t.done ? done : l.reopened, icon: t.done ? Ic.check : null);
 }
 
@@ -113,7 +117,8 @@ class _TaskCardState extends State<TaskCard> {
     final tok = context.tok;
     final l = context.l;
     final f = Fmt.of(context);
-    final yearly = isYearly(t.title);
+    final repeat = repeatOf(t);
+    final repeatText = repeat == Recurrence.none ? null : f.repeatLabel(repeat);
     final c = store.catOf(t.categoryId);
     final cc = tok.item(c.color);
     final late = isLate(t);
@@ -151,9 +156,9 @@ class _TaskCardState extends State<TaskCard> {
                     t.title,
                     c.name,
                     when,
-                    if (yearly) l.yearly,
-                    if (t.notes.isNotEmpty) '${l.notes}: ${t.notes}',
-                  ].join(', '),
+                    ?repeatText,
+                    if (t.notes.isNotEmpty) l.a11yLabelValue(l.notes, t.notes),
+                  ].join(l.a11yListSep),
                   excludeChildSemantics: true,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(0, 10, 12, 10),
@@ -186,13 +191,13 @@ class _TaskCardState extends State<TaskCard> {
                                 ],
                               ),
                             if (t.notes.isNotEmpty) AppIcon(Ic.notes, size: 14, color: tok.sub),
-                            if (yearly)
+                            if (repeatText != null)
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   AppIcon(Ic.sync, size: 14, color: tok.sub),
                                   const SizedBox(width: 4),
-                                  Text(l.yearly, style: metaStyle),
+                                  Text(repeatText, style: metaStyle),
                                 ],
                               ),
                             if (pending)
@@ -235,7 +240,7 @@ class _TaskCardState extends State<TaskCard> {
                             child: Text(
                               s.title,
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: Fs.base,
                                 color: s.done ? tok.sub : tok.text,
                                 decoration: s.done ? TextDecoration.lineThrough : null,
                                 decorationColor: tok.sub,
@@ -447,7 +452,7 @@ class HabitsTaskCard extends StatelessWidget {
                       onTap: () => ui.toggleCollapsed(UiState.habitsCard),
                       pressScale: 0.985,
                       radius: BorderRadius.circular(Sizes.rCard),
-                      semanticLabel: '${l.habits}, ${l.daily}, ${l.progress(done, hs.length)}',
+                      semanticLabel: [l.habits, l.daily, l.progress(done, hs.length)].join(l.a11yListSep),
                       excludeChildSemantics: true,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),
@@ -483,7 +488,7 @@ class HabitsTaskCard extends StatelessWidget {
                               padding: const EdgeInsets.only(right: 12),
                               child: AnimatedRotation(
                                 turns: open ? 0.5 : 0,
-                                duration: Motion.of(context, const Duration(milliseconds: 400)),
+                                duration: Motion.of(context, Motion.pop),
                                 curve: Motion.springSoft,
                                 child: AppIcon(Ic.down, size: 20, color: tok.sub),
                               ),
@@ -524,7 +529,7 @@ class HabitsTaskCard extends StatelessWidget {
                               kind: BtnKind.text,
                               height: 34,
                               padding: 8,
-                              fontSize: 13,
+                              fontSize: Fs.sub,
                               onTap: () => Sheets(context, ui).habit(null),
                             ),
                           ],
@@ -595,7 +600,7 @@ class _HabitSub extends StatelessWidget {
                 // Abgehakt wird nur blasser – durchgestrichen sähe nach „gestrichen“ aus, nicht nach „geschafft“.
                 child: AnimatedDefaultTextStyle(
                   duration: Motion.of(context, Motion.pop),
-                  style: DefaultTextStyle.of(context).style.copyWith(fontSize: 14, color: on ? tok.sub : tok.text),
+                  style: DefaultTextStyle.of(context).style.copyWith(fontSize: Fs.base, color: on ? tok.sub : tok.text),
                   child: Text(h.name),
                 ),
               ),
@@ -614,7 +619,7 @@ class _HabitSub extends StatelessWidget {
                     const SizedBox(width: 3),
                     _Rolling(
                       text: '$st',
-                      style: TextStyle(fontSize: 12, color: tok.sub, fontFeatures: Fs.tabular),
+                      style: TextStyle(fontSize: Fs.small, color: tok.sub, fontFeatures: Fs.tabular),
                     ),
                   ],
                 ),

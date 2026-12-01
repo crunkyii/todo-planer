@@ -302,7 +302,7 @@ class _SearchBarState extends State<_SearchBar> {
                 hint: l.search,
                 filled: true,
                 height: 40,
-                fontSize: 15,
+                fontSize: Fs.body,
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 onChanged: (v) => widget.ui.set((s) => s.search = v),

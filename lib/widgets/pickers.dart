@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,13 +97,15 @@ class _TimeWheelState extends State<TimeWheel> {
     if (v == null || _snap(v) == _current) return;
     // Wert kam von außen (Schnellwahl, „Bis“ rutscht mit): Räder sanft nachdrehen
     _lock = true;
-    final d = Motion.of(context, const Duration(milliseconds: 400));
-    Future.wait([
-      if (_h.hasClients)
-        _h.animateToItem(_hIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
-      if (_m.hasClients)
-        _m.animateToItem(_mIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
-    ]).whenComplete(() => _lock = false);
+    final d = Motion.of(context, Motion.wheelTurn);
+    unawaited(
+      Future.wait([
+        if (_h.hasClients)
+          _h.animateToItem(_hIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
+        if (_m.hasClients)
+          _m.animateToItem(_mIdx(v), duration: d + const Duration(milliseconds: 1), curve: Curves.easeOutCubic),
+      ]).whenComplete(() => _lock = false),
+    );
   }
 
   @override
@@ -133,12 +137,14 @@ class _TimeWheelState extends State<TimeWheel> {
   void _typeTo(FixedExtentScrollController c, int index) {
     final t = ++_typing;
     _lock = true;
-    c.animateToItem(index, duration: const Duration(milliseconds: 150), curve: Curves.easeOut).whenComplete(() {
-      if (t != _typing || !mounted) return;
-      _lock = false;
-      _commit();
-      setState(() {});
-    });
+    unawaited(
+      c.animateToItem(index, duration: Motion.wheelStep, curve: Curves.easeOut).whenComplete(() {
+        if (t != _typing || !mounted) return;
+        _lock = false;
+        _commit();
+        setState(() {});
+      }),
+    );
   }
 
   /// Eine Ziffer im Stunden- oder Minuten-Rad. Zwei Ziffern ergeben den Wert; passt keine
@@ -192,7 +198,7 @@ class _TimeWheelState extends State<TimeWheel> {
         if (dir == 0) return KeyEventResult.ignored;
         c.animateToItem(
           (c.selectedItem + dir).clamp(0, count - 1),
-          duration: const Duration(milliseconds: 150),
+          duration: Motion.wheelStep,
           curve: Curves.easeOut,
         );
         return KeyEventResult.handled;
@@ -213,7 +219,7 @@ class _TimeWheelState extends State<TimeWheel> {
                 // dazu, würde das Rad darunter neu aufgebaut und spränge auf den Startwert.
                 decoration: BoxDecoration(
                   border: Border.all(color: focused ? tok.p : const Color(0x00000000), width: 2),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(Sizes.rWheel),
                 ),
                 child: ShaderMask(
                   shaderCallback: (r) => const LinearGradient(
@@ -225,7 +231,7 @@ class _TimeWheelState extends State<TimeWheel> {
                   blendMode: BlendMode.dstIn,
                   child: NotificationListener<ScrollEndNotification>(
                     onNotification: (_) {
-                      Future.delayed(const Duration(milliseconds: 90), () {
+                      Future.delayed(Motion.wheelSettle, () {
                         if (!mounted) return;
                         _commit();
                         // Screenreader lesen den Wert des Rads vor – nach dem Drehen neu melden.
@@ -276,7 +282,7 @@ class _TimeWheelState extends State<TimeWheel> {
                   selected: widget.isSelected?.call(q) ?? widget.value == q.minutes,
                   height: 32,
                   padding: 12,
-                  fontSize: 13,
+                  fontSize: Fs.sub,
                   onTap: () => widget.onQuick?.call(q),
                 ),
             ],
@@ -292,7 +298,7 @@ class _TimeWheelState extends State<TimeWheel> {
                 top: 80,
                 height: 40,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(color: tok.pc, borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(color: tok.pc, borderRadius: BorderRadius.circular(Sizes.rWheel)),
                 ),
               ),
               Row(
@@ -303,7 +309,7 @@ class _TimeWheelState extends State<TimeWheel> {
                   ExcludeSemantics(
                     child: Text(
                       ':',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: tok.onPc),
+                      style: TextStyle(fontSize: Fs.wheel, fontWeight: FontWeight.w500, color: tok.onPc),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -438,7 +444,7 @@ class DayDots extends StatelessWidget {
           ? Text(
               '${colors.length}',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: Fs.mini,
                 height: 0.9,
                 fontWeight: FontWeight.w700,
                 color: selected ? tok.text : tok.sub,
@@ -509,7 +515,7 @@ class DayCell extends StatelessWidget {
               child: Text(
                 '${day.day}',
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: Fs.base,
                   color: other && !selected && !holiday ? tok.sub : numColor,
                   fontWeight: holiday ? FontWeight.w600 : null,
                   fontFeatures: Fs.tabular,
@@ -571,7 +577,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
                 selected: sameDay(q.$1, widget.selected),
                 height: 32,
                 padding: 12,
-                fontSize: 13,
+                fontSize: Fs.sub,
                 onTap: () => _pick(q.$1),
               ),
           ],
@@ -583,7 +589,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
               Expanded(
                 child: Text(
                   f.monthYear(_month),
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: tok.text),
+                  style: TextStyle(fontSize: Fs.body, fontWeight: FontWeight.w500, color: tok.text),
                 ),
               ),
               IconBtn(
@@ -749,13 +755,13 @@ class _ColorDialogState extends State<_ColorDialog> {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: tok.sub),
+          style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: tok.sub),
         ),
         Container(
           height: 14,
           margin: const EdgeInsets.only(top: 6),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(Sizes.rPill),
             gradient: LinearGradient(colors: colors),
           ),
         ),
@@ -774,7 +780,7 @@ class _ColorDialogState extends State<_ColorDialog> {
             decoration: BoxDecoration(shape: BoxShape.circle, color: _c.toColor()),
           ),
           const SizedBox(width: 12),
-          Text(l.customColor, style: TextStyle(fontSize: 20, color: tok.text)),
+          Text(l.customColor, style: TextStyle(fontSize: Fs.sheetTitle, color: tok.text)),
         ],
       ),
       content: SizedBox(

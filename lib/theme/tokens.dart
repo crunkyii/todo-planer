@@ -25,6 +25,34 @@ const List<AppThemeDef> appThemes = [
 
 AppThemeDef themeOf(String id) => appThemes.firstWhere((t) => t.id == id, orElse: () => appThemes.first);
 
+/// Ein Theme aus dem Marktplatz (`assets/marketplace/themes`): je Variante eine Hauptfarbe
+/// (`primary`, daraus wird wie bei [appThemes] alles berechnet) und optional einzelne Farben, die das
+/// Ergebnis überschreiben ([keys]). Geprüft wird beim Lesen des Katalogs (`lib/services/marketplace.dart`).
+@immutable
+class ThemeColors {
+  const ThemeColors({required this.light, required this.dark});
+
+  /// Farben je Variante: `primary` ist Pflicht, die übrigen [keys] sind freiwillig.
+  final Map<String, Color> light, dark;
+
+  /// Erlaubte Schlüssel – die Namen der Felder von [AppTokens].
+  static const keys = ['primary', 'bg', 'surf', 'surf2', 'card', 'line', 'lineSoft', 'text', 'sub'];
+
+  /// Mindest-Kontrast von Text bzw. Nebentext zu Hintergrund und Karte (sonst wird das Theme abgelehnt).
+  static const minText = 4.5, minSub = 3.0;
+
+  AppTokens tokens({required bool dark}) {
+    final c = dark ? this.dark : light;
+    return AppTokens.build(AppThemeDef('', c['primary']!), dark: dark).withColors(c);
+  }
+
+  /// Bleibt Text in beiden Varianten lesbar?
+  bool get readable => [false, true].every((dark) {
+    final t = tokens(dark: dark);
+    return [t.bg, t.card, t.surf].every((bg) => contrast(t.text, bg) >= minText && contrast(t.sub, bg) >= minSub);
+  });
+}
+
 /// Die 5 Farbvorgaben (`PRESETS`). Namen kommen aus den ARB-Dateien.
 enum ColorPreset {
   skyBlue('#3D9BE9'),
@@ -181,6 +209,36 @@ class AppTokens extends ThemeExtension<AppTokens> {
   /// Glanzlicht auf den Tropfen des Splashs – hell wie dunkel weiß.
   Color get shine => white;
 
+  /// Überschreibt einzelne Farben ([ThemeColors.keys] außer `primary`), z. B. aus einem Theme des Marktplatzes.
+  AppTokens withColors(Map<String, Color> c) => AppTokens(
+    dark: dark,
+    p: p,
+    onP: onP,
+    pc: pc,
+    onPc: onPc,
+    bg: c['bg'] ?? bg,
+    surf: c['surf'] ?? surf,
+    surf2: c['surf2'] ?? surf2,
+    line: c['line'] ?? line,
+    lineSoft: c['lineSoft'] ?? lineSoft,
+    text: c['text'] ?? text,
+    sub: c['sub'] ?? sub,
+    err: err,
+    errC: errC,
+    onErrC: onErrC,
+    inv: inv,
+    onInv: onInv,
+    invP: invP,
+    card: c['card'] ?? card,
+    glass: glass,
+    glassStrong: glassStrong,
+    glassEdge: glassEdge,
+    glow: glow,
+    glowStrong: glowStrong,
+    blob1: blob1,
+    cardShadow: cardShadow,
+  );
+
   @override
   AppTokens copyWith() => this;
 
@@ -231,6 +289,23 @@ abstract final class Sizes {
   static const double rBlock = 6;
   static const double rHabitDay = 15;
   static const double rHeat = 3;
+
+  /// „Ganz rund“ (Pille, Kreis): größer als jede halbe Höhe, Flutter kürzt auf die Hälfte.
+  static const double rPill = 999;
+
+  /// Vorschau eines Themes (Einstellungen, Marktplatz) und die Mini-Karte darin.
+  static const double rTheme = 16;
+  static const double rThemeCard = 6;
+
+  /// Symbol-Kachel auf der Einrichtungs-Seite.
+  static const double rSetupIcon = 16;
+
+  /// Balken der Statistik: oben gerundet, am Fuß fast eckig.
+  static const double rBarTop = 6;
+  static const double rBarFoot = 2;
+
+  /// Rahmen und Auswahl-Band der Zahlenräder.
+  static const double rWheel = 12;
 
   static const double iconBtn = 44;
 
@@ -366,6 +441,24 @@ abstract final class Fs {
   static const double tile = 26;
   static const double login = 28;
 
+  /// Untertitel, Hinweise und Beschriftung kleiner Knöpfe.
+  static const double sub = 13;
+
+  /// Text einer Meldung unten und Hinweise im Kalender.
+  static const double notice = 13.5;
+
+  /// Schritte auf der Einrichtungs-Seite.
+  static const double step = 14.5;
+
+  /// Kleine Beschriftung unter einem Wert (Statistik, Formular).
+  static const double caption = 11.5;
+
+  /// Legende der Statistik („weniger“ … „mehr“).
+  static const double legend = 11;
+
+  /// Zahl auf einem winzigen Farb-Punkt.
+  static const double mini = 10;
+
   /// Pfeil neben dem Namen der nächsten Seite beim Wischen.
   static const double peekIcon = base + 2;
 
@@ -459,6 +552,36 @@ abstract final class Motion {
   /// Funken, wenn alle Gewohnheiten erledigt sind; jeder dritte startet [sparkStagger] später.
   static const Duration sparks = Duration(milliseconds: 750);
   static const Duration sparkStagger = Duration(milliseconds: 40);
+
+  /// Wochenplan zoomt aus der Monatsansicht in eine Woche.
+  static const Duration zoomIn = Duration(milliseconds: 450);
+
+  /// Einträge einer Liste gleiten an ihren neuen Platz (FlipColumn).
+  static const Duration flip = Duration(milliseconds: 700);
+
+  /// Seite bzw. Blatt geht zurück ([routeBack]); Menü schließt ([menuOut]).
+  static const Duration routeBack = Duration(milliseconds: 220);
+  static const Duration menuOut = Duration(milliseconds: 150);
+
+  /// Zahlenräder: von außen auf einen Wert drehen, ein Schritt (Taste, getippte Ziffer) und
+  /// die kurze Wartezeit nach dem Ausrollen, bevor der Wert gilt.
+  static const Duration wheelTurn = Duration(milliseconds: 400);
+  static const Duration wheelStep = Duration(milliseconds: 150);
+  static const Duration wheelSettle = Duration(milliseconds: 90);
+
+  /// Meldung unten: hereinspringen und verschwinden.
+  static const Duration snackIn = Duration(milliseconds: 500);
+  static const Duration snackOut = Duration(milliseconds: 250);
+
+  /// Wie lange eine Meldung stehen bleibt: mit „Rückgängig“, Hinweis zum Konto, Abgleich,
+  /// reine Bestätigung.
+  static const Duration snackUndo = Duration(milliseconds: 4000);
+  static const Duration snackAccount = Duration(milliseconds: 4500);
+  static const Duration snackSync = Duration(milliseconds: 2600);
+  static const Duration snackConfirm = Duration(milliseconds: 1300);
+
+  /// Wechsel zwischen Anmeldung und App.
+  static const Duration screenSwitch = Duration(milliseconds: 250);
 
   /// „Animationen reduzieren“ des Systems.
   static bool reduced(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;

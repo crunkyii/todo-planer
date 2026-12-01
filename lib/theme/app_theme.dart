@@ -27,8 +27,9 @@ ThemeMode themeModeOf(AppMode mode) => switch (mode) {
 
 /// Baut das Material-Theme aus den Prototyp-Tokens. Die Widgets lesen ihre
 /// Farben über `context.tok`, Material-Bausteine (Textfelder, Dialoge) über das ColorScheme.
-ThemeData buildAppTheme(String themeId, {required bool dark}) {
-  final t = AppTokens.build(themeOf(themeId), dark: dark);
+/// [custom] = eingeschaltetes Theme aus dem Marktplatz; es ersetzt dann [themeId].
+ThemeData buildAppTheme(String themeId, {required bool dark, ThemeColors? custom}) {
+  final t = custom?.tokens(dark: dark) ?? AppTokens.build(themeOf(themeId), dark: dark);
   final scheme = ColorScheme(
     brightness: dark ? Brightness.dark : Brightness.light,
     primary: t.p,

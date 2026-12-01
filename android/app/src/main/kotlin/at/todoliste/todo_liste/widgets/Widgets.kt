@@ -8,8 +8,10 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -31,9 +33,10 @@ object Widgets {
     const val EXTRA_MODE = "mode"
     const val EXTRA_ID = "widget_id"
     const val EXTRA_HABIT = "habit_id"
+    const val EXTRA_HABIT_DAY = "habit_day"
     const val EXTRA_COUNT = "count_only"
 
-    private val listWidgets = mapOf(
+    private val listWidgets: Map<Class<*>, ListMode> = mapOf(
         TodayWidget::class.java to ListMode.TODAY,
         UpcomingWidget::class.java to ListMode.UPCOMING,
         HabitsWidget::class.java to ListMode.HABITS,
@@ -41,6 +44,12 @@ object Widgets {
 
     /** Die Daten, mit denen die Widgets zuletzt gezeichnet wurden (einheitlich geschrieben). */
     private var drawn: String? = null
+
+    /** Dunkelmodus des Systems beim letzten vollständigen Zeichnen (null: noch nie gezeichnet). */
+    private var drawnNight: Boolean? = null
+
+    private fun systemNight(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** Gleicher Inhalt = gleicher Text, egal ob die App oder das Widget das JSON geschrieben hat. */
     private fun normalized(raw: String?): String? = try {
@@ -58,15 +67,44 @@ object Widgets {
         val now = normalized(WidgetData.raw(context))
         if (onlyIfChanged && now != null && now == drawn) return
         drawn = now
+        drawnNight = systemNight(context)
         val mgr = AppWidgetManager.getInstance(context)
         val data = WidgetData.load(context)
-        for ((cls, mode) in listWidgets) {
-            for (id in mgr.getAppWidgetIds(ComponentName(context, cls))) updateList(context, mgr, id, mode, data)
+        var any = false
+        for (cls in listWidgets.keys + CountWidget::class.java) {
+            val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
+            draw(context, mgr, cls, ids, data)
+            any = any || ids.isNotEmpty()
         }
-        val counts = mgr.getAppWidgetIds(ComponentName(context, CountWidget::class.java))
-        for (id in counts) updateCount(context, mgr, id, data)
-        val any = counts.isNotEmpty() || listWidgets.keys.any { mgr.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
         scheduleRefresh(context, if (any) data.nextChangeMillis() else null)
+    }
+
+    /**
+     * Android verlangt neue Zeilen für einzelne Widgets einer Art (beim Hinzufügen und im
+     * 30-Minuten-Takt, der für jede Art eigens läuft): nur diese zeichnen, nicht alle anderen mit.
+     */
+    fun update(context: Context, provider: Class<*>, ids: IntArray) {
+        if (ids.isEmpty()) return
+        val data = WidgetData.load(context)
+        draw(context, AppWidgetManager.getInstance(context), provider, ids, data)
+        scheduleRefresh(context, data.nextChangeMillis())
+    }
+
+    private fun draw(context: Context, mgr: AppWidgetManager, provider: Class<*>, ids: IntArray, data: WidgetData) {
+        val kind = listWidgets[provider]
+        for (id in ids) if (kind != null) updateList(context, mgr, id, kind, data) else updateCount(context, mgr, id, data)
+    }
+
+    /**
+     * Bis Android 11 kann ein Widget im Modus „System“ nicht selbst zwischen hell und dunkel
+     * wechseln: Die Farben werden beim Zeichnen fest gesetzt (WidgetLook), und Android meldet
+     * einem Widget das Umschalten nicht. Die App ruft das darum auf, wenn sie das Umschalten
+     * bemerkt oder wieder nach vorne kommt; gezeichnet wird nur, wenn sich der Modus geändert hat.
+     */
+    fun nightModeChanged(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+        val before = drawnNight ?: return
+        if (before != systemNight(context)) updateAll(context)
     }
 
     /**
@@ -84,7 +122,12 @@ object Widgets {
             Intent(context, WidgetRefreshReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        if (at == null) alarm.cancel(refresh) else alarm.setWindow(AlarmManager.RTC, at, 10 * 60_000L, refresh)
+        // Nie in der Vergangenheit: Der Wecker löste sonst sofort aus und plante sich wieder ein.
+        if (at == null) {
+            alarm.cancel(refresh)
+        } else {
+            alarm.setWindow(AlarmManager.RTC, maxOf(at, System.currentTimeMillis() + 60_000L), 10 * 60_000L, refresh)
+        }
     }
 
     /**
@@ -95,8 +138,12 @@ object Widgets {
      * Der Zähler „1/2“ ist dafür eine eigene Liste mit einer Zeile: Jede andere Änderung an der
      * Kopfzeile (auch updateAppWidget nur für den Text) lässt den Samsung-Startbildschirm das
      * ganze Widget neu aufbauen – dann ist die Liste kurz leer.
+     *
+     * [before] ist die Zusammenfassung vor dem Abhaken. Hat die App sie gerade erst neu
+     * geschrieben (ihr „update“ ist noch unterwegs), zeigen die anderen Widgets noch den alten
+     * Stand: Dann gilt nichts als gezeichnet, und das nächste „update“ zeichnet alles neu.
      */
-    fun habitToggled(context: Context) {
+    fun habitToggled(context: Context, before: String?) {
         val mgr = AppWidgetManager.getInstance(context)
         // Jedes Listen-Widget kann auf „Gewohnheiten“ gestellt sein, nicht nur das Gewohnheiten-Widget.
         val ids = listWidgets.flatMap { (cls, kind) ->
@@ -108,7 +155,7 @@ object Widgets {
         mgr.notifyAppWidgetViewDataChanged(ids, R.id.list)
         @Suppress("DEPRECATION")
         mgr.notifyAppWidgetViewDataChanged(ids, R.id.count_list)
-        drawn = normalized(WidgetData.raw(context))
+        drawn = if (drawn != null && drawn == normalized(before)) normalized(WidgetData.raw(context)) else null
     }
 
     fun habitCount(data: WidgetData): String =
@@ -122,19 +169,19 @@ object Widgets {
         val look = WidgetLook(context, cfg, data)
         val (title, count, empty) = when (mode) {
             ListMode.TODAY -> Triple(
-                data.label("today", "Heute"),
+                data.label("today", R.string.widget_fb_today),
                 data.dueToday(cfg.cats).size.toString(),
-                data.label("nothingDue", "Nichts fällig."),
+                data.label("nothingDue", R.string.widget_fb_nothing_due),
             )
             ListMode.UPCOMING -> Triple(
-                data.label("upcoming", "Demnächst"),
-                data.upcoming(cfg.cats, cfg.range).size.toString(),
-                data.label("nothingDue", "Nichts fällig."),
+                data.label("upcoming", R.string.widget_fb_upcoming),
+                data.upcomingCount(cfg.cats, cfg.range),
+                data.label("nothingDue", R.string.widget_fb_nothing_due),
             )
             ListMode.HABITS -> Triple(
-                data.label("habits", "Gewohnheiten"),
+                data.label("habits", R.string.widget_fb_habits),
                 habitCount(data),
-                data.label("noHabits", "Noch keine Gewohnheiten."),
+                data.label("noHabits", R.string.widget_fb_no_habits),
             )
         }
         look.background(v)
@@ -152,10 +199,12 @@ object Widgets {
             heading.append(beside)
             heading.setSpan(RelativeSizeSpan(0.8f), from, heading.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        heading.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (mode != ListMode.HABITS) {
+        // Leere Spans lehnt Android ab (mit Fehlerzeile im Log): nur setzen, wo Text steht.
+        if (title.isNotEmpty()) heading.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val suffix = if (mode != ListMode.HABITS) data.titleSuffix(cfg.cats) else ""
+        if (suffix.isNotEmpty()) {
             val from = heading.length
-            heading.append(data.titleSuffix(cfg.cats))
+            heading.append(suffix)
             heading.setSpan(StyleSpan(Typeface.BOLD), from, heading.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         v.setTextViewText(R.id.title, heading)
@@ -165,7 +214,7 @@ object Widgets {
         v.setTextViewText(R.id.empty, empty)
         look.text(v, R.id.empty) { it.sub }
         look.tint(v, R.id.plus) { it.accent }
-        v.setContentDescription(R.id.plus, data.label("newTask", "Neue Aufgabe"))
+        v.setContentDescription(R.id.plus, data.label("newTask", R.string.widget_new_task))
         v.setViewVisibility(R.id.plus, if (mode == ListMode.HABITS) View.GONE else View.VISIBLE)
 
         // Jede Liste braucht eine eigene Adresse, sonst teilt Android sie zwischen den Widgets.
@@ -217,11 +266,11 @@ object Widgets {
         look.background(v)
         v.setTextViewText(R.id.number, due.size.toString())
         look.text(v, R.id.number) { it.accent }
-        v.setTextViewText(R.id.label, data.label("today", "Heute"))
+        v.setTextViewText(R.id.label, data.label("today", R.string.widget_fb_today))
         look.text(v, R.id.label) { it.text }
         look.text(v, R.id.extra) { it.overdue }
         v.setViewVisibility(R.id.extra, if (overdue > 0) View.VISIBLE else View.GONE)
-        v.setTextViewText(R.id.extra, "${data.label("overdue", "Überfällig")}: $overdue")
+        v.setTextViewText(R.id.extra, "${data.label("overdue", R.string.widget_fb_overdue)}: $overdue")
         v.setOnClickPendingIntent(R.id.root, openApp(context, null))
         mgr.updateAppWidget(id, v)
     }
@@ -234,7 +283,12 @@ object Widgets {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
     )
 
-    /** Öffnet die App; mit [action] „new_task“ gleich mit dem Sheet für eine neue Aufgabe. */
+    /**
+     * Öffnet die App; mit [action] „new_task“ gleich mit dem Sheet für eine neue Aufgabe.
+     * CLEAR_TOP (mit singleTop) bringt die laufende App über onNewIntent nach vorne – und schließt
+     * dabei, was im selben Task darüber liegt, z. B. den offenen Installer eines Updates (Dart
+     * bekommt dann „abgebrochen“, das Update bleibt bereit).
+     */
     private fun openApp(context: Context, action: String?, mutable: Boolean = false): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction("at.todoliste.todo_liste.WIDGET_${action ?: "open"}")
@@ -247,13 +301,16 @@ object Widgets {
     }
 }
 
-/** Der Wecker aus [Widgets.updateAll]: alle Widgets neu zeichnen. */
+/**
+ * Der Wecker aus [Widgets.updateAll] – und das System nach einer verstellten Uhrzeit oder Zeitzone
+ * (`TIME_SET`, `TIMEZONE_CHANGED`, siehe Manifest): alle Widgets neu zeichnen, Wecker neu planen.
+ */
 class WidgetRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = Widgets.updateAll(context.applicationContext)
 }
 
 abstract class BaseWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) = Widgets.updateAll(context)
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) = Widgets.update(context, javaClass, ids)
 
     /** Widget vom Startbildschirm entfernt: seine Einstellungen löschen. */
     override fun onDeleted(context: Context, ids: IntArray) = WidgetConfig.delete(context, ids)

@@ -339,6 +339,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get widgetNoHabits => 'Noch keine Gewohnheiten.';
 
   @override
+  String widgetHabitDone(String name) {
+    return '$name, heute erledigt';
+  }
+
+  @override
+  String widgetHabitOpen(String name) {
+    return '$name, heute offen';
+  }
+
+  @override
   String get widgetSettings => 'Widget einstellen';
 
   @override
@@ -1235,6 +1245,30 @@ class AppLocalizationsDe extends AppLocalizations {
   String get doneYearly => 'Erledigt – nächstes Jahr wieder';
 
   @override
+  String get repeat => 'Wiederholen';
+
+  @override
+  String get repeatNever => 'Nie';
+
+  @override
+  String get weekly => 'Wöchentlich';
+
+  @override
+  String get monthly => 'Monatlich';
+
+  @override
+  String get dailyHint => 'Wiederholt sich jeden Tag';
+
+  @override
+  String get weeklyHint => 'Wiederholt sich jede Woche';
+
+  @override
+  String get monthlyHint => 'Wiederholt sich jeden Monat';
+
+  @override
+  String get doneRepeat => 'Erledigt – kommt wieder';
+
+  @override
   String holidayLine(String name) {
     return 'Feiertag: $name';
   }
@@ -1442,6 +1476,42 @@ class AppLocalizationsDe extends AppLocalizations {
   String get olderDoneFailed => 'Ältere Aufgaben konnten nicht geladen werden';
 
   @override
+  String get saveFailed => 'Änderung konnte nicht gespeichert werden – die Liste zeigt wieder den gespeicherten Stand';
+
+  @override
+  String get syncFailed => 'Abgleich fehlgeschlagen';
+
+  @override
+  String get syncProblem => 'Nicht alles ist abgeglichen';
+
+  @override
+  String syncRejected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Änderungen vom Server abgelehnt – sie bleiben am Gerät',
+      one: '1 Änderung vom Server abgelehnt – sie bleibt am Gerät',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncErrorCode(String code) {
+    return 'Code $code';
+  }
+
+  @override
+  String rowsSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unlesbare Einträge übersprungen',
+      one: '1 unlesbarer Eintrag übersprungen',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String exportOlderMissing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1571,4 +1641,243 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get allHabitsDone => 'Alle Gewohnheiten für heute erledigt. Stark!';
+
+  @override
+  String get extensions => 'Erweiterungen';
+
+  @override
+  String get extensionsSub => 'Themes und Plugins';
+
+  @override
+  String get extSearch => 'Erweiterungen suchen';
+
+  @override
+  String get extThemes => 'Themes';
+
+  @override
+  String get extPlugins => 'Plugins';
+
+  @override
+  String extByline(String author, String version) {
+    return '$author · Version $version';
+  }
+
+  @override
+  String get extStateOn => 'Installiert';
+
+  @override
+  String get extStateOff => 'Installiert, aus';
+
+  @override
+  String get extInstall => 'Installieren';
+
+  @override
+  String get extRemove => 'Entfernen';
+
+  @override
+  String get extEnabled => 'Eingeschaltet';
+
+  @override
+  String get extUseTheme => 'Theme verwenden';
+
+  @override
+  String get extAuthor => 'Autor';
+
+  @override
+  String get extVersion => 'Version';
+
+  @override
+  String get extNeedsApp => 'Braucht App-Version';
+
+  @override
+  String get extPreview => 'Vorschau';
+
+  @override
+  String extPreviewOf(String mode) {
+    return 'Vorschau $mode';
+  }
+
+  @override
+  String get extRights => 'Rechte';
+
+  @override
+  String get extLinks => 'Links';
+
+  @override
+  String extInstallTitle(String name) {
+    return '„$name“ installieren?';
+  }
+
+  @override
+  String get extInstallIntro => 'Dieses Plugin darf:';
+
+  @override
+  String get extInstallNote => 'Du kannst es jederzeit ausschalten oder entfernen.';
+
+  @override
+  String get rightTasksRead => 'Aufgaben lesen';
+
+  @override
+  String get rightTasksWrite =>
+      'Datenbank verändern: Aufgaben anlegen und abhaken (wird mit deinen anderen Geräten abgeglichen)';
+
+  @override
+  String get rightFilesOwn => 'Dateien in einem eigenen Ordner anlegen und löschen';
+
+  @override
+  String get extDetails => 'Details';
+
+  @override
+  String get dbWhere => 'Wo liegen deine Daten?';
+
+  @override
+  String get dbSupabase => 'Supabase';
+
+  @override
+  String get dbOwnSql => 'Eigene Datenbank';
+
+  @override
+  String get sqlLead =>
+      'Die App verbindet sich direkt mit deiner eigenen Datenbank und legt die Tabellen selbst an. Angemeldet wird mit dem <b>Datenbank-Benutzer</b> – ein Konto mit E-Mail gibt es dabei nicht.';
+
+  @override
+  String get sqlKind => 'Datenbank-System';
+
+  @override
+  String get sqlHost => 'Server (Host)';
+
+  @override
+  String get sqlHostHint => 'z. B. db.example.com';
+
+  @override
+  String get sqlPort => 'Port';
+
+  @override
+  String get sqlDatabase => 'Datenbank';
+
+  @override
+  String get sqlDatabaseHint => 'z. B. todo';
+
+  @override
+  String get sqlUser => 'Benutzer';
+
+  @override
+  String get sqlPassword => 'Passwort';
+
+  @override
+  String get sqlTls => 'Verschlüsselt verbinden (TLS)';
+
+  @override
+  String get sqlTlsSub => 'Mit Prüfung des Zertifikats';
+
+  @override
+  String get sqlTlsOffWarning =>
+      'Ohne TLS gehen deine Daten und das Passwort unverschlüsselt durchs Netz. Nur in einem eigenen, vertrauenswürdigen Netz abschalten.';
+
+  @override
+  String get sqlPasswordNote =>
+      'Das Passwort wird <b>unverschlüsselt</b> auf diesem Gerät gespeichert. Nimm am besten einen eigenen Datenbank-Benutzer nur für diese App.';
+
+  @override
+  String get sqlTest => 'Verbindung testen';
+
+  @override
+  String get sqlTesting => 'Teste …';
+
+  @override
+  String get sqlTestOk => 'Verbindung klappt – die Tabellen sind angelegt.';
+
+  @override
+  String get errSqlHost => 'Bitte den Server angeben – nur den Namen oder die IP-Adresse, ohne https://.';
+
+  @override
+  String get errSqlPort => 'Der Port muss eine Zahl von 1 bis 65535 sein.';
+
+  @override
+  String get errSqlDatabaseName => 'Bitte den Namen der Datenbank angeben.';
+
+  @override
+  String get errSqlUser => 'Bitte den Benutzer angeben.';
+
+  @override
+  String get errSqlPassword => 'Bitte das Passwort angeben.';
+
+  @override
+  String get errSqlLogin => 'Benutzer oder Passwort stimmen nicht.';
+
+  @override
+  String get errSqlNoDatabase => 'Diese Datenbank gibt es auf dem Server nicht.';
+
+  @override
+  String get errSqlRights =>
+      'Der Datenbank-Benutzer darf das nicht. Er braucht Rechte zum Anlegen, Lesen und Schreiben der Tabellen.';
+
+  @override
+  String get errSqlTls =>
+      'Die verschlüsselte Verbindung (TLS) kam nicht zustande: Das Zertifikat ist ungültig oder der Server kann kein TLS.';
+
+  @override
+  String get errSqlConnect => 'Keine Verbindung zur Datenbank. Stimmen Server und Port, und ist der Server erreichbar?';
+
+  @override
+  String errSqlServer(String code) {
+    return 'Die Datenbank hat einen Fehler gemeldet (Code $code).';
+  }
+
+  @override
+  String get discardTitle => 'Nicht hochgeladene Änderungen löschen?';
+
+  @override
+  String discardBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count Änderungen sind noch nicht hochgeladen. Sie gehören zu einem anderen Konto oder einer anderen Datenbank und werden beim Wechsel von diesem Gerät gelöscht.',
+      one: '1 Änderung ist noch nicht hochgeladen. Sie gehört zu einem anderen Konto oder einer anderen Datenbank und wird beim Wechsel von diesem Gerät gelöscht.',
+    );
+    return '$_temp0 Zum Hochladen zuerst wieder mit dem bisherigen Konto bzw. der bisherigen Datenbank verbinden.';
+  }
+
+  @override
+  String get discardConfirm => 'Löschen und wechseln';
+
+  @override
+  String get startErrorTitle => 'Die App konnte nicht starten';
+
+  @override
+  String startErrorBody(String error) {
+    return 'Schließe die App und öffne sie neu. Bleibt der Fehler, hilft vielleicht ein Update. Fehler: $error';
+  }
+
+  @override
+  String get startErrorTooNew =>
+      'Die Daten auf diesem Gerät stammen von einer neueren Version der App. Installiere die neueste Version – die Daten bleiben bis dahin unverändert.';
+
+  @override
+  String get updateRejected =>
+      'Die geladene Datei ist nicht echt signiert und wurde verworfen. Lade die neue Version selbst von der Release-Seite.';
+
+  @override
+  String get errServerUnavailable =>
+      'Der Server ist gerade nicht erreichbar oder überlastet. Bitte versuche es später erneut.';
+
+  @override
+  String get remindBlocked => 'Benachrichtigungen sind aus';
+
+  @override
+  String get remindBlockedSub =>
+      'Ohne Erlaubnis kommen keine Erinnerungen. Erlaube Benachrichtigungen für diese App in den Einstellungen des Geräts.';
+
+  @override
+  String get signOutKeepsData =>
+      'Nach dem Abmelden bleiben die Daten an diesem Gerät. Widgets und Erinnerungen zeigen sie dann nicht mehr.';
+
+  @override
+  String a11yLabelValue(String label, String value) {
+    return '$label: $value';
+  }
+
+  @override
+  String get a11yListSep => ', ';
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 /// Nur von hier lädt die App Updates: die Release-Dateien dieses Projekts auf GitHub.
 const releaseDownloadBase = 'https://github.com$_releasePath';
 const _releasePath = '/crunkyii/todo-planer/releases/download/';
+final _releaseFilePath = RegExp('^${RegExp.escape(_releasePath)}v[0-9.+]{1,30}/[A-Za-z0-9._+-]{1,80}\$');
 
 /// Die Datei, die immer auf die neueste Version zeigt (liegt an jedem Release).
 final latestManifestUrl = Uri.parse('https://github.com/crunkyii/todo-planer/releases/latest/download/latest.json');
@@ -10,6 +11,10 @@ final latestManifestUrl = Uri.parse('https://github.com/crunkyii/todo-planer/rel
 /// Öffentlicher Ed25519-Schlüssel, mit dem jede Update-Datei geprüft wird. Der private Schlüssel
 /// dazu liegt nur am Rechner, an dem Releases gebaut werden (siehe `tool/release/sign.dart`).
 const updatePublicKey = 'V1d6vuvYDMZgex4hxbgqzKApaL5rHfgQSnz2nsRy08Q=';
+
+/// Größer nimmt die App keine Update-Datei an (`Updater.maxInstallerBytes`). Steht hier, weil auch
+/// `tool/release/sign.dart` die Grenze prüft und `updater.dart` sich nicht mit `dart run` laden lässt.
+const maxUpdateBytes = 300 * 1024 * 1024;
 
 /// „1.2.3“ (auch „1.2.3+4“) als Zahlenliste; `null`, wenn es keine solche Version ist.
 List<int>? parseVersion(String v) {
@@ -19,6 +24,7 @@ List<int>? parseVersion(String v) {
 }
 
 /// Ist [candidate] neuer als [current]? Unlesbare Versionen gelten nie als neuer.
+/// Die Build-Nummer hinter `+` zählt nicht: Ein Release muss immer `x.y.z` erhöhen.
 bool isNewer(String candidate, String current) {
   final a = parseVersion(candidate), b = parseVersion(current);
   if (a == null || b == null) return false;
@@ -38,6 +44,8 @@ List<int> signedMessage(String version, List<int> sha256, {bool android = false}
 /// jeder APK). Nur diese App aktualisiert sich selbst: Die Test-Kopie und selbst gebaute Apps sind anders
 /// signiert, Android würde die APK des Releases dort ohnehin ablehnen.
 const releaseAppId = 'at.todoliste.todo_liste';
+// Bei einem Wechsel des Release-Schlüssels (auch Rotation mit Signaturschema v3) anpassen: Die App
+// meldet dann das neue Zertifikat (AppUpdate.certSha256), und ohne Anpassung bleiben Updates still aus.
 const releaseCertSha256 = 'e5d510e4f9f18a57185eaa0caf10fb3d1129274417ba07b564ba5bbdd914ffe2';
 
 /// Eine Datei eines Releases: woher sie kommt und ihre Signatur.
@@ -52,7 +60,9 @@ class UpdateFile {
     final url = j['url'], signature = j['signature'];
     if (url is! String) throw FormatException('latest.json: Adresse ($what)');
     // Erst zerlegen, dann prüfen: `Uri.parse` löst „..“ und „%2e%2e“ schon auf, ein Vergleich am
-    // Text würde das übersehen. Erlaubt ist nur die eigene Release-Seite über https.
+    // Text würde das übersehen. Erlaubt ist nur die eigene Release-Seite über https, und zwar genau in
+    // der Form, die `tool/release/sign.dart` schreibt (Tag/Dateiname) – so bleiben kodierte Trennzeichen
+    // (`%2F`, `%5C`), Rückstriche, weitere Ordner und überlange Pfade draußen.
     final uri = Uri.tryParse(url);
     if (uri == null ||
         uri.scheme != 'https' ||
@@ -61,7 +71,8 @@ class UpdateFile {
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment ||
-        !uri.path.startsWith(_releasePath)) {
+        !_releaseFilePath.hasMatch(uri.path) ||
+        uri.path.contains('..')) {
       throw FormatException('latest.json: Adresse ($what)');
     }
     if (signature is! String) throw FormatException('latest.json: Signatur ($what)');

@@ -41,17 +41,24 @@ int dayDiff(DateTime a, DateTime b) =>
 
 String isoDate(DateTime d) => '${d.year}-${pad2(d.month)}-${pad2(d.day)}';
 
+/// `YYYY-MM-DD` (auch mit Uhrzeit dahinter) → Datum. Jahre ab 10000 und `… BC` (Postgres) werden
+/// richtig gelesen statt still abgeschnitten; alles andere wirft eine [FormatException].
 DateTime parseIsoDate(String s) {
-  final p = s.substring(0, 10).split('-');
-  return DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
+  final m = _isoDate.firstMatch(s);
+  if (m == null) throw FormatException('Kein Datum', s);
+  final y = int.parse(m[1]!);
+  return DateTime(m[4] != null ? 1 - y : y, int.parse(m[2]!), int.parse(m[3]!));
 }
+
+final _isoDate = RegExp(r'^(\d{4,})-(\d{2})-(\d{2})(?:[T ][^B]*)?( BC)?$');
 
 String hmString(int minutes) => '${pad2(minutes ~/ 60)}:${pad2(minutes % 60)}';
 
-/// `HH:MM` (auch `HH:MM:SS`) → Minuten seit Mitternacht.
+/// `HH:MM` (auch `HH:MM:SS`) → Minuten seit Mitternacht, höchstens 23:59
+/// (Postgres erlaubt `24:00:00`; das wäre sonst Mitternacht des Folgetags).
 int parseHm(String s) {
   final p = s.split(':');
-  return int.parse(p[0]) * 60 + int.parse(p[1]);
+  return (int.parse(p[0]) * 60 + int.parse(p[1])).clamp(0, 24 * 60 - 1);
 }
 
 /// ISO-Kalenderwoche.

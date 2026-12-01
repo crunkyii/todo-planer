@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_services.dart';
 import '../../data/models.dart';
+import '../../data/store.dart';
+import '../../services/launch_commands.dart' show maxLaunchTitle;
 import '../../theme/tokens.dart';
 import '../../util/dates.dart';
 import '../../util/fmt.dart';
@@ -29,13 +31,16 @@ class _SubEdit {
 }
 
 /// Eingabefeld für den Titel: Das Wort, das die Aufgabe jährlich macht („Geburtstag“),
-/// wird farbig hinterlegt – so sieht man sofort, dass die Wiederholung aktiv ist.
+/// wird farbig hinterlegt – so sieht man sofort, dass die Wiederholung aktiv ist. Mit selbst
+/// gewählter Wiederholung ([marked] `false`) zählt das Wort nicht mehr und bleibt schlicht.
 class _TitleController extends TextEditingController {
   _TitleController({super.text});
 
+  bool marked = true;
+
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
-    final m = yearlyMatch(text);
+    final m = marked ? yearlyMatch(text) : null;
     if (m == null) return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
     final tok = context.tok;
     final mark = TextStyle(color: tok.p, fontWeight: FontWeight.w600, backgroundColor: tok.p.withValues(alpha: 0.16));
@@ -79,17 +84,25 @@ class TaskSheet extends StatefulWidget {
 }
 
 class _TaskSheetState extends State<TaskSheet> {
-  late final TextEditingController _title;
+  late final _TitleController _title;
   late final TextEditingController _notes;
   late String _cat;
   late DateTime _date;
   int? _time;
-  late int? _remind = widget.task?.remind ?? 0;
+  late int? _remind;
+
+  /// Die Benachrichtigung selbst gewählt – dann übernimmt eine neue Aufgabe beim Wechsel der
+  /// Kategorie nicht mehr deren Voreinstellung.
+  bool _remindTouched = false;
   late bool _dateTouched;
   late List<_SubEdit> _subs;
 
-  /// Die Unteraufgaben, die es beim Öffnen gab – nur diese kann das Formular löschen.
-  late final Set<String> _openedSubIds;
+  /// Die Unteraufgaben, die es beim Öffnen gab (ID → Titel) – nur diese kann das Formular löschen.
+  late final Map<String, String> _openedSubs;
+
+  /// Der Stand beim Öffnen – gespeichert wird nur, was davon abweicht (siehe [changed]).
+  late final ({String title, String notes, String cat, DateTime date, int? time, int remind, Recurrence? recurrence})?
+  _opened;
   bool _catOpen = false;
   late bool _dateOpen;
   late bool _subsOpen;
@@ -97,13 +110,24 @@ class _TaskSheetState extends State<TaskSheet> {
   _Picker? _picker;
   String? _error;
   bool _remindError = false;
-  bool _yearly = false;
 
-  // Hinweis „Wiederholt sich jedes Jahr“ ein-/ausblenden, sobald das Wort getippt ist.
+  /// Die Wiederholung selbst gewählt (oder beim Öffnen schon gespeichert). Sonst schlägt der
+  /// Titel sie vor: „Geburtstag“ → jährlich – und gespeichert wird keine, damit es so bleibt.
+  late bool _repeatTouched;
+  late Recurrence _repeat;
+
+  // Vorschlag (und Hinweis „Wiederholt sich jedes Jahr“) nachziehen, sobald das Wort getippt ist.
   void _titleChanged() {
-    final y = isYearly(_title.text);
-    if (y != _yearly) setState(() => _yearly = y);
+    if (_repeatTouched) return;
+    final r = isYearly(_title.text) ? Recurrence.yearly : Recurrence.none;
+    if (r != _repeat) setState(() => _repeat = r);
   }
+
+  void _pickRepeat(Recurrence r) => setState(() {
+    _repeat = r;
+    _repeatTouched = true;
+    _title.marked = false;
+  });
 
   @override
   void initState() {
@@ -113,7 +137,9 @@ class _TaskSheetState extends State<TaskSheet> {
     final cats = store.categories;
     _title = _TitleController(text: t?.title ?? widget.initialTitle ?? '')..addListener(_titleChanged);
     _notes = TextEditingController(text: t?.notes ?? '');
-    _yearly = isYearly(_title.text);
+    _repeatTouched = t?.recurrence != null;
+    _title.marked = !_repeatTouched;
+    _repeat = t == null ? (isYearly(_title.text) ? Recurrence.yearly : Recurrence.none) : repeatOf(t);
     final f = widget.ui.filterIn(cats);
     _cat =
         t?.categoryId ??
@@ -122,10 +148,22 @@ class _TaskSheetState extends State<TaskSheet> {
             // sonst die Kategorie, die man zuletzt am häufigsten benutzt hat
             : (suggestCategory(store.tasks, [for (final c in cats) c.id]) ?? ''));
     _date = t?.dueDate ?? widget.preset ?? addDays(today(), store.catOf(_cat).offset);
+    _remind = t?.remind ?? store.catOf(_cat).remind;
     _time = t?.dueTime;
     _dateTouched = t != null || widget.preset != null;
     _subs = [for (final s in t?.subs ?? const <Subtask>[]) _SubEdit(s.title, id: s.id)];
-    _openedSubIds = {for (final s in _subs) s.id!};
+    _openedSubs = {for (final s in _subs) s.id!: s.ctrl.text};
+    _opened = t == null
+        ? null
+        : (
+            title: t.title,
+            notes: t.notes,
+            cat: t.categoryId,
+            date: t.dueDate,
+            time: t.dueTime,
+            remind: t.remind,
+            recurrence: t.recurrence,
+          );
     _dateOpen = widget.preset != null;
     _subsOpen = _subs.isNotEmpty;
     _notesOpen = _notes.text.isNotEmpty;
@@ -189,22 +227,30 @@ class _TaskSheetState extends State<TaskSheet> {
         dueDate: _date,
         dueTime: _time,
         remind: remind,
+        recurrence: _repeatTouched ? _repeat : null,
         subs: [for (final s in subs) (title: s.title, done: false)],
       );
     } else {
       // Entfernt ist, was beim Öffnen da war und jetzt fehlt (gelöscht oder leer gemacht) –
       // was erst danach am anderen Gerät dazukam, bleibt.
       final kept = {for (final s in subs) s.id};
+      final o = _opened!;
+      // Nur, was der Nutzer geändert hat – sonst überschriebe das Formular, was ein anderes
+      // Gerät inzwischen geändert hat. Liegt die Aufgabe in einer gelöschten Kategorie, zieht sie
+      // trotzdem in die Nachfolgerin – nicht aber bei einer hier noch unbekannten (Kategorien
+      // noch nicht abgeglichen): Dann zeigte `catOf` nur ersatzweise die erste.
+      final repeat = _repeatTouched ? _repeat : null;
       app.store.updateTask(
         t,
-        title: title,
-        categoryId: cat,
-        dueDate: _date,
-        dueTime: _time,
-        remind: remind,
-        subs: subs,
-        removedSubIds: _openedSubIds.difference(kept),
-        notes: notes,
+        title: changed(title, o.title),
+        categoryId: _cat != o.cat || app.store.categoryDeleted(t.categoryId) ? cat : null,
+        dueDate: sameDay(_date, o.date) ? null : _date,
+        dueTime: _time == o.time ? Store.keepTime : _time,
+        remind: changed(remind, o.remind),
+        recurrence: repeat == o.recurrence ? null : repeat,
+        subs: [for (final s in subs) (id: s.id, title: s.id != null && _openedSubs[s.id] == s.title ? null : s.title)],
+        removedSubIds: _openedSubs.keys.toSet().difference(kept),
+        notes: changed(notes, o.notes),
       );
     }
     Navigator.pop(context);
@@ -234,6 +280,7 @@ class _TaskSheetState extends State<TaskSheet> {
         ? l.infoListFrom(l.infoHandIn(f.inText(due)), f.inText(f.day(addDays(_date, -cat.offset))))
         : l.infoDue(f.inText(due));
     final isEdit = widget.task != null;
+    final repeatHint = f.repeatHint(_repeat);
 
     return SheetBody(
       footer: [
@@ -258,7 +305,7 @@ class _TaskSheetState extends State<TaskSheet> {
                           ),
                           padding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
                           margin: const EdgeInsets.only(right: 4),
-                          decoration: BoxDecoration(color: cc.ct, borderRadius: BorderRadius.circular(18)),
+                          decoration: BoxDecoration(color: cc.ct, borderRadius: BorderRadius.circular(Sizes.rPill)),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -269,7 +316,7 @@ class _TaskSheetState extends State<TaskSheet> {
                                   cat.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: cc.ci),
+                                  style: TextStyle(fontSize: Fs.base, fontWeight: FontWeight.w500, color: cc.ci),
                                 ),
                               ),
                             ],
@@ -325,7 +372,7 @@ class _TaskSheetState extends State<TaskSheet> {
           controller: _title,
           hint: l.newTask,
           semanticLabel: l.task,
-          maxLength: 200,
+          maxLength: maxLaunchTitle,
           filled: true,
           height: 52,
           fontSize: Fs.slim,
@@ -338,10 +385,10 @@ class _TaskSheetState extends State<TaskSheet> {
           padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
           child: Text(
             infoText,
-            style: TextStyle(fontSize: 12.5, color: tok.sub, fontFeatures: Fs.tabular),
+            style: TextStyle(fontSize: Fs.meta, color: tok.sub, fontFeatures: Fs.tabular),
           ),
         ),
-        if (_yearly)
+        if (repeatHint != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
             child: Semantics(
@@ -352,8 +399,8 @@ class _TaskSheetState extends State<TaskSheet> {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      l.yearlyHint,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: tok.p),
+                      repeatHint,
+                      style: TextStyle(fontSize: Fs.meta, fontWeight: FontWeight.w500, color: tok.p),
                     ),
                   ),
                 ],
@@ -377,6 +424,10 @@ class _TaskSheetState extends State<TaskSheet> {
                       _cat = k.id;
                       _catOpen = false;
                       if (!_dateTouched) _date = addDays(today(), k.offset);
+                      if (widget.task == null && !_remindTouched) {
+                        _remind = k.remind;
+                        _remindError = false;
+                      }
                     }),
                   ),
               ],
@@ -446,8 +497,28 @@ class _TaskSheetState extends State<TaskSheet> {
                   error: _remindError ? l.errRemindMinutes : null,
                   onChanged: (v) => setState(() {
                     _remind = v;
+                    _remindTouched = true;
                     _remindError = false;
                   }),
+                ),
+                LabeledField(
+                  label: l.repeat,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final r in Recurrence.values)
+                        // Nur so breit wie der Text – sonst füllte jeder Chip eine ganze Zeile.
+                        IntrinsicWidth(
+                          child: AppChip(
+                            label: f.repeatLabel(r),
+                            selected: r == _repeat,
+                            height: 34,
+                            onTap: () => _pickRepeat(r),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -472,7 +543,7 @@ class _TaskSheetState extends State<TaskSheet> {
                             semanticLabel: l.subtask,
                             maxLength: 120,
                             height: 40,
-                            fontSize: 15,
+                            fontSize: Fs.body,
                             textInputAction: TextInputAction.next,
                             onSubmitted: (_) => _addSub(),
                           ),

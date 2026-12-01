@@ -17,13 +17,13 @@ class SnackMsg {
 
   static Duration _durationFor(VoidCallback? undo, Ic? icon) {
     // Mit „Rückgängig“ bleibt es 4 s stehen, damit man den Knopf erreicht.
-    if (undo != null) return const Duration(milliseconds: 4000);
+    if (undo != null) return Motion.snackUndo;
     // Hinweise zum Konto (ganzer Satz zum Lesen) am längsten …
-    if (icon == Ic.database) return const Duration(milliseconds: 4500);
+    if (icon == Ic.database) return Motion.snackAccount;
     // … Meldungen zum Abgleich (offline, wieder online) mittellang …
-    if (icon == Ic.cloudoff || icon == Ic.sync) return const Duration(milliseconds: 2600);
+    if (icon == Ic.cloudoff || icon == Ic.sync) return Motion.snackSync;
     // … und reine Bestätigungen („Gespeichert“) nur als kurzer Sprung.
-    return const Duration(milliseconds: 1300);
+    return Motion.snackConfirm;
   }
 }
 
@@ -107,8 +107,8 @@ class _Snack extends StatefulWidget {
 }
 
 class _SnackState extends State<_Snack> with TickerProviderStateMixin {
-  late final AnimationController _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
-  late final AnimationController _out = AnimationController(vsync: this, duration: const Duration(milliseconds: 250));
+  late final AnimationController _in = AnimationController(vsync: this, duration: Motion.snackIn);
+  late final AnimationController _out = AnimationController(vsync: this, duration: Motion.snackOut);
   Timer? _outTimer;
 
   bool get _toast => widget.msg.undo == null;
@@ -119,7 +119,7 @@ class _SnackState extends State<_Snack> with TickerProviderStateMixin {
     _in.forward();
     if (_toast) {
       // Toast: springt hoch und verschwindet gleich wieder (toastIn + toastOut)
-      _outTimer = Timer(widget.msg.duration - const Duration(milliseconds: 250), () {
+      _outTimer = Timer(widget.msg.duration - Motion.snackOut, () {
         if (mounted) _out.forward();
       });
     }
@@ -156,7 +156,7 @@ class _SnackState extends State<_Snack> with TickerProviderStateMixin {
               children: [
                 if (icon != null) ...[icon, const SizedBox(width: 6)],
                 Flexible(
-                  child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: 13.5)),
+                  child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: Fs.notice)),
                 ),
               ],
             ),
@@ -176,7 +176,7 @@ class _SnackState extends State<_Snack> with TickerProviderStateMixin {
           children: [
             if (icon != null) ...[icon, const SizedBox(width: 8)],
             Expanded(
-              child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: 14)),
+              child: Text(m.text, style: TextStyle(color: tok.onInv, fontSize: Fs.base)),
             ),
             Pressable(
               onTap: widget.onUndo,
@@ -188,7 +188,7 @@ class _SnackState extends State<_Snack> with TickerProviderStateMixin {
                 alignment: Alignment.center,
                 child: Text(
                   widget.undoLabel,
-                  style: TextStyle(color: tok.invP, fontWeight: FontWeight.w500, fontSize: 14),
+                  style: TextStyle(color: tok.invP, fontWeight: FontWeight.w500, fontSize: Fs.base),
                 ),
               ),
             ),

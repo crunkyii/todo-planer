@@ -52,6 +52,16 @@ class _BlockSheetState extends State<BlockSheet> {
   late bool _repeat = widget.block?.repeat ?? true;
   late int? _remind = widget.block?.remind ?? remindNone;
 
+  /// Der Stand beim Öffnen – gespeichert wird nur, was davon abweicht (siehe [changed]).
+  late final ({String name, String color, bool repeat, int remind})? _opened;
+
+  @override
+  void initState() {
+    super.initState();
+    final b = widget.block;
+    _opened = b == null ? null : (name: b.name, color: b.color, repeat: b.repeat, remind: b.remind);
+  }
+
   /// Der User hat die Benachrichtigung selbst gewählt – eine Aufgabe gibt sie dann nicht mehr vor.
   bool _remindTouched = false;
   _Edge? _open;
@@ -77,7 +87,7 @@ class _BlockSheetState extends State<BlockSheet> {
     final date = _date;
     if (date == null) return const [];
     final store = context.app.store;
-    return store.tasks.where((t) {
+    final tasks = store.tasks.where((t) {
       if (t.done) return false;
       final from = doDate(t, store.catOf(t.categoryId).offset);
       return !date.isBefore(from) && !date.isAfter(sod(t.dueDate));
@@ -85,6 +95,7 @@ class _BlockSheetState extends State<BlockSheet> {
       final c = sod(a.dueDate).compareTo(sod(b.dueDate));
       return c != 0 ? c : (a.dueTime ?? 24 * 60).compareTo(b.dueTime ?? 24 * 60);
     });
+    return store.plannedLast(tasks, date);
   }
 
   /// Über „+“ dazu gewählte Aufgaben (IDs): Sie stehen nur in diesem Blatt als weitere Chips,
@@ -203,16 +214,17 @@ class _BlockSheetState extends State<BlockSheet> {
     if (opened != null && b == null) return closeSheetItemGone(context);
     final days = _days.toList()..sort();
     if (b != null) {
+      final o = _opened;
       app.store.updateBlock(
         b,
-        name: name,
-        color: _color,
-        day: days.first,
-        start: start,
-        end: end,
-        repeat: _repeat,
+        name: changed(name, o?.name),
+        color: changed(_color, o?.color),
+        day: changed(days.first, widget.day),
+        start: changed(start, widget.start),
+        end: changed(end, widget.end),
+        repeat: changed(_repeat, o?.repeat),
         weekStart: widget.ui.weekStart,
-        remind: remind,
+        remind: changed(remind, o?.remind),
       );
       Navigator.pop(context);
       app.snack.show(l.saved);
@@ -303,12 +315,12 @@ class _BlockSheetState extends State<BlockSheet> {
                       decoration: BoxDecoration(
                         color: _days.contains(i) ? tok.p : Colors.transparent,
                         border: Border.all(color: _days.contains(i) ? tok.p : tok.line),
-                        borderRadius: BorderRadius.circular(19),
+                        borderRadius: BorderRadius.circular(Sizes.rPill),
                       ),
                       child: Text(
                         f.wd(i),
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: Fs.sub,
                           fontWeight: FontWeight.w500,
                           color: _days.contains(i) ? tok.onP : tok.text,
                         ),
@@ -337,7 +349,7 @@ class _BlockSheetState extends State<BlockSheet> {
                     colors: tok.item(store.catOf(t.categoryId).color),
                     height: 32,
                     padding: 12,
-                    fontSize: 13,
+                    fontSize: Fs.sub,
                     onTap: () => _pickTask(t),
                   ),
                 _PlusChip(label: l.addTasksToDay, onTap: _addTasks),
@@ -402,7 +414,7 @@ class _BlockSheetState extends State<BlockSheet> {
           child: Row(
             children: [
               Expanded(
-                child: Text(l.everyWeek, style: TextStyle(fontSize: 16, color: tok.text)),
+                child: Text(l.everyWeek, style: TextStyle(fontSize: Fs.input, color: tok.text)),
               ),
               AppSwitch(value: _repeat, label: l.repeatEveryWeek, onChanged: (v) => setState(() => _repeat = v)),
             ],
@@ -434,14 +446,14 @@ class _PlusChip extends StatelessWidget {
       semanticLabel: label,
       tooltip: label,
       excludeChildSemantics: true,
-      radius: BorderRadius.circular(16),
+      radius: BorderRadius.circular(Sizes.rPill),
       child: Container(
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: tok.surf2,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(Sizes.rPill),
           border: Border.all(color: tok.line),
         ),
         child: AppIcon(Ic.plus, size: 18, color: tok.sub),

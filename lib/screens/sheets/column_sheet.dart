@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_services.dart';
@@ -30,6 +31,33 @@ class _ColumnSheetState extends State<ColumnSheet> {
   late ColumnStatus _status = widget.column?.status ?? ColumnStatus.all;
   String? _error;
 
+  /// Der Stand beim Öffnen – gespeichert wird nur, was davon abweicht (siehe [changed]).
+  late final ({
+    String name,
+    String color,
+    Set<String> categories,
+    Set<String> periods,
+    ColumnStatus status,
+    String query,
+  })?
+  _opened;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.column;
+    _opened = c == null
+        ? null
+        : (
+            name: c.name,
+            color: c.color,
+            categories: {...c.categories},
+            periods: {...c.periods},
+            status: c.status,
+            query: c.query,
+          );
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -55,17 +83,20 @@ class _ColumnSheetState extends State<ColumnSheet> {
       for (final k in app.store.categories)
         if (_categories.contains(k.id)) k.id,
     ];
+    final o = _opened;
     app.store.saveBoardColumn(
       c,
-      name: name,
-      color: _color,
-      categories: known.isEmpty ? _categories.toList() : known,
-      periods: [
-        for (final s in Section.values)
-          if (_periods.contains(s.name)) s.name,
-      ],
-      status: _status,
-      query: _query.text.trim(),
+      name: changed(name, o?.name),
+      color: changed(_color, o?.color),
+      categories: setEquals(_categories, o?.categories) ? null : (known.isEmpty ? _categories.toList() : known),
+      periods: setEquals(_periods, o?.periods)
+          ? null
+          : [
+              for (final s in Section.values)
+                if (_periods.contains(s.name)) s.name,
+            ],
+      status: changed(_status, o?.status),
+      query: changed(_query.text.trim(), o?.query),
     );
     Navigator.pop(context);
     showSavedToast(context, isNew: c == null);
