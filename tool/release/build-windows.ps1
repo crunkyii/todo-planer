@@ -40,14 +40,9 @@ function Invoke-Step([string]$what, [scriptblock]$run) {
   if ($LASTEXITCODE -ne 0) { throw "$what fehlgeschlagen." }
 }
 
-<<<<<<< HEAD
-# Alte Dateien im Release-Ordner kämen sonst über {#SourceDir}\* mit in den Installer.
-Remove-Item 'build/windows/x64/runner/Release' -Recurse -Force -ErrorAction SilentlyContinue
-=======
 # Der Installer nimmt alles aus dem Release-Ordner – Reste früherer Builds (DLL eines entfernten
 # Plugins, alte EXE) kämen sonst mit. CMake räumt dort nur flutter_assets auf.
 if (Test-Path 'build/windows/x64/runner/Release') { Remove-Item 'build/windows/x64/runner/Release' -Recurse -Force }
->>>>>>> e85b3e4 (fix(release): Build-Skripte räumen alte Stände weg und verlangen PowerShell 7)
 Invoke-Step 'App bauen' { flutter build windows --release }
 
 $source = Resolve-Path 'build/windows/x64/runner/Release'
