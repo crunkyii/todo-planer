@@ -32,7 +32,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  final ui = UiState();
+  late final ui = UiState(context.app.settings);
   StreamSubscription<SyncEvent>? _sub;
   StreamSubscription<void>? _writeSub;
   late final _widgets = context.app.homeWidgets;

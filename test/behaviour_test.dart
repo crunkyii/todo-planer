@@ -288,6 +288,30 @@ void main() {
       await finishApp(tester, app);
     });
 
+    testWidgets('Sortierung und „Erledigte ausblenden“ bleiben nach einem Neustart', (tester) async {
+      final l = l10n('de');
+      var app = await makeServices();
+      seedDemo(app.store, l);
+      await pumpApp(tester, app);
+      await _tap(tester, find.bySemanticsLabel(l.moreOptions).first);
+      await _tap(tester, find.text(l.sort));
+      await _tap(tester, find.text(l.sortByCategory).last);
+      await _tap(tester, find.bySemanticsLabel(l.moreOptions).first);
+      await _tap(tester, find.text(l.hideCompleted));
+      await finishApp(tester, app);
+
+      // App beendet und neu gestartet: dieselben gespeicherten Einstellungen, neuer Bildschirm.
+      app = await makeServices(keepPrefs: true);
+      expect((app.settings.taskSort, app.settings.hideDone), ('category', true));
+      await pumpApp(tester, app);
+      await _tap(tester, find.bySemanticsLabel(l.moreOptions).first);
+      expect(find.text(l.showCompleted), findsOneWidget, reason: 'Erledigte sind weiter ausgeblendet');
+      await _tap(tester, find.text(l.sort));
+      final checked = tester.widgetList<MenuItemRow>(find.byType(MenuItemRow)).where((r) => r.entry.checked);
+      expect([for (final r in checked) r.entry.label], [l.sortByCategory]);
+      await finishApp(tester, app);
+    });
+
     testWidgets('Filter-Chip zeigt nur die Kategorie; Gewohnheiten-Filter zeigt nur Gewohnheiten', (tester) async {
       final l = l10n('de');
       final app = await makeServices();

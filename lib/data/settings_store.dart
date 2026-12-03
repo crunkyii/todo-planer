@@ -166,6 +166,12 @@ class SettingsStore extends ChangeNotifier {
   /// Der Hinweis „… Aufgaben ausgeblendet – einstellbar bei der Kategorie“ kam schon einmal.
   bool hiddenHintSeen = false;
 
+  /// Aufgaben: zuletzt gewählte Sortierung (`SortMode.name`) – bleibt über einen Neustart.
+  String taskSort = 'date';
+
+  /// Aufgaben: Erledigte ausgeblendet – bleibt über einen Neustart.
+  bool hideDone = false;
+
   /// Nur für diesen App-Start (nicht gespeichert): Beim ersten Mal bleibt der Hinweis stehen,
   /// bis man ihn schließt oder die App beendet – danach kommt er nicht wieder.
   bool hiddenHintNow = false;
@@ -314,6 +320,8 @@ class SettingsStore extends ChangeNotifier {
       }
       exactRemind = d['exactRemind'] != false;
       hiddenHintSeen = d['hidden_hint_seen'] == true;
+      taskSort = _as<String>(d['task_sort']) ?? taskSort;
+      hideDone = d['hide_done'] == true;
     }
     dates.weekFirstDay = weekFirstDay;
   }
@@ -564,6 +572,8 @@ class SettingsStore extends ChangeNotifier {
       if (extensionsKnown) 'ext': extensions,
       'exactRemind': exactRemind,
       'hidden_hint_seen': hiddenHintSeen,
+      'task_sort': taskSort,
+      'hide_done': hideDone,
     }),
   );
 }

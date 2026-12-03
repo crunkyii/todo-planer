@@ -7,6 +7,7 @@ import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/data/settings_store.dart';
 import 'package:todo_liste/data/sql/sql_backend.dart';
 import 'package:todo_liste/data/store.dart';
+import 'package:todo_liste/screens/ui_state.dart';
 import 'package:todo_liste/util/dates.dart';
 
 /// Lokale Datenbank, deren Schreibvorgänge der Test scheitern lassen kann (Datenbank gesperrt,
@@ -210,6 +211,15 @@ void main() {
       expect(s.boardCats, ['a', 'b']);
       s.updateDevice((x) => x.boardCats.remove('b'));
       expect(s.boardCats, ['a']);
+    });
+
+    test('Ansicht der Aufgaben: unbekannte Sortierung gilt als „nach Datum“', () async {
+      final s = await settingsWith({'device.v1': '{"task_sort":"xyz","hide_done":"ja"}'});
+      final ui = UiState(s);
+      expect((ui.sort, ui.hideDone), (SortMode.date, false));
+      ui.set((x) => x.sort = SortMode.name);
+      expect(s.taskSort, 'name');
+      ui.dispose();
     });
 
     test('Gültiges JSON, aber kein Objekt: kein Absturz', () async {

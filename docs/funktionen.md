@@ -4,7 +4,7 @@
 
 - **Kategorien** mit Farbe. Jede Kategorie hat einen **Vorlauf**: Eine Hausübung mit „1 Tag vorher erledigen“ steht schon am Vortag in der Liste.
 - **In Aufgaben zeigen**: Pro Kategorie einstellbar, ab welcher Gruppe ihre Aufgaben in der Liste stehen – *Immer*, ab *Diese Woche*, ab *Morgen*, ab *Heute* oder *Nie*. So stehen z. B. Geburtstage erst in der Woche in der Liste, in der sie sind. Die Suche, der Chip der Kategorie und der Kalender zeigen immer alles; beim ersten Mal steht unten in der Liste ein Hinweis, wie viele Aufgaben gerade ausgeblendet sind. Er bleibt bis zum Schließen (✕) oder Beenden der App und kommt danach an diesem Gerät nicht wieder.
-- **Gruppen**: Überfällig, Heute, Morgen, Diese Woche, Später, Erledigt – oder sortiert nach Kategorie oder Name.
+- **Gruppen**: Überfällig, Heute, Morgen, Diese Woche, Später, Erledigt – oder sortiert nach Kategorie oder Name. Die gewählte Sortierung und „Erledigte ausblenden“ bleiben auch nach dem Schließen der App so (gilt nur an diesem Gerät).
 - **Uhrzeit** und **Benachrichtigung**: Je Aufgabe einstellbar (unter Datum und Uhrzeit) – *Keine*, *Zum Zeitpunkt*, 5 Minuten bis 1 Tag vorher oder eine eigene Zeit in Minuten (höchstens 7 Tage). Dazu braucht die Aufgabe eine Uhrzeit, aber keinen Block im Wochenplan.
 - **Benachrichtigung je Kategorie**: Im Formular der Kategorie stellt man ein, mit welcher Benachrichtigung neue Aufgaben darin beginnen (Standard: *Zum Zeitpunkt*, wie bisher). Wechselt man beim Anlegen die Kategorie, kommt deren Einstellung mit – außer man hat die Benachrichtigung schon selbst gewählt. Bestehende Aufgaben bleiben, wie sie sind.
 - **Unteraufgaben** zum einzeln Abhaken.

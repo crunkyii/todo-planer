@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/models.dart';
+import '../data/settings_store.dart';
 import '../util/dates.dart';
 import '../util/task_logic.dart';
 import 'drag_order.dart';
@@ -11,6 +12,16 @@ enum SortMode { date, category, name }
 
 /// Bildschirm-Zustand wie `state` im Prototyp (Tab, Filter, eingeklappte Abschnitte …).
 class UiState extends ChangeNotifier {
+  /// Mit [settings] bleiben Sortierung und „Erledigte ausblenden“ über einen Neustart erhalten.
+  UiState([SettingsStore? settings]) : _settings = settings {
+    if (settings != null) {
+      _sort = SortMode.values.asNameMap()[settings.taskSort] ?? SortMode.date;
+      _hideDone = settings.hideDone;
+    }
+  }
+
+  final SettingsStore? _settings;
+
   AppTab tab = AppTab.tasks;
 
   /// Am Handy: Reihenfolge der Abschnitte, solange einer gezogen wird. Jede Änderung zählt
@@ -39,8 +50,21 @@ class UiState extends ChangeNotifier {
 
   /// Eingeklappte Abschnitte: `Section.name`, `k-<Kategorie>` oder [habitsCard].
   final Set<String> collapsed = {'done'};
-  SortMode sort = SortMode.date;
-  bool hideDone = false;
+  SortMode _sort = SortMode.date;
+  SortMode get sort => _sort;
+  set sort(SortMode v) {
+    if (v == _sort) return;
+    _sort = v;
+    _settings?.updateDevice((s) => s.taskSort = v.name);
+  }
+
+  bool _hideDone = false;
+  bool get hideDone => _hideDone;
+  set hideDone(bool v) {
+    if (v == _hideDone) return;
+    _hideDone = v;
+    _settings?.updateDevice((s) => s.hideDone = v);
+  }
 
   /// `null` = Suche zu.
   String? search;
