@@ -18,6 +18,9 @@ import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
+import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.annotation.RequiresApi
 import at.todoliste.todo_liste.MainActivity
 import at.todoliste.todo_liste.R
 import org.json.JSONException
@@ -151,10 +154,17 @@ object Widgets {
                 (WidgetConfig.load(context, it).content ?: kind) == ListMode.HABITS
             }
         }.toIntArray()
-        @Suppress("DEPRECATION")
-        mgr.notifyAppWidgetViewDataChanged(ids, R.id.list)
-        @Suppress("DEPRECATION")
-        mgr.notifyAppWidgetViewDataChanged(ids, R.id.count_list)
+        if (rowsInline) {
+            // Die Zeilen reisen im Update mit (siehe rows): Es gibt keine Liste zum Nachladen,
+            // also das Widget neu zeichnen. Leer wird es dabei nicht, die Zeilen sind ja schon da.
+            val data = WidgetData.load(context)
+            for (id in ids) updateList(context, mgr, id, ListMode.HABITS, data)
+        } else {
+            @Suppress("DEPRECATION")
+            mgr.notifyAppWidgetViewDataChanged(ids, R.id.list)
+            @Suppress("DEPRECATION")
+            mgr.notifyAppWidgetViewDataChanged(ids, R.id.count_list)
+        }
         drawn = if (drawn != null && drawn == normalized(before)) normalized(WidgetData.raw(context)) else null
     }
 
@@ -259,13 +269,17 @@ object Widgets {
         v.setContentDescription(R.id.plus, data.label("newTask", R.string.widget_new_task))
         v.setViewVisibility(R.id.plus, if (mode == ListMode.HABITS) View.GONE else View.VISIBLE)
 
-        // Jede Liste braucht eine eigene Adresse, sonst teilt Android sie zwischen den Widgets.
-        val service = Intent(context, WidgetListService::class.java)
-            .putExtra(EXTRA_MODE, mode.name)
-            .putExtra(EXTRA_ID, id)
-            .setData(Uri.parse("todoliste://widget/${mode.name}/$id"))
-        @Suppress("DEPRECATION")
-        v.setRemoteAdapter(R.id.list, service)
+        if (rowsInline) {
+            v.setRemoteAdapter(R.id.list, rows(WidgetListService.Factory(context, mode, id)))
+        } else {
+            // Jede Liste braucht eine eigene Adresse, sonst teilt Android sie zwischen den Widgets.
+            val service = Intent(context, WidgetListService::class.java)
+                .putExtra(EXTRA_MODE, mode.name)
+                .putExtra(EXTRA_ID, id)
+                .setData(Uri.parse("todoliste://widget/${mode.name}/$id"))
+            @Suppress("DEPRECATION")
+            v.setRemoteAdapter(R.id.list, service)
+        }
         v.setEmptyView(R.id.list, R.id.empty)
 
         // Gewohnheiten: Zähler als eigene kleine Liste (siehe habitToggled).
@@ -273,13 +287,17 @@ object Widgets {
         v.setViewVisibility(R.id.count, if (habits) View.GONE else View.VISIBLE)
         v.setViewVisibility(R.id.count_list, if (habits) View.VISIBLE else View.GONE)
         if (habits) {
-            val counter = Intent(context, WidgetListService::class.java)
-                .putExtra(EXTRA_MODE, mode.name)
-                .putExtra(EXTRA_ID, id)
-                .putExtra(EXTRA_COUNT, true)
-                .setData(Uri.parse("todoliste://widget/${mode.name}/$id/count"))
-            @Suppress("DEPRECATION")
-            v.setRemoteAdapter(R.id.count_list, counter)
+            if (rowsInline) {
+                v.setRemoteAdapter(R.id.count_list, rows(WidgetListService.CountFactory(context, id)))
+            } else {
+                val counter = Intent(context, WidgetListService::class.java)
+                    .putExtra(EXTRA_MODE, mode.name)
+                    .putExtra(EXTRA_ID, id)
+                    .putExtra(EXTRA_COUNT, true)
+                    .setData(Uri.parse("todoliste://widget/${mode.name}/$id/count"))
+                @Suppress("DEPRECATION")
+                v.setRemoteAdapter(R.id.count_list, counter)
+            }
             v.setPendingIntentTemplate(R.id.count_list, openApp(context, null, mutable = true))
         }
 
@@ -293,10 +311,37 @@ object Widgets {
         )
 
         mgr.updateAppWidget(id, v)
+        if (rowsInline) return
         @Suppress("DEPRECATION")
         mgr.notifyAppWidgetViewDataChanged(id, R.id.list)
         @Suppress("DEPRECATION")
         if (habits) mgr.notifyAppWidgetViewDataChanged(id, R.id.count_list)
+    }
+
+    /**
+     * Ab Android 12 kommen die Zeilen gleich mit dem Update, statt dass der Startbildschirm sie
+     * über [WidgetListService] bei der App abholt. Der ColorOS-Startbildschirm wartet sonst beim
+     * Neuzeichnen auf die App, die er im Hintergrund eingefroren hat – und zeigt das Update nie
+     * (weder neue Einstellungen noch neue Aufgaben). Bis Android 11 gibt es nur den Dienst.
+     */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+    private val rowsInline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /**
+     * Höchstens so viele Zeilen schickt ein Update mit: Alles reist in einer Nachricht an den
+     * Startbildschirm, und die hat eine feste Größengrenze.
+     */
+    private const val MAX_ROWS = 100
+
+    /** Die Zeilen der [factory] zum Mitschicken (nur ab Android 12, siehe [rowsInline]). */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun rows(factory: RemoteViewsService.RemoteViewsFactory): RemoteViews.RemoteCollectionItems {
+        factory.onCreate()
+        val items = RemoteViews.RemoteCollectionItems.Builder()
+            .setHasStableIds(factory.hasStableIds())
+            .setViewTypeCount(factory.viewTypeCount)
+        for (i in 0 until minOf(factory.count, MAX_ROWS)) items.addItem(factory.getItemId(i), factory.getViewAt(i))
+        return items.build()
     }
 
     fun updateCount(context: Context, mgr: AppWidgetManager, id: Int, data: WidgetData) {

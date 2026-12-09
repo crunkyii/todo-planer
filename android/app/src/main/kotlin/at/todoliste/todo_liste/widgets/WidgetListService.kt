@@ -8,7 +8,10 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import at.todoliste.todo_liste.R
 
-/** Liefert die Zeilen der Listen-Widgets (Android holt sie über diesen Dienst). */
+/**
+ * Liefert die Zeilen der Listen-Widgets bis Android 11 (Android holt sie über diesen Dienst).
+ * Ab Android 12 schickt [Widgets] dieselben Zeilen gleich im Update mit, siehe [Widgets.rows].
+ */
 class WidgetListService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
         val mode = try {
@@ -22,7 +25,7 @@ class WidgetListService : RemoteViewsService() {
     }
 
     /** Der Zähler „1/2“ im Kopf des Gewohnheiten-Widgets: eine Liste mit genau einer Zeile. */
-    private class CountFactory(private val context: Context, private val widgetId: Int) : RemoteViewsFactory {
+    class CountFactory(private val context: Context, private val widgetId: Int) : RemoteViewsFactory {
         private lateinit var data: WidgetData
         private lateinit var look: WidgetLook
 
@@ -49,7 +52,7 @@ class WidgetListService : RemoteViewsService() {
         override fun hasStableIds(): Boolean = true
     }
 
-    private class Factory(
+    class Factory(
         private val context: Context,
         private val mode: ListMode,
         private val widgetId: Int,
