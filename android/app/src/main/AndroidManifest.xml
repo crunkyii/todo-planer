@@ -92,7 +92,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
-        <!-- Einstellungen eines Widgets; nur der Startbildschirm darf sie öffnen -->
+        <!-- Einstellungen eines Widgets; öffnen dürfen sie nur der Startbildschirm und die App selbst -->
         <activity
             android:name=".widgets.WidgetConfigActivity"
             android:exported="false"

@@ -158,6 +158,48 @@ object Widgets {
         drawn = if (drawn != null && drawn == normalized(before)) normalized(WidgetData.raw(context)) else null
     }
 
+    /**
+     * Welche Art Widget [id] ist – Namen wie `WidgetKind` in lib/services/widget_config.dart.
+     * null, wenn es das Widget nicht (mehr) gibt oder die Klasse hier fehlt (neue Widget-Art:
+     * auch [listWidgets] und das Dart-Enum ergänzen).
+     */
+    fun kindOf(context: Context, id: Int): String? =
+        when (AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className) {
+            TodayWidget::class.java.name -> "today"
+            UpcomingWidget::class.java.name -> "upcoming"
+            HabitsWidget::class.java.name -> "habits"
+            CountWidget::class.java.name -> "count"
+            else -> null
+        }
+
+    /**
+     * Alle Widgets, die gerade auf dem Startbildschirm liegen, als `{id, kind}` – für die Seite
+     * „Widgets“ in den Optionen. Manche Startbildschirme (z. B. ColorOS) bieten beim Gedrückthalten
+     * keine „Einstellungen“ an; dort ist das der einzige Weg zu ihnen. `kind` ist, was das Widget
+     * gerade zeigt: Ein Listen-Widget kann in seinen Einstellungen auf einen anderen Inhalt gestellt sein.
+     */
+    fun placed(context: Context): List<Map<String, Any>> {
+        val mgr = AppWidgetManager.getInstance(context)
+        return (listWidgets.keys + CountWidget::class.java)
+            .flatMap { mgr.getAppWidgetIds(ComponentName(context, it)).asList() }
+            .sorted()
+            .mapNotNull { id ->
+                kindOf(context, id)?.let { kind ->
+                    val shows = if (kind == "count") kind else WidgetConfig.load(context, id).content?.name?.lowercase() ?: kind
+                    mapOf("id" to id, "kind" to shows)
+                }
+            }
+    }
+
+    /** Öffnet die Einstellungen des Widgets [id] (aus der App heraus); false, wenn es das Widget nicht gibt. */
+    fun configure(context: Context, id: Int): Boolean {
+        if (kindOf(context, id) == null) return false
+        context.startActivity(
+            Intent(context, WidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+        )
+        return true
+    }
+
     fun habitCount(data: WidgetData): String =
         "${data.habits.count { data.today in it.days }}/${data.habits.size}"
 

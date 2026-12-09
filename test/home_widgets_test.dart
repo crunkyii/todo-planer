@@ -2,12 +2,14 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' show AppLifecycleState, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:todo_liste/data/local_db.dart';
 import 'package:todo_liste/data/models.dart';
 import 'package:todo_liste/services/home_widgets.dart';
+import 'package:todo_liste/services/widget_config.dart';
 import 'package:todo_liste/util/dates.dart';
 import 'package:todo_liste/util/fmt.dart';
 import 'package:todo_liste/util/task_logic.dart';
@@ -470,6 +472,86 @@ void main() {
       await w.push(app.store, l, themeId: 'ozean');
       expect(saved, hasLength(2));
       expect(saved.last, jsonEncode(buildWidgetSnapshot(app.store, l, themeId: 'ozean')));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    await finishApp(tester, app);
+  });
+
+  test('Widgets am Startbildschirm: unbekannte Arten und unlesbare Einträge fallen weg', () {
+    expect(parsePlacedWidgets(null), isEmpty);
+    expect(
+      parsePlacedWidgets([
+        {'id': 7, 'kind': 'upcoming'},
+        {'id': 8, 'kind': 'neu'},
+        {'id': '9', 'kind': 'today'},
+        'kaputt',
+        {'id': 3, 'kind': 'count'},
+      ]),
+      [(id: 7, kind: WidgetKind.upcoming), (id: 3, kind: WidgetKind.count)],
+    );
+  });
+
+  testWidgets('Optionen → Widgets: listet die Widgets am Startbildschirm und öffnet ihre Einstellungen', (tester) async {
+    // Am Oppo (ColorOS) bietet der Startbildschirm beim Gedrückthalten keine „Einstellungen“ an –
+    // vorher kam man dort gar nicht zu den Einstellungen eines Widgets.
+    final l = l10n('de');
+    final app = await makeServices();
+    var placed = <Object?>[
+      {'id': 4, 'kind': 'upcoming'},
+      {'id': 9, 'kind': 'upcoming'},
+      {'id': 5, 'kind': 'count'},
+    ];
+    final opened = <Object?>[];
+    const channel = MethodChannel('todo_liste/widgets');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'placed') return placed;
+      if (call.method == 'configure') {
+        opened.add(call.arguments);
+        return call.arguments != 9;
+      }
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await pumpApp(tester, app);
+      await tester.tap(find.bySemanticsLabel(l.settings).first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(l.widgetCountName), 200, scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
+      expect(find.text(l.widgetsNumbered(l.widgetUpcoming, 1)), findsOneWidget);
+      expect(find.text(l.widgetsNumbered(l.widgetUpcoming, 2)), findsOneWidget);
+      expect(find.text(l.widgetCountName), findsOneWidget);
+
+      await tester.ensureVisible(find.text(l.widgetCountName));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.widgetCountName));
+      await tester.pumpAndSettle();
+      expect(opened, [5]);
+
+      // Inzwischen entfernt: Die Liste wird neu gelesen.
+      placed = [
+        {'id': 4, 'kind': 'upcoming'},
+      ];
+      await tester.ensureVisible(find.text(l.widgetsNumbered(l.widgetUpcoming, 2)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.widgetsNumbered(l.widgetUpcoming, 2)));
+      await tester.pumpAndSettle();
+      expect(opened, [5, 9]);
+      expect(find.text(l.widgetUpcoming), findsOneWidget);
+      expect(find.text(l.widgetCountName), findsNothing);
+
+      placed = [];
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text(l.widgetsNone), findsOneWidget, reason: 'zurück in der App: neu gelesen');
     } finally {
       debugDefaultTargetPlatformOverride = null;
       messenger.setMockMethodCallHandler(channel, null);

@@ -9,7 +9,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Einstellungsfenster eines Widgets (Widget gedrückt halten → „Einstellungen“).
+ * Einstellungsfenster eines Widgets (Widget gedrückt halten → „Einstellungen“ oder in der App
+ * Optionen → „Widgets“).
  *
  * Zeigt eine kleine Flutter-Oberfläche (Einstieg `widgetConfigMain` in lib/main.dart) und
  * speichert das Ergebnis für genau dieses eine Widget.
@@ -66,19 +67,5 @@ class WidgetConfigActivity : FlutterActivity() {
 
     private fun result() = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
-    /**
-     * Welche Art Widget das ist – danach richtet sich, was man einstellen kann. Namen wie `WidgetKind`
-     * in lib/services/widget_config.dart. null, wenn es das Widget nicht (mehr) gibt oder die Klasse
-     * hier fehlt (neue Widget-Art: auch Widgets.listWidgets und das Dart-Enum ergänzen).
-     */
-    private fun kind(): String? {
-        val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)?.provider?.className
-        return when (provider) {
-            TodayWidget::class.java.name -> "today"
-            UpcomingWidget::class.java.name -> "upcoming"
-            HabitsWidget::class.java.name -> "habits"
-            CountWidget::class.java.name -> "count"
-            else -> null
-        }
-    }
+    private fun kind(): String? = Widgets.kindOf(this, widgetId)
 }

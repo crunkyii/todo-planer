@@ -48,6 +48,9 @@ class MainActivity : FlutterActivity() {
                     }
                     // Im Widget abgehakte Gewohnheiten abholen; geleert wird erst nach dem Speichern.
                     "takeHabitToggles" -> result.success(HabitToggles.peek(applicationContext))
+                    // Optionen → „Widgets“: was auf dem Startbildschirm liegt, und dessen Einstellungen öffnen.
+                    "placed" -> result.success(Widgets.placed(applicationContext))
+                    "configure" -> result.success(Widgets.configure(this, (call.arguments as? Number)?.toInt() ?: -1))
                     "ackHabitToggles" -> {
                         HabitToggles.ack(applicationContext, call.arguments as? String)
                         result.success(null)

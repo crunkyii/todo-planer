@@ -869,10 +869,40 @@ abstract class AppLocalizations {
   /// **'Vorschau'**
   String get widgetPreview;
 
+  /// No description provided for @widgetsHeading.
+  ///
+  /// In de, this message translates to:
+  /// **'Widgets'**
+  String get widgetsHeading;
+
+  /// No description provided for @widgetCountName.
+  ///
+  /// In de, this message translates to:
+  /// **'Heute offen'**
+  String get widgetCountName;
+
+  /// No description provided for @widgetsTapToEdit.
+  ///
+  /// In de, this message translates to:
+  /// **'Tippen zum Einstellen'**
+  String get widgetsTapToEdit;
+
+  /// Mehrere Widgets derselben Art in Optionen → Widgets
+  ///
+  /// In de, this message translates to:
+  /// **'{name} ({n})'**
+  String widgetsNumbered(String name, int n);
+
+  /// No description provided for @widgetsNone.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch kein Widget am Startbildschirm. Halte eine freie Stelle am Startbildschirm gedrückt und tippe auf „Widgets“.'**
+  String get widgetsNone;
+
   /// No description provided for @widgetHint.
   ///
   /// In de, this message translates to:
-  /// **'Halte das Widget am Startbildschirm gedrückt und tippe auf „Einstellungen“, um es später zu ändern.'**
+  /// **'Später ändern: in der App unter Optionen → Widgets oder – wenn dein Startbildschirm das anbietet – Widget gedrückt halten und „Einstellungen“ tippen.'**
   String get widgetHint;
 
   /// No description provided for @nothingFound.

@@ -22,6 +22,7 @@ import 'language_page.dart';
 import 'marketplace_page.dart';
 import 'sheets.dart';
 import 'ui_state.dart';
+import 'widgets_section.dart';
 
 String themeName(AppLocalizations l, String id) => switch (id) {
   'ozean' => l.themeOzean,
@@ -107,6 +108,7 @@ class SettingsTab extends StatelessWidget {
                         },
                       ),
                     ),
+                  if (app.homeWidgets.supported) WidgetsSection(widgets: app.homeWidgets),
                   CapsHeading(l.weeklyPlan),
                   SelectRow<int>(
                     title: l.weekStartsOn,

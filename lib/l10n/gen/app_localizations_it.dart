@@ -419,8 +419,26 @@ class AppLocalizationsIt extends AppLocalizations {
   String get widgetPreview => 'Anteprima';
 
   @override
+  String get widgetsHeading => 'Widget';
+
+  @override
+  String get widgetCountName => 'Da fare oggi';
+
+  @override
+  String get widgetsTapToEdit => 'Tocca per modificare';
+
+  @override
+  String widgetsNumbered(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get widgetsNone =>
+      'Ancora nessun widget nella schermata iniziale. Tieni premuto uno spazio libero della schermata iniziale e tocca “Widget”.';
+
+  @override
   String get widgetHint =>
-      'Tieni premuto il widget nella schermata iniziale e tocca “Impostazioni” per modificarlo più tardi.';
+      'Per modificarlo più tardi: nell\'app in Opzioni → Widget oppure, se la schermata iniziale lo consente, tieni premuto il widget e tocca “Impostazioni”.';
 
   @override
   String get nothingFound => 'Nessun risultato.';

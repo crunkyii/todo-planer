@@ -420,8 +420,26 @@ class AppLocalizationsDe extends AppLocalizations {
   String get widgetPreview => 'Vorschau';
 
   @override
+  String get widgetsHeading => 'Widgets';
+
+  @override
+  String get widgetCountName => 'Heute offen';
+
+  @override
+  String get widgetsTapToEdit => 'Tippen zum Einstellen';
+
+  @override
+  String widgetsNumbered(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get widgetsNone =>
+      'Noch kein Widget am Startbildschirm. Halte eine freie Stelle am Startbildschirm gedrückt und tippe auf „Widgets“.';
+
+  @override
   String get widgetHint =>
-      'Halte das Widget am Startbildschirm gedrückt und tippe auf „Einstellungen“, um es später zu ändern.';
+      'Später ändern: in der App unter Optionen → Widgets oder – wenn dein Startbildschirm das anbietet – Widget gedrückt halten und „Einstellungen“ tippen.';
 
   @override
   String get nothingFound => 'Nichts gefunden.';

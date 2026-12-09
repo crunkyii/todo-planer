@@ -196,7 +196,23 @@
   },
   "widgetColorApp": "Wie App-Design",
   "widgetPreview": "Vorschau",
-  "widgetHint": "Halte das Widget am Startbildschirm gedrückt und tippe auf „Einstellungen“, um es später zu ändern.",
+  "widgetsHeading": "Widgets",
+  "widgetCountName": "Heute offen",
+  "widgetsTapToEdit": "Tippen zum Einstellen",
+  "widgetsNumbered": "{name} ({n})",
+  "@widgetsNumbered": {
+    "description": "Mehrere Widgets derselben Art in Optionen → Widgets",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "widgetsNone": "Noch kein Widget am Startbildschirm. Halte eine freie Stelle am Startbildschirm gedrückt und tippe auf „Widgets“.",
+  "widgetHint": "Später ändern: in der App unter Optionen → Widgets oder – wenn dein Startbildschirm das anbietet – Widget gedrückt halten und „Einstellungen“ tippen.",
   "nothingFound": "Nichts gefunden.",
   "noTasks": "Keine Aufgaben.",
   "searchTasks": "Aufgaben durchsuchen",

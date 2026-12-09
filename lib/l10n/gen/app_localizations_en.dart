@@ -418,7 +418,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get widgetPreview => 'Preview';
 
   @override
-  String get widgetHint => 'Touch and hold the widget on the home screen and tap “Settings” to change it later.';
+  String get widgetsHeading => 'Widgets';
+
+  @override
+  String get widgetCountName => 'Open today';
+
+  @override
+  String get widgetsTapToEdit => 'Tap to change';
+
+  @override
+  String widgetsNumbered(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get widgetsNone =>
+      'No widget on the home screen yet. Touch and hold an empty spot on the home screen and tap “Widgets”.';
+
+  @override
+  String get widgetHint =>
+      'To change it later: in the app under Settings → Widgets or – if your home screen offers it – touch and hold the widget and tap “Settings”.';
 
   @override
   String get nothingFound => 'Nothing found.';

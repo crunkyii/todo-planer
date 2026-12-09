@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import '../util/dates.dart';
 import '../util/fmt.dart';
 import '../util/task_logic.dart';
+import 'widget_config.dart';
 
 /// Startbildschirm-Widgets (nur Android).
 ///
@@ -39,6 +40,9 @@ class HomeWidgets {
   String? _last;
 
   bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Gibt es hier Startbildschirm-Widgets (nur Android)?
+  bool get supported => _android;
 
   Store? _store;
 
@@ -112,6 +116,35 @@ class HomeWidgets {
     }
   }
 
+  /// Die Widgets, die gerade am Startbildschirm liegen (Optionen → „Widgets“) – leer, wenn es
+  /// keine gibt oder Android sie nicht nennen kann.
+  Future<List<PlacedWidget>> placed() async {
+    if (!_android) return const [];
+    try {
+      return parsePlacedWidgets(await _channel.invokeListMethod<Object?>('placed'));
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException catch (e) {
+      debugPrint('Widgets nicht abgefragt: ${e.code}');
+      return const [];
+    }
+  }
+
+  /// Öffnet die Einstellungen des Widgets [id]. Manche Startbildschirme (z. B. ColorOS) bieten
+  /// beim Gedrückthalten keine „Einstellungen“ an – dort geht es nur so. `false`, wenn es das
+  /// Widget nicht mehr gibt.
+  Future<bool> configure(int id) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('configure', id) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (e) {
+      debugPrint('Widget-Einstellungen nicht geöffnet: ${e.code}');
+      return false;
+    }
+  }
+
   /// Schreibt die Zusammenfassung und lässt die Widgets neu zeichnen (nur wenn sich etwas geändert hat).
   Future<void> push(Store store, AppLocalizations l, {required String themeId}) async {
     if (!_android) return;
@@ -144,6 +177,17 @@ class HomeWidgets {
     }
   }
 }
+
+/// Ein Widget am Startbildschirm: seine ID bei Android und seine Art.
+typedef PlacedWidget = ({int id, WidgetKind kind});
+
+/// Liest die Antwort von Android (`[{id, kind}, …]`). Unbekannte Arten (neuere Android-Seite) und
+/// unlesbare Einträge fallen weg.
+List<PlacedWidget> parsePlacedWidgets(List<Object?>? raw) => [
+  for (final e in raw ?? const <Object?>[])
+    if (e case {'id': final int id, 'kind': final String kind})
+      if (WidgetKind.values.asNameMap()[kind] case final k?) (id: id, kind: k),
+];
 
 /// Trägt ein, was im Widget abgehakt wurde. [json] ist der Merkzettel von Android:
 /// `{"<Gewohnheit>|<Tag>": {"d": true/false, "t": <ms seit 1970>}}` – der zuletzt gewünschte

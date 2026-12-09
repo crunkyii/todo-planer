@@ -418,8 +418,26 @@ class AppLocalizationsEs extends AppLocalizations {
   String get widgetPreview => 'Vista previa';
 
   @override
+  String get widgetsHeading => 'Widgets';
+
+  @override
+  String get widgetCountName => 'Pendientes hoy';
+
+  @override
+  String get widgetsTapToEdit => 'Toca para cambiar';
+
+  @override
+  String widgetsNumbered(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get widgetsNone =>
+      'Todavía no hay ningún widget en la pantalla de inicio. Mantén pulsado un espacio libre de la pantalla de inicio y toca «Widgets».';
+
+  @override
   String get widgetHint =>
-      'Mantén pulsado el widget en la pantalla de inicio y toca «Ajustes» para cambiarlo más tarde.';
+      'Para cambiarlo más tarde: en la app, en Ajustes → Widgets o, si tu pantalla de inicio lo ofrece, mantén pulsado el widget y toca «Ajustes».';
 
   @override
   String get nothingFound => 'No se encontró nada.';

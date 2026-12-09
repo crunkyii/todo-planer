@@ -913,6 +913,9 @@ void main() {
         200,
         scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last,
       );
+      // In die Mitte holen: Ganz am Rand hätte das Auswahlmenü keinen Platz für alle Tage.
+      await Scrollable.ensureVisible(tester.element(picker), alignment: 0.5);
+      await tester.pumpAndSettle();
       await _tap(tester, picker);
       await _tap(tester, find.text(f.wdLong(6)).last);
       expect(app.settings.weekFirstDay, 6);
