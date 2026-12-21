@@ -52,6 +52,9 @@ function Invoke-Step([string]$what, [scriptblock]$run) {
 $widgetPaths = @(
   'android/app/src/main/kotlin/at/todoliste/todo_liste/widgets'
   ':(glob)android/app/src/main/res/**/widget_*'
+  # Kanal, über den die App die Widgets neu zeichnen lässt, und die Einträge der Widgets.
+  'android/app/src/main/kotlin/at/todoliste/todo_liste/MainActivity.kt'
+  'android/app/src/main/AndroidManifest.xml'
   'lib/services/home_widgets.dart'
   'lib/services/widget_config.dart'
 )

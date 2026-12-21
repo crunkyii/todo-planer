@@ -67,7 +67,7 @@ Fehler brechen ab, Warnungen nicht; der Bericht liegt in `build/app/reports/`. A
 
 ## Widgets vor einem Release am Handy prüfen
 
-Kein Test am PC zeigt, ob ColorOS ein schon platziertes Widget wirklich aktualisiert. Sind seit dem vorigen Release der Widget-Code (`…/widgets/`), Ressourcen namens `widget_*`, `home_widgets.dart` oder `widget_config.dart` geändert, baut `build-release.ps1` deshalb nur mit `-WidgetGetestet`. Vorher am Oppo (ColorOS) mit der Test-Version (`….debug`) an einem **schon platzierten** Widget:
+Kein Test am PC zeigt, ob ColorOS ein schon platziertes Widget wirklich aktualisiert. Sind seit dem vorigen Release der Widget-Code (`…/widgets/`), Ressourcen namens `widget_*`, `MainActivity.kt`, `AndroidManifest.xml`, `home_widgets.dart` oder `widget_config.dart` geändert, baut `build-release.ps1` deshalb nur mit `-WidgetGetestet`. Vorher am Oppo (ColorOS) mit der Test-Version (`….debug`) an einem **schon platzierten** Widget:
 
 1. eine Einstellung des Widgets ändern, zum Startbildschirm gehen – die Änderung ist zu sehen;
 2. eine Aufgabe anlegen, zum Startbildschirm gehen – die Aufgabe ist zu sehen.
