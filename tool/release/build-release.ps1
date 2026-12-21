@@ -18,8 +18,12 @@ param(
   # Trotzdem im Benutzerordner bauen (nur zum Ausprobieren, nicht für ein echtes Release).
   [switch]$AllowUserPath,
   # Ohne die Prüfungen vor dem Bauen (nur zum Ausprobieren, nicht für ein echtes Release): keine offenen
-  # Änderungen, ein vorhandener Tag v<Version> zeigt auf den aktuellen Commit, pubspec.lock, analyze, test.
-  [switch]$SkipChecks
+  # Änderungen, ein vorhandener Tag v<Version> zeigt auf den aktuellen Commit, geänderte Widgets am Handy
+  # getestet, pubspec.lock, analyze, test.
+  [switch]$SkipChecks,
+  # Bestätigt, dass geänderte Startbildschirm-Widgets am Handy getestet sind (siehe docs/tests.md).
+  # Ein Schalter statt einer Rückfrage, weil das Skript auch unbeaufsichtigt läuft.
+  [switch]$WidgetGetestet
 )
 $ErrorActionPreference = 'Stop'
 Push-Location (Resolve-Path "$PSScriptRoot/../..")
@@ -44,11 +48,54 @@ function Invoke-Step([string]$what, [scriptblock]$run) {
   if ($LASTEXITCODE -ne 0) { throw "$what fehlgeschlagen." }
 }
 
+# Was das Aussehen oder Verhalten der Startbildschirm-Widgets bestimmt. Ihre Ressourcen heißen alle widget_*.
+$widgetPaths = @(
+  'android/app/src/main/kotlin/at/todoliste/todo_liste/widgets'
+  ':(glob)android/app/src/main/res/**/widget_*'
+  'lib/services/home_widgets.dart'
+  'lib/services/widget_config.dart'
+)
+
+# Kein Test am PC zeigt, ob ColorOS ein schon platziertes Widget aktualisiert. Hat sich seit dem letzten
+# Release etwas an den Widgets geändert, geht es deshalb nur mit -WidgetGetestet weiter.
+function Assert-WidgetTested {
+  # Der Tag der Version, die gerade gebaut wird, kann schon auf HEAD liegen – er zählt nicht als Vorgänger.
+  $previous = git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "v$version" HEAD 2>$null
+  if ($previous) {
+    $changed = @(git diff --name-only --no-renames $previous HEAD -- $widgetPaths)
+    $since = "seit $previous geändert"
+  } else {
+    # Ohne früheren Tag (erstes Release oder Tags nicht geholt) gibt es keinen Vergleich: alles gilt als neu.
+    $changed = @(git ls-files -- $widgetPaths)
+    $since = 'ohne früheren Release-Tag zum Vergleichen (git fetch --tags?)'
+  }
+  if ($LASTEXITCODE -ne 0) { throw 'Die Änderungen an den Widgets ließen sich nicht ermitteln (git).' }
+  if (-not $changed) { return }
+  if ($WidgetGetestet) {
+    Write-Host "== Widgets: $since, laut -WidgetGetestet am Handy getestet"
+    return
+  }
+  # Ausgeben statt in den Fehler packen: PowerShell zieht dessen Zeilenumbrüche zusammen.
+  Write-Host @"
+Startbildschirm-Widgets $since – erst am Handy testen:
+$(($changed | ForEach-Object { "  $_" }) -join "`n")
+
+Auf dem Oppo (ColorOS) an einem SCHON PLATZIERTEN Widget:
+  1. eine Einstellung des Widgets ändern, zum Startbildschirm gehen – die Änderung ist zu sehen
+  2. eine Aufgabe anlegen, zum Startbildschirm gehen – die Aufgabe ist zu sehen
+Eine Neuinstallation zählt nicht: Sie baut das Widget frisch auf und verdeckt Fehler beim Aktualisieren.
+
+Danach noch einmal mit -WidgetGetestet starten.
+"@
+  throw 'Geänderte Startbildschirm-Widgets sind noch nicht am Handy getestet (-WidgetGetestet).'
+}
+
 $commit = (git rev-parse --short HEAD)
 if (-not $SkipChecks) {
   if (git status --porcelain) { throw 'Der Arbeitsordner hat offene Änderungen – erst committen (das Release muss zu einem Commit passen).' }
   $tagged = git rev-parse -q --verify "refs/tags/v$version^{commit}"
   if ($tagged -and $tagged -ne (git rev-parse HEAD)) { throw "Der Tag v$version zeigt nicht auf den aktuellen Commit $commit." }
+  Assert-WidgetTested
   Invoke-Step 'Abhängigkeiten' { flutter pub get --enforce-lockfile }
   Invoke-Step 'Analyse' { flutter analyze }
   Invoke-Step 'Tests' { flutter test }
