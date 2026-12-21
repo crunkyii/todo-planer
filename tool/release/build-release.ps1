@@ -55,6 +55,7 @@ $widgetPaths = @(
   # Kanal, über den die App die Widgets neu zeichnen lässt, und die Einträge der Widgets.
   'android/app/src/main/kotlin/at/todoliste/todo_liste/MainActivity.kt'
   'android/app/src/main/AndroidManifest.xml'
+  'lib/screens/widget_config_screen.dart'
   'lib/services/home_widgets.dart'
   'lib/services/widget_config.dart'
 )
