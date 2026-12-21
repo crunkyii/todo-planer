@@ -106,6 +106,7 @@
   "widgetNoHabits": "Ancora nessuna abitudine.",
   "widgetHabitDone": "{name}, fatto oggi",
   "widgetHabitOpen": "{name}, da fare oggi",
+  "widgetMoreRows": "+ altri {count}",
   "widgetSettings": "Impostazioni widget",
   "widgetContent": "Contenuto",
   "widgetContentHint": "Cosa mostra il widget",

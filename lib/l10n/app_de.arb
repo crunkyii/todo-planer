@@ -160,6 +160,15 @@
       }
     }
   },
+  "widgetMoreRows": "+ {count} weitere",
+  "@widgetMoreRows": {
+    "description": "Letzte Zeile im Widget, wenn nicht alle Aufgaben hineinpassen",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "widgetSettings": "Widget einstellen",
   "widgetContent": "Inhalt",
   "widgetContentHint": "Was das Widget zeigt",

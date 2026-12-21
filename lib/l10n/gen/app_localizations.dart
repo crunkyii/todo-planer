@@ -737,6 +737,12 @@ abstract class AppLocalizations {
   /// **'{name}, heute offen'**
   String widgetHabitOpen(String name);
 
+  /// Letzte Zeile im Widget, wenn nicht alle Aufgaben hineinpassen
+  ///
+  /// In de, this message translates to:
+  /// **'+ {count} weitere'**
+  String widgetMoreRows(String count);
+
   /// No description provided for @widgetSettings.
   ///
   /// In de, this message translates to:

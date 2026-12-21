@@ -138,13 +138,15 @@ class WidgetData private constructor(
      * Zeitraum fallen könnten (die App schickt je Kategorie nur eine begrenzte Zahl künftiger
      * Aufgaben mit), steht ein „+“ dahinter: „60+“ statt einer zu kleinen Zahl.
      */
-    fun upcomingCount(cats: Set<String>, range: WidgetRange): String {
-        val n = upcoming(cats, range).size
+    fun upcomingCount(cats: Set<String>, range: WidgetRange): String =
+        "${upcoming(cats, range).size}${if (upcomingMissing(cats, range)) "+" else ""}"
+
+    /** Ob für [upcoming] Aufgaben fehlen könnten, weil die App nur eine begrenzte Zahl mitschickt. */
+    fun upcomingMissing(cats: Set<String>, range: WidgetRange): Boolean {
         val end = rangeEnd(range)
         val shown = chosen(cats).ifEmpty { categories.filter { it.listFrom != "never" } }
         // Fehlende Aufgaben stehen frühestens ab `more` in der Liste und sind frühestens dann fällig.
-        val missing = shown.any { c -> c.more != null && (end == null || c.more <= end) }
-        return if (missing) "$n+" else n.toString()
+        return shown.any { c -> c.more != null && (end == null || c.more <= end) }
     }
 
     /** „bis Fr 27. Nov.“ für neben „Demnächst“ (leer bei „Alles“). */

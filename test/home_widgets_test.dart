@@ -60,6 +60,7 @@ void main() {
       // Bildschirmleser im Gewohnheiten-Widget: Name und Zustand (das Widget setzt den Namen ein)
       expect(labels['habitDone'], lang == 'en' ? '{}, done today' : '{}, heute erledigt');
       expect(labels['habitOpen'], lang == 'en' ? '{}, not done today' : '{}, heute offen');
+      expect(labels['more'], lang == 'en' ? '+ {} more' : '+ {} weitere');
       // Monate für das Datum neben „Heute“ (das Widget rechnet den Tag selbst)
       expect(again['mon'], hasLength(12));
       expect((again['mon'] as List)[10], lang == 'en' ? 'Nov' : 'Nov.');

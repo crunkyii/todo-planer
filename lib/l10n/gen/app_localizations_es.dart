@@ -347,6 +347,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String widgetMoreRows(String count) {
+    return '+ $count más';
+  }
+
+  @override
   String get widgetSettings => 'Ajustes del widget';
 
   @override

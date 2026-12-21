@@ -23,4 +23,5 @@
     <string name="widget_fb_until">pour : {}</string>
     <string name="widget_fb_habit_done">{}, fait aujourd\'hui</string>
     <string name="widget_fb_habit_open">{}, pas encore fait aujourd\'hui</string>
+    <string name="widget_fb_more">+ {} de plus</string>
 </resources>

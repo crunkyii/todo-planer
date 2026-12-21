@@ -270,7 +270,7 @@ object Widgets {
         v.setViewVisibility(R.id.plus, if (mode == ListMode.HABITS) View.GONE else View.VISIBLE)
 
         if (rowsInline) {
-            v.setRemoteAdapter(R.id.list, rows(WidgetListService.Factory(context, mode, id)))
+            v.setRemoteAdapter(R.id.list, rows(WidgetListService.Factory(context, mode, id, MAX_ROWS)))
         } else {
             // Jede Liste braucht eine eigene Adresse, sonst teilt Android sie zwischen den Widgets.
             val service = Intent(context, WidgetListService::class.java)
@@ -329,7 +329,8 @@ object Widgets {
 
     /**
      * Höchstens so viele Zeilen schickt ein Update mit: Alles reist in einer Nachricht an den
-     * Startbildschirm, und die hat eine feste Größengrenze.
+     * Startbildschirm, und die hat eine feste Größengrenze. Sind es mehr, sagt die letzte Zeile
+     * „+ N weitere“ (siehe [WidgetListService.Factory]).
      */
     private const val MAX_ROWS = 100
 
@@ -340,7 +341,7 @@ object Widgets {
         val items = RemoteViews.RemoteCollectionItems.Builder()
             .setHasStableIds(factory.hasStableIds())
             .setViewTypeCount(factory.viewTypeCount)
-        for (i in 0 until minOf(factory.count, MAX_ROWS)) items.addItem(factory.getItemId(i), factory.getViewAt(i))
+        for (i in 0 until factory.count) items.addItem(factory.getItemId(i), factory.getViewAt(i))
         return items.build()
     }
 
