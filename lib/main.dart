@@ -86,6 +86,7 @@ Future<Widget> _startWidgetConfig() async {
     kind: start.kind,
     initial: start.config,
     categories: widgetCategories(prefs.getString(HomeWidgets.prefsKey)),
+    loadPreview: WidgetConfigChannel.preview,
     onSave: WidgetConfigChannel.save,
     onCancel: WidgetConfigChannel.cancel,
   );

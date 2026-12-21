@@ -7,6 +7,7 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONException
 
 /**
  * Einstellungsfenster eines Widgets (Widget gedrückt halten → „Einstellungen“ oder in der App
@@ -43,6 +44,18 @@ class WidgetConfigActivity : FlutterActivity() {
                             finish()
                         } else {
                             result.success(mapOf("kind" to kind, "config" to WidgetConfig.raw(applicationContext, widgetId)))
+                        }
+                    }
+                    "preview" -> {
+                        val kind = kind()
+                        val json = call.arguments as? String
+                        try {
+                            // Ohne Widget oder Daten null: Die Vorschau zeigt dann Beispiele.
+                            result.success(
+                                if (kind == null || json == null) null else WidgetPreview.of(applicationContext, kind, json),
+                            )
+                        } catch (e: JSONException) {
+                            result.error("invalid", "Einstellungen nicht lesbar", null)
                         }
                     }
                     "save" -> {

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../app_services.dart';
@@ -13,6 +16,9 @@ import '../widgets/pickers.dart';
 import '../widgets/select.dart';
 import '../widgets/ui.dart';
 
+/// Holt den echten Inhalt für noch nicht gespeicherte Einstellungen (null: keiner da).
+typedef LoadWidgetPreview = Future<WidgetPreviewData?> Function(WidgetConfig config);
+
 /// Kleine eigene App für das Einstellungsfenster eines Startbildschirm-Widgets.
 ///
 /// Android öffnet sie, wenn man ein Widget gedrückt hält und „Einstellungen“ wählt
@@ -27,6 +33,7 @@ class WidgetConfigApp extends StatelessWidget {
     required this.kind,
     required this.initial,
     required this.categories,
+    required this.loadPreview,
     required this.onSave,
     required this.onCancel,
   });
@@ -37,6 +44,7 @@ class WidgetConfigApp extends StatelessWidget {
   final WidgetKind kind;
   final WidgetConfig initial;
   final List<WidgetCategory> categories;
+  final LoadWidgetPreview loadPreview;
   final ValueChanged<WidgetConfig> onSave;
   final VoidCallback onCancel;
 
@@ -58,6 +66,7 @@ class WidgetConfigApp extends StatelessWidget {
         kind: kind,
         initial: initial,
         categories: categories,
+        loadPreview: loadPreview,
         onSave: onSave,
         onCancel: onCancel,
       ),
@@ -72,6 +81,7 @@ class WidgetConfigScreen extends StatefulWidget {
     required this.kind,
     required this.initial,
     required this.categories,
+    required this.loadPreview,
     required this.onSave,
     required this.onCancel,
   });
@@ -80,6 +90,7 @@ class WidgetConfigScreen extends StatefulWidget {
   final WidgetKind kind;
   final WidgetConfig initial;
   final List<WidgetCategory> categories;
+  final LoadWidgetPreview loadPreview;
   final ValueChanged<WidgetConfig> onSave;
   final VoidCallback onCancel;
 
@@ -95,9 +106,32 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
     super.initState();
     // Inzwischen gelöschte Kategorien nicht weiter mitschleppen.
     _cfg.cats.removeWhere((id) => !widget.categories.any((c) => c.id == id));
+    unawaited(_loadPreview());
   }
 
-  void _set(VoidCallback change) => setState(change);
+  void _set(VoidCallback change) {
+    setState(change);
+    unawaited(_loadPreview());
+  }
+
+  /// Was die Vorschau gerade zeigt. Bleibt bis zur Antwort auf die nächste Anfrage stehen, damit
+  /// Titel, Zahl und Zeilen immer zusammenpassen und beim Laden nichts flackert.
+  late WidgetPreviewContent _content;
+
+  /// Der zuletzt angefragte Inhalt (null: noch keiner).
+  WidgetPreviewContent? _wanted;
+
+  /// Holt den Inhalt neu, wenn sich Inhalt, Zeitraum oder Kategorien geändert haben.
+  Future<void> _loadPreview() async {
+    final want = WidgetPreviewContent(kind: _shows, cats: {..._cfg.cats}, range: _cfg.range);
+    if (_wanted?.sameSelection(want) ?? false) return;
+    if (_wanted == null) _content = want;
+    _wanted = want;
+    final data = await widget.loadPreview(_cfg);
+    // Inzwischen wurde etwas anderes gewählt: Diese Antwort ist veraltet.
+    if (!mounted || !identical(_wanted, want)) return;
+    setState(() => _content = want.loaded(data));
+  }
 
   void _toggleCat(String id) => _set(() {
     if (!_cfg.cats.remove(id)) _cfg.cats.add(id);
@@ -125,7 +159,12 @@ class _WidgetConfigScreenState extends State<WidgetConfigScreen> {
             // Die Vorschau bleibt oben stehen, damit man jede Änderung sofort sieht.
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: WidgetPreview(config: _cfg, kind: _shows, themeId: widget.themeId, categories: widget.categories),
+              child: WidgetPreview(
+                config: _cfg,
+                content: _content,
+                themeId: widget.themeId,
+                categories: widget.categories,
+              ),
             ),
             Expanded(
               child: ListView(
@@ -281,18 +320,43 @@ String rangeLabel(AppLocalizations l, WidgetRange r) => switch (r) {
   WidgetRange.all => l.widgetRangeAll,
 };
 
-/// Vorschau: so sieht das Widget mit den gewählten Einstellungen ungefähr aus.
+/// Inhalt der Vorschau: die Auswahl und was Android dafür geliefert hat.
+class WidgetPreviewContent {
+  const WidgetPreviewContent({
+    required this.kind,
+    required this.cats,
+    required this.range,
+    this.data,
+    this.loading = true,
+  });
+
+  final WidgetKind kind;
+  final Set<String> cats;
+  final WidgetRange range;
+
+  /// Echter Inhalt; null, solange geladen wird oder wenn es keinen gibt (dann Beispiele).
+  final WidgetPreviewData? data;
+  final bool loading;
+
+  WidgetPreviewContent loaded(WidgetPreviewData? data) =>
+      WidgetPreviewContent(kind: kind, cats: cats, range: range, data: data, loading: false);
+
+  bool sameSelection(WidgetPreviewContent o) => kind == o.kind && range == o.range && setEquals(cats, o.cats);
+}
+
+/// Vorschau: so sieht das Widget mit den gewählten Einstellungen ungefähr aus. Das Aussehen kommt
+/// aus [config], Titel und Zeilen aus [content].
 class WidgetPreview extends StatelessWidget {
   const WidgetPreview({
     super.key,
     required this.config,
-    required this.kind,
+    required this.content,
     required this.themeId,
     required this.categories,
   });
 
   final WidgetConfig config;
-  final WidgetKind kind;
+  final WidgetPreviewContent content;
   final String themeId;
   final List<WidgetCategory> categories;
 
@@ -301,6 +365,7 @@ class WidgetPreview extends StatelessWidget {
     final tok = context.tok;
     final l = context.l;
     final f = Fmt.of(context);
+    final WidgetPreviewContent(:kind, :cats, :range, :data, :loading) = content;
     final dark = switch (config.mode) {
       AppMode.light => false,
       AppMode.dark => true,
@@ -312,7 +377,7 @@ class WidgetPreview extends StatelessWidget {
     final bg = (tint?.bg ?? pal.bg).withValues(alpha: 1 - config.transparency / 100);
     final shown = [
       for (final c in categories)
-        if (config.cats.isEmpty || config.cats.contains(c.id)) c,
+        if (cats.isEmpty || cats.contains(c.id)) c,
     ];
     final base = switch (kind) {
       WidgetKind.upcoming => l.widgetUpcoming,
@@ -320,40 +385,57 @@ class WidgetPreview extends StatelessWidget {
       _ => l.today,
     };
     // Wie am Handy: die gewählten Kategorien stehen hinter dem Titel („Heute · Test, Termin“).
-    final title = config.cats.isEmpty || kind == WidgetKind.habits || kind == WidgetKind.count
+    final title = cats.isEmpty || kind == WidgetKind.habits || kind == WidgetKind.count
         ? base
         : '$base · ${shown.map((c) => c.name).join(', ')}';
 
-    Widget row(String text, String sub, Color bar) => Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 28,
-            decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(2)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+    Widget row(WidgetPreviewRow r) => Row(
+      children: [
+        Container(
+          width: 4,
+          height: 28,
+          decoration: BoxDecoration(color: r.color, borderRadius: BorderRadius.circular(2)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                r.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, color: pal.text),
+              ),
+              if (r.sub.isNotEmpty)
                 Text(
-                  text,
+                  r.sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, color: pal.text),
+                  style: TextStyle(fontSize: 12, color: r.late ? pal.overdue : pal.sub),
                 ),
-                Text(sub, maxLines: 1, style: TextStyle(fontSize: 12, color: pal.sub)),
-              ],
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+        if (r.done case final done?)
+          Icon(done ? Icons.check_circle_rounded : Icons.circle_outlined, size: 22, color: done ? r.color : pal.sub),
+      ],
+    );
+
+    // Unsichtbare Zeile mit zwei Textzeilen: hält den Platz frei, damit die Vorschau immer gleich
+    // hoch ist und die Einstellungen darunter beim Umschalten nicht springen.
+    final spacer = Visibility.maintain(
+      visible: false,
+      child: row((title: ' ', sub: ' ', color: accent, late: false, done: null)),
+    );
+    Widget slot(WidgetPreviewRow? r) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Stack(alignment: Alignment.centerLeft, children: [spacer, if (r != null) row(r)]),
     );
 
     // Neben dem Titel wie am Handy: das Datum („Heute“) bzw. das Ende des Zeitraums („Demnächst“).
-    final rangeEnd = kind == WidgetKind.upcoming ? config.range.end(today()) : null;
+    final rangeEnd = kind == WidgetKind.upcoming ? range.end(today()) : null;
     final beside = switch (kind) {
       WidgetKind.today => f.widgetDate(today()),
       WidgetKind.upcoming when rangeEnd != null => l.widgetUntilDate(f.inText(f.wdDayMon(rangeEnd))),
@@ -364,21 +446,37 @@ class WidgetPreview extends StatelessWidget {
     String due(int i) => l.widgetUntil(i == 0 ? f.time(14 * 60) : l.tomorrow);
     String sub(int i) => kind == WidgetKind.habits ? (i == 0 ? l.today : l.tomorrow) : due(i);
 
-    final Widget content;
+    // Beispiele, wenn Android nichts liefert. Beim ersten Laden bleibt es leer: Kurz gezeigte
+    // Beispiele sähen wie falsche Aufgaben aus.
+    WidgetPreviewData samples() {
+      if (kind == WidgetKind.count) return const WidgetPreviewData(count: '3');
+      final named = kind == WidgetKind.habits ? const <WidgetCategory>[] : shown.take(2).toList();
+      final rows = <WidgetPreviewRow>[
+        if (named.isEmpty)
+          for (final i in [0, 1]) (title: title, sub: sub(i), color: accent, late: false, done: null)
+        else
+          for (final (i, c) in named.indexed)
+            (title: c.name, sub: due(i), color: parseHex(c.color), late: false, done: null),
+      ];
+      return WidgetPreviewData(count: kind == WidgetKind.habits ? '1/2' : '${rows.length}', rows: rows);
+    }
+
+    final view = data ?? (loading ? const WidgetPreviewData(count: '') : samples());
+
+    final Widget child;
     if (kind == WidgetKind.count) {
-      content = Column(
+      child = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '3',
+            view.count,
             style: TextStyle(fontSize: 30, height: 1.1, fontWeight: FontWeight.bold, color: accent),
           ),
           Text(title, style: TextStyle(fontSize: 12, color: pal.text)),
         ],
       );
     } else {
-      final samples = kind == WidgetKind.habits ? const <WidgetCategory>[] : shown.take(2).toList();
-      content = Column(
+      child = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -404,16 +502,27 @@ class WidgetPreview extends StatelessWidget {
                 ),
               ),
               Text(
-                kind == WidgetKind.habits ? '1/2' : '${samples.isEmpty ? 2 : samples.length}',
+                view.count,
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: accent),
               ),
             ],
           ),
-          if (samples.isEmpty) ...[
-            row(title, sub(0), accent),
-            row(title, sub(1), accent),
-          ] else
-            for (final (i, c) in samples.indexed) row(c.name, due(i), parseHex(c.color)),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              Column(
+                children: [for (var i = 0; i < WidgetPreviewData.maxRows; i++) slot(view.rows.elementAtOrNull(i))],
+              ),
+              if (view.rows.isEmpty)
+                Text(
+                  view.empty,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, color: pal.sub),
+                ),
+            ],
+          ),
         ],
       );
     }
@@ -444,7 +553,7 @@ class WidgetPreview extends StatelessWidget {
               color: config.background ? bg : bg.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(config.shape.radius),
             ),
-            child: content,
+            child: child,
           ),
         ),
       ),
