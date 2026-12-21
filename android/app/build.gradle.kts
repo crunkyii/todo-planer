@@ -68,6 +68,12 @@ android {
         }
     }
 
+    lint {
+        // Meldet nur android/local.properties (Doppelpunkt und \ in Windows-Pfaden). Die Datei erzeugt Flutter
+        // bei jedem Build neu und sie ist nicht im Repo – dort lässt sich nichts dauerhaft ausbessern.
+        disable += "PropertyEscape"
+    }
+
     buildTypes {
         debug {
             // Eigene App-ID („Todo-Liste Test“): Die Debug-Version lässt sich neben der echten

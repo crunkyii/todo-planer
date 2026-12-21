@@ -51,6 +51,29 @@ reg delete HKCU\Software\Classes\todoplaner /f
 
 Ist die echte App installiert, zeigt das Schema auf sie – der Eintrag oben überschreibt das, bis man die App neu installiert.
 
+## Android-Lint
+
+Prüft Manifest, Kotlin-Code und Ressourcen. Der erste Befehl legt an, was Gradle braucht (`gradlew`, `local.properties`); die Debug-Variante kommt ohne Release-Schlüssel aus:
+
+```bash
+flutter build apk --debug --config-only
+```
+
+```powershell
+android\gradlew.bat -p android :app:lintDebug
+```
+
+Fehler brechen ab, Warnungen nicht; der Bericht liegt in `build/app/reports/`. Abgeschaltet ist nur `PropertyEscape`: Die Prüfung meldet die von Flutter erzeugte `android/local.properties`. `tool/release/build-release.ps1` führt Lint vor jedem Release aus.
+
+## Widgets vor einem Release am Handy prüfen
+
+Kein Test am PC zeigt, ob ColorOS ein schon platziertes Widget wirklich aktualisiert. Sind seit dem vorigen Release der Widget-Code (`…/widgets/`), Ressourcen namens `widget_*`, `MainActivity.kt`, `AndroidManifest.xml`, `home_widgets.dart` oder `widget_config.dart` geändert, baut `build-release.ps1` deshalb nur mit `-WidgetGetestet`. Vorher am Oppo (ColorOS) mit der Test-Version (`….debug`) an einem **schon platzierten** Widget:
+
+1. eine Einstellung des Widgets ändern, zum Startbildschirm gehen – die Änderung ist zu sehen;
+2. eine Aufgabe anlegen, zum Startbildschirm gehen – die Aufgabe ist zu sehen.
+
+Eine Neuinstallation zählt nicht: Sie baut das Widget frisch auf und verdeckt Fehler beim Aktualisieren.
+
 ## Android-Update am Handy ausprobieren
 
 Den Installer von Android kann kein Test am PC ersetzen. Dafür gibt es eine Probe-App ([`tool/probe/`](../tool/probe/update_probe.dart)): Sie benutzt den echten Update-Code, aber statt GitHub antwortet der PC, und geprüft wird mit einem Wegwerf-Schlüssel. Sie wird als Debug-Version gebaut – also mit der App-ID der Test-Version, nie über die echte App. Ist die Test-Version schon am Handy, sie vorher deinstallieren (ihre Testdaten gehen dabei verloren).

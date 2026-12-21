@@ -68,7 +68,15 @@ Für jede neue Version die Nummer in `pubspec.yaml` erhöhen (auch die Zahl hint
 pwsh tool/release/build-release.ps1
 ```
 
-Zuerst prüft das Skript, dass der Arbeitsordner keine offenen Änderungen hat, ein schon gesetzter Tag `v<Version>` auf den aktuellen Commit zeigt und `flutter analyze` sowie `flutter test` durchlaufen (`-SkipChecks` lässt das aus – nur zum Ausprobieren; dann warnt es am Ende, dass die Dateien nicht veröffentlicht werden dürfen). Danach baut es den Windows-Installer und die APK, prüft, dass die APK mit dem Release-Schlüssel signiert ist, signiert beide Dateien und schreibt `latest.json`. Am Ende prüft es die Signaturen mit demselben Code wie die App. Der Ordner, in dem gebaut wird, steht in den fertigen Dateien – deshalb aus einem neutralen Ordner bauen (z. B. `C:\src\todo-planer`), nicht aus dem eigenen Benutzerordner; das Skript bricht sonst ab.
+Zuerst prüft das Skript, dass der Arbeitsordner keine offenen Änderungen hat, ein schon gesetzter Tag `v<Version>` auf den aktuellen Commit zeigt, geänderte Startbildschirm-Widgets am Handy getestet sind und `flutter analyze`, Android-Lint sowie `flutter test` durchlaufen (`-SkipChecks` lässt das aus – nur zum Ausprobieren; dann warnt es am Ende, dass die Dateien nicht veröffentlicht werden dürfen). Danach baut es den Windows-Installer und die APK, prüft, dass die APK mit dem Release-Schlüssel signiert ist, signiert beide Dateien und schreibt `latest.json`. Am Ende prüft es die Signaturen mit demselben Code wie die App. Der Ordner, in dem gebaut wird, steht in den fertigen Dateien – deshalb aus einem neutralen Ordner bauen (z. B. `C:\src\todo-planer`), nicht aus dem eigenen Benutzerordner; das Skript bricht sonst ab.
+
+Haben sich die Startbildschirm-Widgets seit dem vorigen Release-Tag geändert, bricht das Skript gleich am Anfang ab und nennt die Dateien. Nach dem [Test am Handy](tests.md#widgets-vor-einem-release-am-handy-prüfen) noch einmal starten:
+
+```bash
+pwsh tool/release/build-release.ps1 -WidgetGetestet
+```
+
+Es fragt nicht nach, weil es auch unbeaufsichtigt läuft. Fehlt ein früherer Tag, gelten alle Widget-Dateien als geändert – bei einem frischen Klon ohne Tags hilft `git fetch --tags`.
 
 Die drei Dateien aus `build/dist/` – `todo-planer-<Version>-setup.exe`, `todo-planer-<Version>.apk` und `latest.json` – an das GitHub-Release mit dem Tag `v<Version>` hängen. In den Release-Text die SHA-256-Prüfsumme des Installers schreiben (`Get-FileHash build/dist/todo-planer-<Version>-setup.exe`). Ab dann finden installierte Apps die neue Version.
 
