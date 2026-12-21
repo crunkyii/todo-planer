@@ -19,7 +19,7 @@ param(
   [switch]$AllowUserPath,
   # Ohne die Prüfungen vor dem Bauen (nur zum Ausprobieren, nicht für ein echtes Release): keine offenen
   # Änderungen, ein vorhandener Tag v<Version> zeigt auf den aktuellen Commit, geänderte Widgets am Handy
-  # getestet, pubspec.lock, analyze, test.
+  # getestet, pubspec.lock, analyze, Android-Lint, test.
   [switch]$SkipChecks,
   # Bestätigt, dass geänderte Startbildschirm-Widgets am Handy getestet sind (siehe docs/tests.md).
   # Ein Schalter statt einer Rückfrage, weil das Skript auch unbeaufsichtigt läuft.
@@ -98,6 +98,9 @@ if (-not $SkipChecks) {
   Assert-WidgetTested
   Invoke-Step 'Abhängigkeiten' { flutter pub get --enforce-lockfile }
   Invoke-Step 'Analyse' { flutter analyze }
+  # Debug-Variante: braucht keinen Release-Schlüssel. gradlew und local.properties legt flutter erst an.
+  Invoke-Step 'Android vorbereiten' { flutter build apk --debug --config-only }
+  Invoke-Step 'Android-Lint' { & ./android/gradlew.bat -p android :app:lintDebug }
   Invoke-Step 'Tests' { flutter test }
 }
 
