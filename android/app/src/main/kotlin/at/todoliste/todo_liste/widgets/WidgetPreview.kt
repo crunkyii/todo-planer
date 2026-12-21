@@ -1,7 +1,6 @@
 package at.todoliste.todo_liste.widgets
 
 import android.content.Context
-import at.todoliste.todo_liste.R
 import org.json.JSONException
 
 /**
@@ -24,29 +23,20 @@ object WidgetPreview {
         if (WidgetData.raw(context) == null) return null
         val data = WidgetData.load(context)
         if (kind == "count") return answer(data.dueToday(cfg.cats).size.toString())
-        return when (cfg.content ?: ListMode.valueOf(kind.uppercase())) {
-            ListMode.TODAY -> data.dueToday(cfg.cats).let { tasks ->
-                answer(tasks.size.toString(), taskRows(data, tasks, withDay = false), nothingDue(data))
+        val mode = cfg.content ?: ListMode.valueOf(kind.uppercase())
+        val content = data.content(mode, cfg.cats, cfg.range)
+        val rows = if (mode == ListMode.HABITS) {
+            data.habits.take(ROWS).map {
+                mapOf("title" to it.name, "color" to it.color, "done" to (data.today in it.days))
             }
-            ListMode.UPCOMING -> answer(
-                data.upcomingCount(cfg.cats, cfg.range),
-                taskRows(data, data.upcoming(cfg.cats, cfg.range), withDay = true),
-                nothingDue(data),
-            )
-            ListMode.HABITS -> answer(
-                Widgets.habitCount(data),
-                data.habits.take(ROWS).map {
-                    mapOf("title" to it.name, "color" to it.color, "done" to (data.today in it.days))
-                },
-                data.label("noHabits", R.string.widget_fb_no_habits),
-            )
+        } else {
+            taskRows(data, content.tasks, withDay = mode == ListMode.UPCOMING)
         }
+        return answer(content.count, rows, content.empty)
     }
 
     private fun answer(count: String, rows: List<Map<String, Any>> = emptyList(), empty: String = ""): Map<String, Any> =
         mapOf("count" to count, "rows" to rows, "empty" to empty)
-
-    private fun nothingDue(data: WidgetData): String = data.label("nothingDue", R.string.widget_fb_nothing_due)
 
     private fun taskRows(data: WidgetData, tasks: List<WTask>, withDay: Boolean): List<Map<String, Any>> =
         tasks.take(ROWS).map {

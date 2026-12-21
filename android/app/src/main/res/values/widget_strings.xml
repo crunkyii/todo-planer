@@ -24,4 +24,5 @@
     <string name="widget_fb_habit_done">{}, done today</string>
     <string name="widget_fb_habit_open">{}, not done today</string>
     <string name="widget_fb_more">+ {} more</string>
+    <string name="widget_fb_more_in_app">More in the app</string>
 </resources>

@@ -219,23 +219,12 @@ object Widgets {
         val cfg = WidgetConfig.load(context, id)
         val mode = cfg.content ?: kind
         val look = WidgetLook(context, cfg, data)
-        val (title, count, empty) = when (mode) {
-            ListMode.TODAY -> Triple(
-                data.label("today", R.string.widget_fb_today),
-                data.dueToday(cfg.cats).size.toString(),
-                data.label("nothingDue", R.string.widget_fb_nothing_due),
-            )
-            ListMode.UPCOMING -> Triple(
-                data.label("upcoming", R.string.widget_fb_upcoming),
-                data.upcomingCount(cfg.cats, cfg.range),
-                data.label("nothingDue", R.string.widget_fb_nothing_due),
-            )
-            ListMode.HABITS -> Triple(
-                data.label("habits", R.string.widget_fb_habits),
-                habitCount(data),
-                data.label("noHabits", R.string.widget_fb_no_habits),
-            )
+        val title = when (mode) {
+            ListMode.TODAY -> data.label("today", R.string.widget_fb_today)
+            ListMode.UPCOMING -> data.label("upcoming", R.string.widget_fb_upcoming)
+            ListMode.HABITS -> data.label("habits", R.string.widget_fb_habits)
         }
+        val content = data.content(mode, cfg.cats, cfg.range)
         look.background(v)
         // Titel fett; daneben kleiner das Datum („Heute“) bzw. das Ende des Zeitraums („Demnächst“),
         // dahinter die gewählten Kategorien.
@@ -261,9 +250,9 @@ object Widgets {
         }
         v.setTextViewText(R.id.title, heading)
         look.text(v, R.id.title) { it.text }
-        v.setTextViewText(R.id.count, count)
+        v.setTextViewText(R.id.count, content.count)
         look.text(v, R.id.count) { it.accent }
-        v.setTextViewText(R.id.empty, empty)
+        v.setTextViewText(R.id.empty, content.empty)
         look.text(v, R.id.empty) { it.sub }
         look.tint(v, R.id.plus) { it.accent }
         v.setContentDescription(R.id.plus, data.label("newTask", R.string.widget_new_task))

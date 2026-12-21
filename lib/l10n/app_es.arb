@@ -106,6 +106,7 @@
   "widgetNoHabits": "Aún no hay hábitos.",
   "widgetHabitDone": "{name}, hecho hoy",
   "widgetHabitOpen": "{name}, pendiente hoy",
+  "widgetMoreInApp": "Más en la app",
   "widgetMoreRows": "+ {count} más",
   "widgetSettings": "Ajustes del widget",
   "widgetContent": "Contenido",

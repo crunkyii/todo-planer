@@ -106,6 +106,7 @@
   "widgetNoHabits": "Pas encore d'habitudes.",
   "widgetHabitDone": "{name}, fait aujourd'hui",
   "widgetHabitOpen": "{name}, pas encore fait aujourd'hui",
+  "widgetMoreInApp": "Plus dans l’appli",
   "widgetMoreRows": "+ {count} de plus",
   "widgetSettings": "Réglages du widget",
   "widgetContent": "Contenu",

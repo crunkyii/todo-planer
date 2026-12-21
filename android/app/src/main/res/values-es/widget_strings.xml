@@ -24,4 +24,5 @@
     <string name="widget_fb_habit_done">{}, hecho hoy</string>
     <string name="widget_fb_habit_open">{}, pendiente hoy</string>
     <string name="widget_fb_more">+ {} más</string>
+    <string name="widget_fb_more_in_app">Más en la app</string>
 </resources>

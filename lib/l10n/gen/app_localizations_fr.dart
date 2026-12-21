@@ -350,6 +350,9 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get widgetMoreInApp => 'Plus dans l’appli';
+
+  @override
   String widgetMoreRows(String count) {
     return '+ $count de plus';
   }

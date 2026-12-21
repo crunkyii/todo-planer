@@ -291,6 +291,7 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
       'habitOpen': l.widgetHabitOpen('{}'),
       // Letzte Zeile, wenn nicht alle Aufgaben ins Widget passen (`{}` = Anzahl).
       'more': l.widgetMoreRows('{}'),
+      'moreInApp': l.widgetMoreInApp,
     },
     'wd': [for (var i = 0; i < 7; i++) f.wd(i)],
     'mon': [for (var m = 1; m <= 12; m++) f.monShort(DateTime(2024, m))],
