@@ -59,13 +59,24 @@ typedef WidgetCategory = ({String id, String name, String color});
 /// Grundfarben der Widgets für die Vorschau im Einstellungsfenster – dieselben wie in
 /// `android/app/src/main/res/values(-night)/widget_colors.xml` (dort zeichnet Android damit).
 class WidgetPalette {
-  const WidgetPalette({required this.bg, required this.text, required this.sub});
+  const WidgetPalette({required this.bg, required this.text, required this.sub, required this.overdue});
   final Color bg;
   final Color text;
   final Color sub;
+  final Color overdue;
 
-  static const light = WidgetPalette(bg: Color(0xFFF7FAFD), text: Color(0xFF1A1F25), sub: Color(0xFF5B6672));
-  static const dark = WidgetPalette(bg: Color(0xFF1B2026), text: Color(0xFFE8EDF2), sub: Color(0xFFA3AEBA));
+  static const light = WidgetPalette(
+    bg: Color(0xFFF7FAFD),
+    text: Color(0xFF1A1F25),
+    sub: Color(0xFF5B6672),
+    overdue: Color(0xFFC62828),
+  );
+  static const dark = WidgetPalette(
+    bg: Color(0xFF1B2026),
+    text: Color(0xFFE8EDF2),
+    sub: Color(0xFFA3AEBA),
+    overdue: Color(0xFFFF8A80),
+  );
   static WidgetPalette of({required bool dark}) => dark ? WidgetPalette.dark : WidgetPalette.light;
 }
 
@@ -165,6 +176,47 @@ class WidgetConfig {
   }
 }
 
+/// Eine Zeile der Vorschau; [done] nur bei Gewohnheiten (sonst null).
+typedef WidgetPreviewRow = ({String title, String sub, Color color, bool late, bool? done});
+
+/// Was das Widget mit den gerade gewählten Einstellungen wirklich zeigt – gerechnet in Android
+/// (`WidgetPreview.kt`), damit es nur eine Auswahl der Aufgaben gibt.
+class WidgetPreviewData {
+  const WidgetPreviewData({required this.count, this.rows = const [], this.empty = ''});
+
+  /// Höchstens so viele Zeilen zeigt die Vorschau (wie `ROWS` in Kotlin).
+  static const maxRows = 2;
+
+  /// Die Zahl oben rechts, z. B. „3“, „60+“ oder „1/2“.
+  final String count;
+  final List<WidgetPreviewRow> rows;
+
+  /// Text des Widgets für die leere Liste („Nichts fällig“, „Keine Gewohnheiten“).
+  final String empty;
+
+  /// null, wenn die Antwort fehlt oder nicht passt (dann zeigt die Vorschau Beispiele).
+  static WidgetPreviewData? fromMap(Object? answer) {
+    if (answer case {'count': final String count, 'rows': final List rows, 'empty': final String empty}) {
+      return WidgetPreviewData(
+        count: count,
+        empty: empty,
+        rows: [
+          for (final r in rows.take(maxRows))
+            if (r case {'title': final String title, 'color': final int color})
+              (
+                title: title,
+                sub: r['sub'] is String ? r['sub'] as String : '',
+                color: Color(color),
+                late: r['late'] == true,
+                done: r['done'] is bool ? r['done'] as bool : null,
+              ),
+        ],
+      );
+    }
+    return null;
+  }
+}
+
 /// Verbindung zum Android-Einstellungsfenster (`WidgetConfigActivity.kt`).
 class WidgetConfigChannel {
   static const _channel = MethodChannel('todo_liste/widget_config');
@@ -190,6 +242,18 @@ class WidgetConfigChannel {
       kind: WidgetKind.values.firstWhere((k) => k.name == m['kind'], orElse: () => WidgetKind.today),
       config: WidgetConfig.fromJson(saved),
     );
+  }
+
+  /// Echter Inhalt für die noch nicht gespeicherten Einstellungen; null, wenn Android keinen liefert.
+  static Future<WidgetPreviewData?> preview(WidgetConfig config) async {
+    try {
+      return WidgetPreviewData.fromMap(await _channel.invokeMethod<Object?>('preview', jsonEncode(config.toJson())));
+    } on PlatformException catch (e) {
+      debugPrint('Widget-Vorschau nicht gelesen: ${e.code}');
+    } on MissingPluginException {
+      debugPrint('Widget-Vorschau nicht gelesen: kein Kanal');
+    }
+    return null;
   }
 
   static Future<void> save(WidgetConfig config) => _channel.invokeMethod<void>('save', jsonEncode(config.toJson()));

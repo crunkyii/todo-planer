@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +40,7 @@ void main() {
     AppMode mode = AppMode.light,
     Size size = const Size(412, 915),
     List<WidgetCategory> categories = cats,
+    LoadWidgetPreview? loadPreview,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -52,6 +55,7 @@ void main() {
         kind: kind,
         initial: initial ?? WidgetConfig(),
         categories: categories,
+        loadPreview: loadPreview ?? (_) async => null,
         onSave: saved.add,
         onCancel: () => cancelled.add(1),
       ),
@@ -245,6 +249,183 @@ void main() {
     });
   });
 
+  group('Vorschau mit echten Daten', () {
+    const channel = MethodChannel('todo_liste/widget_config');
+    WidgetPreviewRow task(String title, {String sub = '', bool late = false}) =>
+        (title: title, sub: sub, color: const Color(0xFF3D9BE9), late: late, done: null);
+    Finder inPreview(String text) =>
+        find.descendant(of: find.byType(WidgetPreview), matching: find.text(text, findRichText: true));
+
+    void answer(WidgetTester tester, Future<Object?>? Function(MethodCall call) handler) {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, handler);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+
+    test('Farben der Vorschau sind die der Widgets (widget_colors.xml)', () {
+      for (final (dir, pal) in [('values', WidgetPalette.light), ('values-night', WidgetPalette.dark)]) {
+        final xml = File('android/app/src/main/res/$dir/widget_colors.xml').readAsStringSync();
+        for (final (name, color) in [('bg', pal.bg), ('text', pal.text), ('sub', pal.sub), ('overdue', pal.overdue)]) {
+          final hex = RegExp('name="widget_$name">(#[0-9A-Fa-f]{6})<').firstMatch(xml)![1]!;
+          expect(color, parseHex(hex), reason: '$dir: $name');
+        }
+      }
+    });
+
+    testWidgets('Zeilen, Zahl und Überfällig kommen aus Android, mit den ungespeicherten Einstellungen', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      answer(tester, (call) async {
+        calls.add(call);
+        return {
+          'count': '12',
+          'rows': [
+            // Kotlin schickt Farben als Int mit Vorzeichen.
+            {'title': 'Mathe', 'sub': 'Überfällig · bis: Gestern', 'color': 0xFF3D9BE9 - 0x100000000, 'late': true},
+            {'title': 'Zahnarzt', 'sub': 'bis: 15:30', 'color': 0xFF9B7FE6 - 0x100000000, 'late': false},
+            {'title': 'Dritte', 'sub': '', 'color': 0, 'late': false},
+          ],
+          'empty': 'Nichts fällig',
+        };
+      });
+      await open(tester, loadPreview: WidgetConfigChannel.preview);
+      expect(calls.single.method, 'preview');
+      expect(inPreview('12'), findsOneWidget);
+      expect(inPreview('Mathe'), findsOneWidget);
+      expect(inPreview('Zahnarzt'), findsOneWidget);
+      expect(inPreview('Dritte'), findsNothing);
+      expect(inPreview('Hausübung'), findsNothing, reason: 'keine Beispiele');
+      expect(inPreview('Nichts fällig'), findsNothing);
+      Color? colorOf(String text) => tester.widget<Text>(find.text(text)).style!.color;
+      expect(colorOf('Überfällig · bis: Gestern'), WidgetPalette.light.overdue);
+      expect(colorOf('bis: 15:30'), WidgetPalette.light.sub);
+      final bars = tester
+          .widgetList<Container>(find.descendant(of: find.byType(WidgetPreview), matching: find.byType(Container)))
+          .map((c) => c.decoration)
+          .whereType<BoxDecoration>()
+          .map((d) => d.color);
+      expect(bars, containsAll([const Color(0xFF3D9BE9), const Color(0xFF9B7FE6)]));
+
+      await tap(tester, find.widgetWithText(AppChip, 'Test'));
+      expect((jsonDecode(calls.last.arguments as String) as Map)['cats'], ['test']);
+      await choose(tester, selectRow(l10n('de').widgetContent), l10n('de').widgetUpcoming);
+      expect((jsonDecode(calls.last.arguments as String) as Map)['content'], 'upcoming');
+      await choose(tester, selectRow(l10n('de').widgetRange), l10n('de').widgetRange1w);
+      expect((jsonDecode(calls.last.arguments as String) as Map)['range'], 'week');
+      expect(calls, hasLength(4));
+
+      // Nur das Aussehen geändert: kein neuer Abruf.
+      await choose(tester, selectRow(l10n('de').widgetBgColor), l10n('de').dark);
+      expect(calls, hasLength(4));
+      expect(colorOf('Überfällig · bis: Gestern'), WidgetPalette.dark.overdue);
+    });
+
+    testWidgets('Gewohnheiten mit Haken; die Zahl beim Widget „Anzahl“', (tester) async {
+      await open(
+        tester,
+        kind: WidgetKind.habits,
+        loadPreview: (_) async => const WidgetPreviewData(
+          count: '1/5',
+          rows: [
+            (title: 'Lesen', sub: '', color: Color(0xFF58C48C), late: false, done: true),
+            (title: 'Laufen', sub: '', color: Color(0xFF58C48C), late: false, done: false),
+          ],
+        ),
+      );
+      expect(inPreview('1/5'), findsOneWidget);
+      Icon icon(IconData i) => tester.widget(find.descendant(of: find.byType(WidgetPreview), matching: find.byIcon(i)));
+      expect(icon(Icons.check_circle_rounded).color, const Color(0xFF58C48C));
+      expect(icon(Icons.circle_outlined).color, WidgetPalette.light.sub);
+
+      await tester.pumpWidget(const SizedBox());
+      await open(
+        tester,
+        kind: WidgetKind.count,
+        loadPreview: (_) async => const WidgetPreviewData(count: '7'),
+      );
+      expect(inPreview('7'), findsOneWidget);
+    });
+
+    testWidgets('leere Liste zeigt den Text des Widgets, die Höhe bleibt gleich', (tester) async {
+      final l = l10n('de');
+      await open(
+        tester,
+        loadPreview: (c) async => switch (c.content) {
+          WidgetKind.habits => WidgetPreviewData(count: '0/0', empty: l.widgetNoHabits),
+          _ when c.cats.isEmpty => WidgetPreviewData(
+            count: '1',
+            rows: [task('Mathe', sub: 'bis: 15:30')],
+          ),
+          _ => WidgetPreviewData(count: '0', empty: l.nothingDue),
+        },
+      );
+      final height = tester.getSize(find.byKey(const ValueKey('widget-preview'))).height;
+      await tap(tester, find.widgetWithText(AppChip, 'Test'));
+      expect(inPreview(l.nothingDue), findsOneWidget);
+      expect(inPreview('0'), findsOneWidget);
+      expect(tester.getSize(find.byKey(const ValueKey('widget-preview'))).height, height);
+      await choose(tester, selectRow(l.widgetContent), l.habits);
+      expect(inPreview(l.widgetNoHabits), findsOneWidget);
+      expect(tester.getSize(find.byKey(const ValueKey('widget-preview'))).height, height);
+    });
+
+    testWidgets('Kanal fehlt, scheitert oder antwortet unbrauchbar: Beispiele wie bisher', (tester) async {
+      for (final handler in <Future<Object?>? Function(MethodCall)>[
+        (_) async => throw MissingPluginException(),
+        (_) async => throw PlatformException(code: 'kaputt'),
+        (_) async => null,
+        (_) async => 'text',
+        (_) async => {'count': 3, 'rows': <Object?>[], 'empty': ''},
+      ]) {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, handler);
+        addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+        await open(tester, loadPreview: WidgetConfigChannel.preview);
+        expect(tester.takeException(), isNull);
+        expect(inPreview('Hausübung'), findsOneWidget);
+        expect(inPreview('Test'), findsOneWidget);
+        expect(inPreview('2'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('verspätete Antwort zählt nicht; beim Laden bleibt der alte Inhalt stehen', (tester) async {
+      final l = l10n('de');
+      final pending = <Completer<WidgetPreviewData?>>[];
+      await open(
+        tester,
+        loadPreview: (_) {
+          pending.add(Completer());
+          return pending.last.future;
+        },
+      );
+      expect(inPreview('Hausübung'), findsNothing, reason: 'beim ersten Laden keine Beispiele aufblitzen lassen');
+      pending[0].complete(WidgetPreviewData(count: '5', rows: [task('Alt')]));
+      await tester.pumpAndSettle();
+      expect(inPreview('Alt'), findsOneWidget);
+
+      await tap(tester, find.widgetWithText(AppChip, 'Test'));
+      await tap(tester, find.widgetWithText(AppChip, 'Termin'));
+      expect(pending, hasLength(3));
+      expect(inPreview('Alt'), findsOneWidget);
+      expect(inPreview('5'), findsOneWidget);
+
+      pending[2].complete(WidgetPreviewData(count: '1', rows: [task('Neu')]));
+      await tester.pumpAndSettle();
+      pending[1].complete(WidgetPreviewData(count: '9', rows: [task('Veraltet')]));
+      await tester.pumpAndSettle();
+      expect(inPreview('Neu'), findsOneWidget);
+      expect(inPreview('Veraltet'), findsNothing);
+
+      // Fenster schon zu, wenn die Antwort kommt: kein Fehler.
+      await tap(tester, find.widgetWithText(AppChip, l.all));
+      await tester.pumpWidget(const SizedBox());
+      pending[3].complete(null);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('Einstellungsfenster', () {
     testWidgets('Kategorien an- und wieder abwählen', (tester) async {
       final l = l10n('de');
@@ -375,10 +556,10 @@ void main() {
       seg().onChanged(WidgetKind.today);
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppChip, 'Hausübung'), findsOneWidget);
-      expect(tester.widget<WidgetPreview>(find.byType(WidgetPreview)).kind, WidgetKind.today);
+      expect(tester.widget<WidgetPreview>(find.byType(WidgetPreview)).content.kind, WidgetKind.today);
       seg().onChanged(WidgetKind.upcoming);
       await tester.pumpAndSettle();
-      expect(tester.widget<WidgetPreview>(find.byType(WidgetPreview)).kind, WidgetKind.upcoming);
+      expect(tester.widget<WidgetPreview>(find.byType(WidgetPreview)).content.kind, WidgetKind.upcoming);
       await tap(tester, find.text(l.save));
       expect(r.saved.single.content, WidgetKind.upcoming);
       expect(r.saved.single.toJson()['content'], 'upcoming');
