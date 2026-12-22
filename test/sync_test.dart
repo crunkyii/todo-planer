@@ -362,10 +362,11 @@ void main() {
   });
 
   test('Server antwortet nicht: Zeitgrenze, der Fehler wird gemerkt, später geht alles hoch', () async {
-    final a = await device(requestTimeout: const Duration(milliseconds: 200));
+    final a = await device(requestTimeout: const Duration(seconds: 2));
     a.store.addTask(title: 'x', categoryId: cat(a), dueDate: today(), dueTime: null, subs: const []);
-    server.stall = const Duration(seconds: 2);
-    await a.sync.sync().timeout(const Duration(seconds: 1));
+    server.stall = const Duration(seconds: 8);
+    // Kürzer als der Server hängt: Nur die Zeitgrenze kann den Abgleich beendet haben.
+    await a.sync.sync().timeout(const Duration(seconds: 6));
     expect(a.sync.syncing, isFalse);
     expect(a.sync.lastError, isA<TimeoutException>());
     server.stall = null;

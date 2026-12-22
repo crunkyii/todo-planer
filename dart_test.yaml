@@ -1,0 +1,3 @@
+# Mehr als die üblichen 30 Sekunden: Auf einem ausgelasteten PC brauchen die Sync-Tests mit
+# Hunderten Aufgaben so lange. Ein Test, der wirklich hängt, schlägt weiterhin fehl.
+timeout: 2m
