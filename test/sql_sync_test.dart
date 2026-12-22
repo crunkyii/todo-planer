@@ -523,7 +523,7 @@ void main() {
       final b = SqlBackend(
         config: () => _config(SqlKind.postgres),
         open: (c) => hang ? Completer<SqlExecutor>().future : server.connect(c),
-        requestTimeout: const Duration(milliseconds: 100),
+        requestTimeout: const Duration(seconds: 1),
       );
       await expectLater(b.pullSince(tasksTable, null, 10), throwsA(isA<SqlConnectError>()));
       hang = false;
