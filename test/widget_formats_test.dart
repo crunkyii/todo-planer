@@ -21,4 +21,16 @@ void main() {
       expect(arb['dayWithTime'], '{day}, {time}');
     });
   }
+
+  // Ohne den Text im JSON (Daten einer älteren App-Version) nimmt das Widget den aus den Ressourcen.
+  for (final lang in ['de', 'en', 'es', 'fr', 'it']) {
+    test('$lang: letzte Zeile in App und Android-Ressourcen gleich', () {
+      final arb = jsonDecode(File('lib/l10n/app_$lang.arb').readAsStringSync()) as Map<String, dynamic>;
+      final dir = lang == 'en' ? 'values' : 'values-$lang';
+      final xml = File('android/app/src/main/res/$dir/widget_strings.xml').readAsStringSync();
+      String res(String name) => RegExp('<string name="$name">(.*)</string>').firstMatch(xml)!.group(1)!;
+      expect(res('widget_fb_more'), (arb['widgetMoreRows'] as String).replaceAll('{count}', '{}'));
+      expect(res('widget_fb_more_in_app'), arb['widgetMoreInApp']);
+    });
+  }
 }

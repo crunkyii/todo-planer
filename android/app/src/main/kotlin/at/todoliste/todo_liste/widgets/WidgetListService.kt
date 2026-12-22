@@ -52,14 +52,24 @@ class WidgetListService : RemoteViewsService() {
         override fun hasStableIds(): Boolean = true
     }
 
+    /**
+     * Die Zeilen eines Listen-Widgets. Gibt es mehr als [limit], zeigt die letzte Zeile statt
+     * einer Aufgabe „+ N weitere“; hat die App selbst nicht alle mitgeschickt, ist die Zahl
+     * unbekannt und dort steht „Weitere in der App“. Ein Tipp darauf öffnet die App – außer bei
+     * Gewohnheiten: Deren Zeilen können nur abhaken, dort bleibt sie ohne Funktion.
+     */
     class Factory(
         private val context: Context,
         private val mode: ListMode,
         private val widgetId: Int,
+        private val limit: Int = Int.MAX_VALUE,
     ) : RemoteViewsFactory {
         private lateinit var data: WidgetData
         private lateinit var look: WidgetLook
         private var tasks: List<WTask> = emptyList()
+
+        /** Die App hat nicht alle Aufgaben mitgeschickt. */
+        private var missing = false
 
         override fun onCreate() = onDataSetChanged()
 
@@ -67,22 +77,42 @@ class WidgetListService : RemoteViewsService() {
             val cfg = WidgetConfig.load(context, widgetId)
             data = WidgetData.load(context)
             look = WidgetLook(context, cfg, data)
-            tasks = when (mode) {
-                ListMode.TODAY -> data.dueToday(cfg.cats)
-                ListMode.UPCOMING -> data.upcoming(cfg.cats, cfg.range)
-                ListMode.HABITS -> emptyList()
-            }
+            val content = data.content(mode, cfg.cats, cfg.range)
+            tasks = content.tasks
+            missing = content.missing
         }
 
         override fun onDestroy() {}
 
-        override fun getCount(): Int = if (mode == ListMode.HABITS) data.habits.size else tasks.size
+        private val all: Int
+            get() = if (mode == ListMode.HABITS) data.habits.size else tasks.size
+
+        /** Ob die letzte Zeile sagt, dass es mehr gibt. */
+        private val hasMore: Boolean
+            get() = missing || all > limit
+
+        override fun getCount(): Int = minOf(if (missing) all + 1 else all, limit)
 
         override fun getViewAt(position: Int): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.widget_row)
             look.text(v, R.id.text) { it.text }
             // Android füllt dieselbe Zeile wieder, die vorher „lädt“ gezeigt hat: Streifen wieder zeigen.
             v.setViewVisibility(R.id.bar, View.VISIBLE)
+            if (hasMore && position == count - 1) {
+                val more = if (missing) {
+                    data.label("moreInApp", R.string.widget_fb_more_in_app)
+                } else {
+                    data.label("more", R.string.widget_fb_more).replace("{}", (all - position).toString())
+                }
+                v.setTextViewText(R.id.text, more)
+                v.setViewVisibility(R.id.bar, View.INVISIBLE)
+                v.setViewVisibility(R.id.sub, View.GONE)
+                v.setViewVisibility(R.id.mark, View.GONE)
+                v.setInt(R.id.row, "setBackgroundResource", if (mode == ListMode.HABITS) 0 else R.drawable.widget_row_ripple)
+                v.setContentDescription(R.id.row, null)
+                v.setOnClickFillInIntent(R.id.row, Intent())
+                return v
+            }
             if (mode == ListMode.HABITS) {
                 val h = data.habits.getOrNull(position) ?: return v
                 val done = data.today in h.days

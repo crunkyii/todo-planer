@@ -36,6 +36,9 @@ data class WCat(val id: String, val name: String, val listFrom: String = "always
 /** Eine Gewohnheit mit den erledigten Tagen der letzten zwei Wochen. */
 data class WHabit(val id: String, val name: String, val color: Int, val days: Set<Int>)
 
+/** Was ein Listen-Widget zeigt; [tasks] ist bei Gewohnheiten leer. [missing]: Es gibt mehr, als die App mitschickt. */
+class WContent(val count: String, val empty: String, val tasks: List<WTask>, val missing: Boolean = false)
+
 /**
  * Zusammenfassung der App-Daten für die Widgets.
  *
@@ -134,17 +137,31 @@ class WidgetData private constructor(
     }
 
     /**
-     * Die Zahl oben in „Demnächst“. Fehlen für eine gezeigte Kategorie Aufgaben, die in den
-     * Zeitraum fallen könnten (die App schickt je Kategorie nur eine begrenzte Zahl künftiger
-     * Aufgaben mit), steht ein „+“ dahinter: „60+“ statt einer zu kleinen Zahl.
+     * Inhalt eines Listen-Widgets – für Widget, Zeilen und Vorschau derselbe. Fehlen in „Demnächst“
+     * Aufgaben, steht hinter der Zahl ein „+“: „60+“ statt einer zu kleinen Zahl.
      */
-    fun upcomingCount(cats: Set<String>, range: WidgetRange): String {
-        val n = upcoming(cats, range).size
+    fun content(mode: ListMode, cats: Set<String>, range: WidgetRange): WContent = when (mode) {
+        ListMode.TODAY -> dueToday(cats).let { WContent(it.size.toString(), nothingDue, it) }
+        ListMode.UPCOMING -> {
+            val tasks = upcoming(cats, range)
+            val missing = upcomingMissing(cats, range)
+            WContent(if (missing) "${tasks.size}+" else tasks.size.toString(), nothingDue, tasks, missing)
+        }
+        ListMode.HABITS -> WContent(Widgets.habitCount(this), label("noHabits", R.string.widget_fb_no_habits), emptyList())
+    }
+
+    private val nothingDue: String
+        get() = label("nothingDue", R.string.widget_fb_nothing_due)
+
+    /**
+     * Ob für eine gezeigte Kategorie Aufgaben fehlen, die in den Zeitraum fallen könnten: Die App
+     * schickt je Kategorie nur eine begrenzte Zahl künftiger Aufgaben mit.
+     */
+    private fun upcomingMissing(cats: Set<String>, range: WidgetRange): Boolean {
         val end = rangeEnd(range)
         val shown = chosen(cats).ifEmpty { categories.filter { it.listFrom != "never" } }
         // Fehlende Aufgaben stehen frühestens ab `more` in der Liste und sind frühestens dann fällig.
-        val missing = shown.any { c -> c.more != null && (end == null || c.more <= end) }
-        return if (missing) "$n+" else n.toString()
+        return shown.any { c -> c.more != null && (end == null || c.more <= end) }
     }
 
     /** „bis Fr 27. Nov.“ für neben „Demnächst“ (leer bei „Alles“). */

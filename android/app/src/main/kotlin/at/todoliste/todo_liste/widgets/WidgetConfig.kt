@@ -57,10 +57,14 @@ class WidgetConfig private constructor(
         fun raw(context: Context, id: Int): String? = prefs(context).getString(id.toString(), null)
 
         fun load(context: Context, id: Int): WidgetConfig = try {
-            parse(JSONObject(raw(context, id) ?: "{}"))
+            fromJson(raw(context, id) ?: "{}")
         } catch (e: JSONException) {
             parse(JSONObject())
         }
+
+        /** Einstellungen aus [json], z. B. noch nicht gespeicherte für die Vorschau ([WidgetPreview]). */
+        @Throws(JSONException::class)
+        fun fromJson(json: String): WidgetConfig = parse(JSONObject(json))
 
         /** Speichert nur gültiges JSON; alles andere wird abgelehnt. */
         // commit() statt apply(): Das Ergebnis (gespeichert ja/nein) geht an die App zurück.

@@ -23,4 +23,6 @@
     <string name="widget_fb_until">pour : {}</string>
     <string name="widget_fb_habit_done">{}, fait aujourd\'hui</string>
     <string name="widget_fb_habit_open">{}, pas encore fait aujourd\'hui</string>
+    <string name="widget_fb_more">+ {} de plus</string>
+    <string name="widget_fb_more_in_app">Plus dans l’appli</string>
 </resources>

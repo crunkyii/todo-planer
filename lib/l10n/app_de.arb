@@ -160,6 +160,19 @@
       }
     }
   },
+  "widgetMoreInApp": "Weitere in der App",
+  "@widgetMoreInApp": {
+    "description": "Letzte Zeile im Widget, wenn die Zahl der übrigen Aufgaben unbekannt ist"
+  },
+  "widgetMoreRows": "+ {count} weitere",
+  "@widgetMoreRows": {
+    "description": "Letzte Zeile im Widget, wenn nicht alle Aufgaben hineinpassen",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "widgetSettings": "Widget einstellen",
   "widgetContent": "Inhalt",
   "widgetContentHint": "Was das Widget zeigt",

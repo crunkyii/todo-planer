@@ -106,6 +106,8 @@
   "widgetNoHabits": "No habits yet.",
   "widgetHabitDone": "{name}, done today",
   "widgetHabitOpen": "{name}, not done today",
+  "widgetMoreInApp": "More in the app",
+  "widgetMoreRows": "+ {count} more",
   "widgetSettings": "Widget settings",
   "widgetContent": "Content",
   "widgetContentHint": "What the widget shows",

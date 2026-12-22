@@ -239,7 +239,8 @@ int applyWidgetHabitToggles(Store store, String? json) {
 /// - `wf`: erster Tag der Woche (0 = Montag) für den Abschnitt „Diese Woche“
 /// - `habits`: Gewohnheiten (`id`, `n` Name, `c` Farbe, `days` erledigte Tage der letzten 14 Tage)
 /// - `labels`: Texte in der Sprache der App (`until`/`untilDate` mit `{}` als Platz für Tag/Uhrzeit,
-///   `habitDone`/`habitOpen` mit `{}` für den Namen einer Gewohnheit – für den Bildschirmleser);
+///   `habitDone`/`habitOpen` mit `{}` für den Namen einer Gewohnheit – für den Bildschirmleser;
+///   `more` mit `{}` für die Anzahl der Zeilen, die nicht mehr ins Widget passen);
 ///   `wd` Wochentage Mo–So; `mon` Monate kurz (Jän.–Dez.); `lang` für das Datumsformat
 /// - `accent` / `accentDark`: Primärfarbe des gewählten Themes
 Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {required String themeId}) {
@@ -288,6 +289,9 @@ Map<String, Object?> buildWidgetSnapshot(Store store, AppLocalizations l, {requi
       // Für den Bildschirmleser: Name und Zustand einer Gewohnheit (`{}` = Name).
       'habitDone': l.widgetHabitDone('{}'),
       'habitOpen': l.widgetHabitOpen('{}'),
+      // Letzte Zeile, wenn nicht alle Aufgaben ins Widget passen (`{}` = Anzahl).
+      'more': l.widgetMoreRows('{}'),
+      'moreInApp': l.widgetMoreInApp,
     },
     'wd': [for (var i = 0; i < 7; i++) f.wd(i)],
     'mon': [for (var m = 1; m <= 12; m++) f.monShort(DateTime(2024, m))],
